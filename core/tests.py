@@ -8,6 +8,7 @@ from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image
 
 from accounts.models import Cargo, Delegacion, Funcionario, FuncionarioRol, Rol, Sector
@@ -1199,6 +1200,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         self.client.force_login(self.user)
 
         # 1. Crear atención con JJVV existente y envío a Tubo de Compromiso
+        fecha_futura = (timezone.localdate() + datetime.timedelta(days=5)).isoformat()
         resp = self.client.post(reverse('gestion_atenciones'), {
             'modo_vecino': 'organizacion',
             'organizacion_id': self.org_local.id,
@@ -1206,7 +1208,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
             'sub_atencion_id': self.sub.id,
             'descripcion': 'Instalación de reductores de velocidad en Av. Islón',
             'va_a_tubo': '1',
-            'fecha_compromiso': '2026-12-01',
+            'fecha_compromiso': fecha_futura,
             'area_apoyo': 'Dirección de Tránsito',
             'origen': 'EXT',
         })
@@ -1392,7 +1394,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
             'solicitante': 'Mesa Territorial Las Rosas',
             'origen': 'INT',
             'descripcion': 'Operativo de limpieza y bacheo sectorial',
-            'fecha_compromiso': '2026-12-15',
+            'fecha_compromiso': (timezone.localdate() + datetime.timedelta(days=10)).isoformat(),
             'area_apoyo': 'OOCC Municipal',
             'avance_observaciones': 'Coordinado con cuadrilla norte',
         })
@@ -1437,7 +1439,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
             'descripcion': 'Operativo ampliado con áreas verdes',
             'estado': 'Pendiente',
             'responsable_id': self.user.id,
-            'fecha_compromiso': '2026-12-20',
+            'fecha_compromiso': (timezone.localdate() + datetime.timedelta(days=15)).isoformat(),
             'area_apoyo': 'Parques y Jardines',
             'avance_observaciones': 'Pendiente camión aljibe',
         })
@@ -1507,7 +1509,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         archivo_antes = SimpleUploadedFile('antes_sector.txt', b'Antes del operativo', content_type='text/plain')
         resp_comp = self.client.post(reverse('gestion_tubo'), {
             'organizacion_id': self.org_local.id,
-            'fecha_compromiso': '2026-12-22',
+            'fecha_compromiso': (timezone.localdate() + datetime.timedelta(days=15)).isoformat(),
             'origen': 'INT',
             'area_apoyo': aa.nombre,
             'descripcion': 'Mejoramiento directo en delegación sin organización',
@@ -1698,7 +1700,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
                 'responsable_id': self.user.id,
                 'estado': 'En proceso',
                 'va_a_tubo': 'true',
-                'fecha_compromiso': '2026-12-22',
+                'fecha_compromiso': (timezone.localdate() + datetime.timedelta(days=15)).isoformat(),
                 'area_apoyo': 'Alumbrado Público',
                 'avance_observaciones': 'Se adjuntó respaldo al guardar',
                 'momento': 'antes',
@@ -1999,24 +2001,58 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         texto_esperado = f"Período {futuro.strftime('%d-%m-%Y')} a {futuro_fin.strftime('%d-%m-%Y')}"
         self.assertEqual(str(p_creado), texto_esperado)
 
-        resp_get = self.client.get(url_periodos)
+        resp_get = self.client.get(reverse('gestion_metas'))
+        self.assertEqual(resp_get.context['tab'], 'periodos')
+        html_metas = resp_get.content.decode('utf-8')
+        self.assertLess(html_metas.index('?tab=periodos'), html_metas.index('?tab=items'))
         self.assertContains(resp_get, texto_esperado)
         self.assertContains(resp_get, 'mini-cal-new-dias')
         self.assertContains(resp_get, 'mini-cal-edit-dias')
         self.assertContains(resp_get, f'min="{hoy.isoformat()}"')
 
-        # Rechazar edición cambiando fecha a una pasada
-        resp_edit_bad = self.client.post(reverse('gestion_metas'), {
+        # Rechazar creación si choca aunque sea 1 solo día con un período existente
+        resp_choque = self.client.post(reverse('gestion_metas'), {
+            'accion': 'crear_periodo',
+            'fecha_inicio': futuro_fin.isoformat(),
+            'fecha_termino': (futuro_fin + datetime.timedelta(days=5)).isoformat(),
+            'dias_computables': '6',
+            'estado': 'Abierto',
+        })
+        self.assertRedirects(resp_choque, url_periodos)
+        self.assertFalse(Periodo.objects.filter(fecha_inicio=futuro_fin).exists())
+
+        # Permitir edición modificando fechas hacia días anteriores (si no choca con otro período)
+        resp_edit_past = self.client.post(reverse('gestion_metas'), {
             'accion': 'editar_periodo',
             'periodo_id': p_creado.id,
             'fecha_inicio': ayer.isoformat(),
             'fecha_termino': futuro_fin.isoformat(),
-            'dias_computables': '15',
+            'dias_computables': '22',
             'estado': 'Abierto',
         })
-        self.assertRedirects(resp_edit_bad, url_periodos)
+        self.assertRedirects(resp_edit_past, url_periodos)
         p_creado.refresh_from_db()
-        self.assertEqual(p_creado.fecha_inicio, futuro)
+        self.assertEqual(p_creado.fecha_inicio, ayer)
+
+        # Restaurar rango futuro para pruebas de ordenamiento y validar choque en edición contra otro período
+        p_extra = Periodo.objects.create(
+            fecha_inicio=hoy + datetime.timedelta(days=25),
+            fecha_termino=hoy + datetime.timedelta(days=28),
+            dias_computables=4,
+            estado='Abierto',
+        )
+        resp_edit_choque = self.client.post(reverse('gestion_metas'), {
+            'accion': 'editar_periodo',
+            'periodo_id': p_creado.id,
+            'fecha_inicio': futuro.isoformat(),
+            'fecha_termino': p_extra.fecha_inicio.isoformat(),
+            'dias_computables': '16',
+            'estado': 'Abierto',
+        })
+        self.assertRedirects(resp_edit_choque, url_periodos)
+        p_creado.refresh_from_db()
+        self.assertEqual(p_creado.fecha_inicio, ayer)
+        p_extra.delete()
 
         # Verificar orden por fecha, paginación y exportación Excel en pestaña Fechas / Períodos
         for idx in range(1, 6):
@@ -2051,7 +2087,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         ws_per = wb_per.active
         valores_per = [[cell.value for cell in row] for row in ws_per.iter_rows()]
         self.assertIn('Fecha de Inicio', valores_per[0])
-        self.assertTrue(any(futuro.strftime('%d-%m-%Y') in row for row in valores_per))
+        self.assertTrue(any(ayer.strftime('%d-%m-%Y') in row for row in valores_per))
 
         resp_xlsx = self.client.get(reverse('gestion_vecinos') + '?export=excel')
         self.assertEqual(resp_xlsx.status_code, 200)
@@ -2432,8 +2468,8 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         self.assertRedirects(resp_vec_no_email, reverse('gestion_vecinos'))
         self.assertFalse(Vecino.objects.filter(rut='19.111.222-4').exists())
 
-        # Lógica JS para ocultar vecino al marcar JJVV y exigir exclusividad mutua
-        self.assertContains(resp_get, 'JJVV u Organización solicitante')
+        # Lógica JS para mantener el vecino arriba al marcar JJVV y desplegar organización abajo
+        self.assertContains(resp_get, 'Vecino solicitante / representante')
         self.assertContains(resp_get, "actualizarModoSolicitante('org')")
 
         # POST 1: Registrar nuevo vecino con correo obligatorio mediante chk_nuevo_vecino
@@ -2457,17 +2493,20 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         self.assertEqual(at_vec.vecino.nombre, 'Rosa Dirigente')
         self.assertTrue(User.objects.filter(username='12.345.678-5', email='rosa.dirigente@example.test').exists())
 
-        # POST 2: Al marcar Representa JJVV o Organización se ignora/elimina cualquier vecino previo y solo vincula la JJVV
+        # POST 2: Al ingresar un vecino arriba y marcar Representa JJVV o Organización abajo, conserva el vecino y valida su directiva
         resp_post_org = self.client.post(reverse('gestion_atenciones'), {
             'chk_representa_org': '1',
             'crear_nueva_org': '1',
-            'vecino_id': at_vec.vecino.id,  # Residual que debe ser ignorado
+            'vecino_id': at_vec.vecino.id,
+            'solicitante': f'{at_vec.vecino.nombre} ({at_vec.vecino.rut})',
             'nueva_org_nombre': 'JJVV Unificada',
             'nueva_org_tipo_organizacion': 'Junta de Vecinos',
             'nueva_org_domicilio_legal': 'Calle Central 100',
             'nueva_org_socios_activos': '42',
             'nueva_org_numero_registro_pj': 'PJ-7788',
             'nueva_org_registro_directiva_numero': 'DIR-990',
+            'nueva_org_presidente_nombre': 'Rosa Dirigente',
+            'nueva_org_presidente_rut': '12.345.678-5',
             'nueva_org_email_contacto': 'jjvv.unificada@example.test',
             'nueva_org_sector_id': org_sector.id,
             'tipo_atencion_id': self.tipo.id,
@@ -2479,7 +2518,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         self.assertRedirects(resp_post_org, reverse('gestion_atenciones'))
         at_org = AtencionCiudadana.objects.filter(descripcion__icontains='Solicitud exclusiva de JJVV').first()
         self.assertIsNotNone(at_org)
-        self.assertIsNone(at_org.vecino)
+        self.assertEqual(at_org.vecino, at_vec.vecino)
         self.assertIsNotNone(at_org.organizacion)
         self.assertEqual(at_org.organizacion.nombre, 'JJVV Unificada')
         self.assertEqual(at_org.organizacion.socios_activos, 42)
@@ -3633,12 +3672,13 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         tipo_at = TipoAtencion.objects.create(nombre='Territorial Dir', estado='Activo')
         sub_at = SubAtencion.objects.create(tipo_atencion=tipo_at, nombre='Alumbrado', estado='Activo')
 
-        # Caso A: Vecino NO directivo intenta crear solicitud -> bloqueado
+        # Caso A: Vecino NO directivo ingresado arriba intenta crear solicitud -> bloqueado
         r_fail = self.client.post(reverse('gestion_atenciones'), {
             'modo_vecino': 'organizacion',
+            'chk_representa_org': '1',
             'organizacion_id': str(org_jjvv.id),
-            'org_representante_vecino_id': str(vecino_no_dir.id),
-            'org_representante_vecino_input': f'{vecino_no_dir.nombre} ({vecino_no_dir.rut})',
+            'vecino_id': str(vecino_no_dir.id),
+            'solicitante': f'{vecino_no_dir.nombre} ({vecino_no_dir.rut})',
             'tipo_atencion_id': str(tipo_at.id),
             'sub_atencion_id': str(sub_at.id),
             'descripcion': 'Intento por vecino no directivo',
@@ -3646,12 +3686,13 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         self.assertFalse(AtencionCiudadana.objects.filter(descripcion='Intento por vecino no directivo').exists())
         self.assertContains(r_fail, 'no pertenece')
 
-        # Caso B: Representante vacío en formulario -> bloqueado
+        # Caso B: Vecino vacío arriba con representa JJVV activo -> bloqueado
         self.client.post(reverse('gestion_atenciones'), {
             'modo_vecino': 'organizacion',
+            'chk_representa_org': '1',
             'organizacion_id': str(org_jjvv.id),
-            'org_representante_vecino_id': '',
-            'org_representante_vecino_input': '',
+            'vecino_id': '',
+            'solicitante': '',
             'tipo_atencion_id': str(tipo_at.id),
             'sub_atencion_id': str(sub_at.id),
             'descripcion': 'Intento sin representante',
@@ -3661,9 +3702,10 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         # Caso C: Vecino SÍ pertenece como Presidente -> permite crear solicitud
         r_ok = self.client.post(reverse('gestion_atenciones'), {
             'modo_vecino': 'organizacion',
+            'chk_representa_org': '1',
             'organizacion_id': str(org_jjvv.id),
-            'org_representante_vecino_id': str(vecino_pres.id),
-            'org_representante_vecino_input': f'{vecino_pres.nombre} ({vecino_pres.rut})',
+            'vecino_id': str(vecino_pres.id),
+            'solicitante': f'{vecino_pres.nombre} ({vecino_pres.rut})',
             'tipo_atencion_id': str(tipo_at.id),
             'sub_atencion_id': str(sub_at.id),
             'descripcion': 'Solicitud válida de presidenta JJVV',
@@ -3808,9 +3850,9 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         headers_req = [cell.value for cell in wb_req.active[1]]
         self.assertIn('N° Tubo', headers_req)
 
-        # 3. Reportes: exportación independiente para Metas y para Ajustes de Desempeño
+        # 3. Reportes: exportación independiente para Planilla de Cumplimiento y para Ajustes de Desempeño
         r_rep = self.client.get(reverse('gestion_reportes'))
-        self.assertContains(r_rep, '?export=excel&')
+        self.assertContains(r_rep, '?export=excel_planilla')
         self.assertContains(r_rep, '?export=excel_ajustes')
 
         xlsx_aj = self.client.get(reverse('gestion_reportes') + '?export=excel_ajustes')
@@ -3965,6 +4007,481 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         self.assertContains(r_tipo, at_alt.codigo_atencion)
         self.assertNotContains(r_tipo, at_cli.codigo_atencion)
         self.assertContains(r_tipo, 'name="tipo"')
+
+
+class PlanillaReportesYPermisosTests(TestCase):
+    def setUp(self):
+        self.del1 = Delegacion.objects.create(nombre='Delegación Centro', estado='Activa')
+        self.del2 = Delegacion.objects.create(nombre='Delegación Norte', estado='Activa')
+        self.cargo_coord = Cargo.objects.create(nombre_cargo='Coordinador Territorial')
+        self.cargo_del = Cargo.objects.create(nombre_cargo='Delegado Municipal')
+        self.cargo_gestor = Cargo.objects.create(nombre_cargo='Gestor Social')
+
+        self.rol_admin = Rol.objects.create(nombre_rol='Administrador')
+        self.rol_coord = Rol.objects.create(nombre_rol='Coordinador')
+        self.rol_del = Rol.objects.create(nombre_rol='Delegado Municipal')
+        self.rol_op = Rol.objects.create(nombre_rol='Operador')
+        self.rol_cons = Rol.objects.create(nombre_rol='Consultor')
+        self.rol_cli = Rol.objects.create(nombre_rol='Cliente')
+
+        hoy = timezone.localdate()
+        self.periodo = Periodo.objects.create(
+            fecha_inicio=hoy - datetime.timedelta(days=15),
+            fecha_termino=hoy + datetime.timedelta(days=45),
+            dias_computables=60,
+            estado='Abierto',
+        )
+
+        self.u_admin, self.f_admin = self._mk_func(
+            'adm_planilla', 'Admin', 'General', 'ADM-01', self.del1, self.cargo_coord, self.rol_admin, superuser=True
+        )
+        self.u_coord, self.f_coord = self._mk_func(
+            'coord_planilla', 'Camila', 'Coord', 'CRD-01', self.del1, self.cargo_coord, self.rol_coord
+        )
+        self.u_del1, self.f_del1 = self._mk_func(
+            'del1_planilla', 'Roberto', 'DelUno', 'DEL-01', self.del1, self.cargo_del, self.rol_del
+        )
+        self.u_del2, self.f_del2 = self._mk_func(
+            'del2_planilla', 'Marcela', 'DelDos', 'DEL-02', self.del2, self.cargo_del, self.rol_del
+        )
+        self.u_op1, self.f_op1 = self._mk_func(
+            'op1_planilla', 'Diego', 'OperadorUno', 'FUN-01', self.del1, self.cargo_gestor, self.rol_op
+        )
+        self.u_cons1, self.f_cons1 = self._mk_func(
+            'cons1_planilla', 'Sofia', 'ConsultoraUno', 'CON-01', self.del1, self.cargo_gestor, self.rol_cons
+        )
+        self.u_op2, self.f_op2 = self._mk_func(
+            'op2_planilla', 'Pablo', 'OperadorDos', 'FUN-02', self.del2, self.cargo_gestor, self.rol_op
+        )
+        self.u_cli, self.f_cli = self._mk_func(
+            'cli_planilla', 'Vecino', 'Portal', 'CLI-01', self.del1, Cargo.objects.create(nombre_cargo='Vecino Portal'), self.rol_cli
+        )
+
+    def _mk_func(self, username, first, last, ident, delegacion, cargo, rol, superuser=False):
+        user = User.objects.create_user(
+            username=username,
+            email=f'{username}@example.test',
+            password='Password123!',
+            first_name=first,
+            last_name=last,
+            is_staff=superuser,
+            is_superuser=superuser,
+        )
+        func = Funcionario.objects.create(
+            user=user,
+            delegacion=delegacion,
+            cargo=cargo,
+            identificador_institucional=ident,
+            estado='Activo',
+            debe_cambiar_contrasena=False,
+        )
+        FuncionarioRol.objects.create(funcionario=func, rol=rol)
+        return user, func
+
+    def test_planilla_fija_y_asignacion_por_admin_y_coordinador(self):
+        import openpyxl
+        from configuration.models import ConfiguracionMeta
+        from configuration.planilla import PLANILLA_ITEMS_FIJOS, ensure_fixed_items
+
+        items = ensure_fixed_items()
+        self.assertEqual(len(items), 8)
+        self.assertEqual(
+            sum(spec['ponderacion'] for spec, _ in items if spec['grupo'] == 'base'),
+            100.0,
+        )
+
+        # Validar que ConfiguracionMeta acepta meta=0 y ponderacion=-30 para RECLAMOS
+        reclamos_item = next(it for spec, it in items if spec['codigo'] == 'IT008')
+        meta_recl = ConfiguracionMeta(
+            periodo=self.periodo,
+            item=reclamos_item,
+            funcionario=self.f_op1,
+            valor_objetivo=0,
+            ponderacion=-30,
+        )
+        meta_recl.full_clean()
+        meta_recl.save()
+
+        # Coordinador accede a reportes, ve a todos los funcionarios aparte de sí mismo y asigna metas a op1
+        self.client.force_login(self.u_coord)
+        resp_coord = self.client.get(reverse('gestion_reportes'))
+        self.assertEqual(resp_coord.status_code, 200)
+        self.assertContains(resp_coord, 'Diego OperadorUno')
+        self.assertContains(resp_coord, 'Pablo OperadorDos')
+        self.assertContains(resp_coord, 'Camila Coord')
+        self.assertContains(resp_coord, '+ Asignar Metas a Funcionario')
+        self.assertNotContains(resp_coord, 'Configurar Metas')
+        self.assertNotContains(resp_coord, 'Consolidado Comunal — Todas las Delegaciones')
+        self.assertNotContains(resp_coord, 'Estado Semáforo')
+        coord_html = resp_coord.content.decode('utf-8')
+        self.assertEqual(coord_html.count('onclick="abrirModalMetasPlanilla()"'), 1)
+        self.assertIn('(MAX 3)', coord_html)
+        self.assertIn('id="tabla-semaforo-general"', coord_html)
+        for col_hdr in (
+            'ÁREA', 'RESPONSABLE', 'LICENCIAS', 'VACACIONES', 'EMERGENCIAS',
+            'COMPENSATORIOS ADMINISTRATIVOS', 'DÍAS TOTALES',
+            'OBJETIVO AL DÍA DE HOY', '60%', 'AVANCE', 'PROMEDIO',
+        ):
+            self.assertIn(col_hdr, coord_html)
+        self.assertIn('<td class="py-2 px-3 text-left">RECLAMOS</td>', coord_html)
+        self.assertIn('<td class="py-2 px-3 text-left">', coord_html)
+        self.assertContains(resp_coord, 'DIEGO OPERADORUNO')
+        self.assertContains(resp_coord, 'PABLO OPERADORDOS')
+        self.assertContains(resp_coord, 'CAMILA COORD')
+        self.assertContains(resp_coord, 'META TRIMESTRE')
+        self.assertContains(resp_coord, 'AVANCE ACTUAL META')
+        self.assertContains(resp_coord, '% DE CUMPLIMIENTO')
+        self.assertContains(resp_coord, 'CUMPLIMIENTO PONDERADO')
+        for spec in PLANILLA_ITEMS_FIJOS:
+            self.assertContains(resp_coord, spec['nombre'])
+
+        # Intentar asignar meta > 3 a FELICITACIONES (IT007) debe ser rechazado por sistema
+        fel_item = next(it for spec, it in items if spec['codigo'] == 'IT007')
+        resp_fel_err = self.client.post(reverse('gestion_reportes'), {
+            'accion': 'asignar_metas_funcionario',
+            'funcionario_id': str(self.f_op1.id),
+            'periodo_id': str(self.periodo.id),
+            f'meta_{fel_item.id}': '4',
+            f'ponderacion_{fel_item.id}': '10',
+        }, follow=True)
+        self.assertContains(resp_fel_err, 'máximo permitido de 3')
+
+        # Asignar metas y ponderador personalizado (ej. 20% al primer ítem en vez de 15%)
+        post_data = {
+            'accion': 'asignar_metas_funcionario',
+            'funcionario_id': str(self.f_op1.id),
+            'periodo_id': str(self.periodo.id),
+        }
+        for spec, it in items:
+            post_data[f'meta_{it.id}'] = str(int(spec['meta_default']))
+            post_data[f'ponderacion_{it.id}'] = '20' if spec['codigo'] == 'IT001' else str(int(spec['ponderacion']))
+
+        resp_post = self.client.post(reverse('gestion_reportes'), post_data, follow=True)
+        self.assertEqual(resp_post.status_code, 200)
+        self.assertEqual(
+            ConfiguracionMeta.objects.filter(funcionario=self.f_op1, periodo=self.periodo).count(),
+            8,
+        )
+        self.assertEqual(
+            float(ConfiguracionMeta.objects.get(funcionario=self.f_op1, periodo=self.periodo, item=items[0][1]).ponderacion),
+            20.0,
+        )
+        self.assertContains(resp_post, 'DIEGO OPERADORUNO')
+        self.assertContains(resp_post, '60')
+        self.assertContains(resp_post, '20%')
+
+        # Verificar tope máximo de 3 felicitaciones registradas por sistema en actividades/atenciones
+        for idx in range(3):
+            r_act = self.client.post(reverse('gestion_actividades'), {
+                'fecha_actividad': timezone.localdate().isoformat(),
+                'descripcion_solicitud': f'Felicitación {idx + 1}',
+                'accion_ejecutada': 'Reconocimiento ciudadano',
+                'contacto_nombre': 'Vecino Feliz',
+                'contacto_telefono': '+56911112222',
+                'funcionario_id': str(self.f_op1.id),
+                'item_id': str(fel_item.id),
+                'periodo_id': str(self.periodo.id),
+                'tipo_registro': 'felicitacion',
+            }, follow=True)
+            self.assertEqual(r_act.status_code, 200)
+        self.assertEqual(Actividad.objects.filter(funcionario=self.f_op1, periodo=self.periodo, tipo_registro='felicitacion').count(), 3)
+
+        r_act_4 = self.client.post(reverse('gestion_actividades'), {
+            'fecha_actividad': timezone.localdate().isoformat(),
+            'descripcion_solicitud': 'Felicitación 4 bloqueada',
+            'accion_ejecutada': 'No debe guardarse',
+            'contacto_nombre': 'Vecino Feliz',
+            'contacto_telefono': '+56911112222',
+            'funcionario_id': str(self.f_op1.id),
+            'item_id': str(fel_item.id),
+            'periodo_id': str(self.periodo.id),
+            'tipo_registro': 'felicitacion',
+        }, follow=True)
+        self.assertContains(r_act_4, 'máximo de 3 felicitaciones permitidas')
+        self.assertEqual(Actividad.objects.filter(funcionario=self.f_op1, periodo=self.periodo, tipo_registro='felicitacion').count(), 3)
+
+        # Administrador también ve todas las delegaciones, edita meta y exporta planilla Excel
+        self.client.force_login(self.u_admin)
+        resp_adm = self.client.get(reverse('gestion_reportes') + f'?func_id={self.f_op1.id}&periodo_id={self.periodo.id}')
+        self.assertEqual(resp_adm.status_code, 200)
+        self.assertContains(resp_adm, '+ Asignar Metas a Funcionario')
+        self.assertIsNone(re.search(r'(?<![_-])\bSGR\b(?![_-])', resp_adm.content.decode('utf-8'), flags=re.IGNORECASE))
+
+        xlsx_resp = self.client.get(
+            reverse('gestion_reportes') + f'?export=excel_planilla&func_id={self.f_op1.id}&periodo_id={self.periodo.id}'
+        )
+        self.assertEqual(xlsx_resp.status_code, 200)
+        wb = openpyxl.load_workbook(BytesIO(xlsx_resp.content))
+        ws = wb.active
+        valores = [ws.cell(row=r, column=1).value for r in range(1, ws.max_row + 1)]
+        self.assertIn('ATENCION DE USUARIO TELEFONO Y PRESENCIAL', valores)
+        self.assertIn('SOLUCIONES AL INGRESO AL TUBO', valores)
+        self.assertIn('FELICITACIONES (MAX 3)', valores)
+        self.assertIn('RECLAMOS', valores)
+
+        xlsx_sem = self.client.get(
+            reverse('gestion_reportes') + f'?export=excel_semaforo&periodo_id={self.periodo.id}'
+        )
+        self.assertEqual(xlsx_sem.status_code, 200)
+        wb_sem = openpyxl.load_workbook(BytesIO(xlsx_sem.content))
+        ws_sem = wb_sem.active
+        sem_headers = [ws_sem.cell(row=1, column=c).value for c in range(1, 12)]
+        self.assertEqual(sem_headers[0], 'ÁREA')
+        self.assertEqual(sem_headers[-1], 'SEMÁFORO')
+        col1_vals = [ws_sem.cell(row=r, column=1).value for r in range(1, ws_sem.max_row + 1)]
+        self.assertIn('PROMEDIO', col1_vals)
+        # Cuando no hay licencias/vacaciones/emergencias/compensatorios debe mostrar '0' en Excel y tabla
+        self.assertEqual(ws_sem.cell(row=2, column=3).value, '0')
+        self.assertEqual(ws_sem.cell(row=2, column=4).value, '0')
+        self.assertEqual(ws_sem.cell(row=2, column=5).value, '0')
+        self.assertEqual(ws_sem.cell(row=2, column=6).value, '0')
+
+        # Emergencias se ingresan como Ajuste de Desempeño (pudiendo aplicarse a toda la delegación/región)
+        resp_em = self.client.post(reverse('gestion_ajuste_desempenio'), {
+            'periodo_id': str(self.periodo.id),
+            'concepto': 'Emergencia',
+            'valor_porcentaje': '10',
+            'motivo': 'Contingencia climática regional',
+            'aplicar_toda_delegacion': '1',
+        }, follow=True)
+        self.assertEqual(resp_em.status_code, 200)
+        from configuration.planilla import build_semaforo_equipo
+        sem_data = build_semaforo_equipo([self.f_op1, self.f_coord], self.periodo)
+        self.assertTrue(all(f['emergencias'] == '10%' for f in sem_data['filas']))
+
+    def test_visibilidad_por_rol_delegado_operador_consultor_y_cliente(self):
+        from configuration.models import ConfiguracionMeta
+        from configuration.planilla import ensure_fixed_items
+
+        items = ensure_fixed_items()
+        item_at = items[0][1]
+
+        # Asignar meta distinta a op1 (Del1, 50% avance) y op2 (Del2, 100% meta=10)
+        ConfiguracionMeta.objects.create(
+            periodo=self.periodo, item=item_at,
+            funcionario=self.f_op1, valor_objetivo=2, ponderacion=15,
+        )
+        ConfiguracionMeta.objects.create(
+            periodo=self.periodo, item=item_at,
+            funcionario=self.f_cons1, valor_objetivo=1, ponderacion=15,
+        )
+        ConfiguracionMeta.objects.create(
+            periodo=self.periodo, item=item_at,
+            funcionario=self.f_op2, valor_objetivo=10, ponderacion=15,
+        )
+        act_op1 = Actividad.objects.create(
+            fecha_actividad=timezone.localdate(),
+            descripcion_solicitud='Atención validada OP1',
+            accion_ejecutada='Atención presencial realizada',
+            contacto_nombre='Vecino Prueba',
+            contacto_telefono='+56912345678',
+            funcionario=self.f_op1,
+            item=item_at,
+            periodo=self.periodo,
+            da_puntaje=True,
+        )
+        ValidacionEvidencia.objects.create(actividad=act_op1, resultado='Aprobado', verificador=self.f_del1)
+
+        # 1. Delegado Del1: ve empleados de Del1 y a sí mismo en la tabla semáforo, NO ve a Del2, y NO puede asignar metas
+        self.client.force_login(self.u_del1)
+        r_del = self.client.get(reverse('gestion_reportes'))
+        self.assertEqual(r_del.status_code, 200)
+        self.assertContains(r_del, 'id="tabla-semaforo-general"')
+        self.assertContains(r_del, 'DIEGO OPERADORUNO')
+        self.assertContains(r_del, 'ROBERTO DELUNO')
+        self.assertNotContains(r_del, 'PABLO OPERADORDOS')
+        self.assertNotContains(r_del, 'Pablo OperadorDos')
+        self.assertNotContains(r_del, '+ Asignar Metas a Funcionario')
+
+        r_del_post = self.client.post(reverse('gestion_reportes'), {
+            'accion': 'asignar_metas_funcionario',
+            'funcionario_id': str(self.f_op1.id),
+            'periodo_id': str(self.periodo.id),
+            f'meta_{item_at.id}': '99',
+        })
+        self.assertRedirects(r_del_post, reverse('gestion_reportes'))
+        self.assertEqual(ConfiguracionMeta.objects.get(funcionario=self.f_op1, item=item_at).valor_objetivo, 2)
+
+        # 2. Operador (Del1): solo se ve a sí mismo (sin tabla semáforo multi-persona) y ve Puntaje General Promediado (op1=50%, cons1=0% -> promedio 25.0%)
+        self.client.force_login(self.u_op1)
+        r_op = self.client.get(reverse('gestion_reportes') + f'?func_id={self.f_cons1.id}')
+        self.assertEqual(r_op.status_code, 200)
+        self.assertContains(r_op, 'DIEGO OPERADORUNO')
+        self.assertNotContains(r_op, 'id="tabla-semaforo-general"')
+        self.assertNotContains(r_op, 'Sofia ConsultoraUno')
+        self.assertNotContains(r_op, 'SOFIA CONSULTORAUNO')
+        self.assertNotContains(r_op, 'Pablo OperadorDos')
+        self.assertNotContains(r_op, 'name="func_id"')
+        self.assertNotContains(r_op, '+ Asignar Metas a Funcionario')
+        self.assertContains(r_op, 'Puntaje General Promediado')
+        self.assertContains(r_op, '25.0%')
+
+        # 3. Consultor (Del1): también ve solo su ficha y puntaje general promediado
+        self.client.force_login(self.u_cons1)
+        r_cons = self.client.get(reverse('gestion_reportes'))
+        self.assertEqual(r_cons.status_code, 200)
+        self.assertContains(r_cons, 'SOFIA CONSULTORAUNO')
+        self.assertNotContains(r_cons, 'id="tabla-semaforo-general"')
+        self.assertNotContains(r_cons, 'Diego OperadorUno')
+        self.assertNotContains(r_cons, 'DIEGO OPERADORUNO')
+        self.assertContains(r_cons, '25.0%')
+
+        # 4. Cliente sigue bloqueado en reportes
+        self.client.force_login(self.u_cli)
+        r_cli = self.client.get(reverse('gestion_reportes'))
+        self.assertIn(r_cli.status_code, (302, 403))
+
+    def test_archivo_opcional_ajustes_y_semaforo_por_funcionario(self):
+        from agenda.models import AjusteDesempenio
+        from configuration.planilla import ensure_fixed_items
+
+        items = ensure_fixed_items()
+        self.client.force_login(self.u_coord)
+
+        post_data = {
+            'accion': 'asignar_metas_funcionario',
+            'funcionario_id': str(self.f_op1.id),
+            'periodo_id': str(self.periodo.id),
+        }
+        for spec, it in items:
+            post_data[f'meta_{it.id}'] = str(int(spec['meta_default']))
+            post_data[f'ponderacion_{it.id}'] = str(int(spec['ponderacion']))
+
+        resp = self.client.post(reverse('gestion_reportes'), post_data, follow=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'id="meta-archivo-respaldo"')
+
+        # Resumen de Semáforos debe contar por funcionario, no por cantidad de ConfiguracionMeta (8+ ítems)
+        ctx = resp.context
+        total_sem = ctx['verdes'] + ctx['ambares'] + ctx['rojos']
+        self.assertEqual(total_sem, len(ctx['semaforo_equipo']['filas']))
+        self.assertEqual(total_sem, 7)  # 7 funcionarios activos no-cliente
+
+        # El archivo de respaldo opcional vive en Ajustes de Meta (AjusteDesempenio)
+        self.client.force_login(self.u_del1)
+        with TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                archivo = SimpleUploadedFile('respaldo_ajuste.pdf', b'%PDF-1.4 ajuste', content_type='application/pdf')
+                resp_aj_file = self.client.post(reverse('gestion_ajuste_desempenio'), {
+                    'funcionario_id': str(self.f_op1.id),
+                    'periodo_id': str(self.periodo.id),
+                    'concepto': 'Licencia Médica',
+                    'valor_porcentaje': '10',
+                    'motivo': 'Licencia médica con respaldo PDF',
+                    'archivo_respaldo': archivo,
+                }, follow=True)
+                self.assertEqual(resp_aj_file.status_code, 200)
+                self.assertContains(resp_aj_file, 'id="ajuste-archivo-respaldo"')
+                self.assertContains(resp_aj_file, 'Ver archivo')
+                aj_file = AjusteDesempenio.objects.get(motivo='Licencia médica con respaldo PDF')
+                self.assertTrue(bool(aj_file.archivo_respaldo.name))
+
+                # También debe permitir crear ajuste sin adjuntar archivo (opcional)
+                resp_aj_plain = self.client.post(reverse('gestion_ajuste_desempenio'), {
+                    'funcionario_id': str(self.f_op1.id),
+                    'periodo_id': str(self.periodo.id),
+                    'concepto': 'Vacaciones',
+                    'valor_porcentaje': '5',
+                    'motivo': 'Vacaciones sin archivo',
+                }, follow=True)
+                self.assertEqual(resp_aj_plain.status_code, 200)
+                aj_plain = AjusteDesempenio.objects.get(motivo='Vacaciones sin archivo')
+                self.assertFalse(bool(aj_plain.archivo_respaldo.name))
+
+    def test_atencion_item_y_flujo_vecino_mas_jjvv_y_comentarios_edicion(self):
+        from activities.models import get_or_create_actividad_para_atencion
+
+        tipo = TipoAtencion.objects.create(nombre='Social', estado='Activo')
+        sub = SubAtencion.objects.create(tipo_atencion=tipo, nombre='Orientación Social', estado='Activa')
+        item_esp = ItemMedicion.objects.create(codigo='IT002', nombre_item='VISITAS, REUNIONES CON ORGANIZACIONES', estado='Activo')
+
+        vec_dir = Vecino.objects.create(
+            nombre='Carlos Presidente',
+            primer_nombre='Carlos',
+            apellido_paterno='Presidente',
+            rut='15.111.222-3',
+            delegacion=self.del1,
+            estado='Activo',
+        )
+        vec_no_dir = Vecino.objects.create(
+            nombre='Luis Externo',
+            primer_nombre='Luis',
+            apellido_paterno='Externo',
+            rut='16.222.333-4',
+            delegacion=self.del1,
+            estado='Activo',
+        )
+        org = OrganizacionComunitaria.objects.create(
+            nombre='JJVV Los Copihues',
+            tipo_organizacion='Junta de Vecinos',
+            delegacion=self.del1,
+            presidente_nombre='Carlos Presidente',
+            presidente_rut='15.111.222-3',
+            estado='Activa',
+        )
+
+        self.client.force_login(self.u_op1)
+
+        # 1. Al seleccionar vecino arriba + representa JJVV abajo, rechaza si no pertenece a la directiva
+        r_bad = self.client.post(reverse('gestion_atenciones'), {
+            'modo_vecino': 'organizacion',
+            'chk_representa_org': '1',
+            'vecino_id': str(vec_no_dir.id),
+            'solicitante': f'{vec_no_dir.nombre} ({vec_no_dir.rut})',
+            'organizacion_id': str(org.id),
+            'tipo_atencion_id': str(tipo.id),
+            'sub_atencion_id': str(sub.id),
+            'item_id': str(item_esp.id),
+            'descripcion': 'Intento con vecino ajeno a directiva',
+            'va_a_tubo': '0',
+        }, follow=True)
+        self.assertContains(r_bad, 'no pertenece a la junta de vecinos')
+        self.assertEqual(AtencionCiudadana.objects.filter(descripcion='Intento con vecino ajeno a directiva').count(), 0)
+
+        # 2. Con vecino directivo + JJVV + Ítem elegido: guarda ambos (vecino y organización) e ítem
+        r_ok = self.client.post(reverse('gestion_atenciones'), {
+            'modo_vecino': 'organizacion',
+            'chk_representa_org': '1',
+            'vecino_id': str(vec_dir.id),
+            'solicitante': f'{vec_dir.nombre} ({vec_dir.rut})',
+            'organizacion_id': str(org.id),
+            'tipo_atencion_id': str(tipo.id),
+            'sub_atencion_id': str(sub.id),
+            'item_id': str(item_esp.id),
+            'descripcion': 'Reunión vecinal con directiva',
+            'va_a_tubo': '0',
+        }, follow=True)
+        self.assertEqual(r_ok.status_code, 200)
+        at = AtencionCiudadana.objects.get(descripcion='Reunión vecinal con directiva')
+        self.assertEqual(at.vecino_id, vec_dir.id)
+        self.assertEqual(at.organizacion_id, org.id)
+        self.assertEqual(at.item_id, item_esp.id)
+
+        act_gen = get_or_create_actividad_para_atencion(at)
+        self.assertEqual(act_gen.item_id, item_esp.id)
+
+        # 3. Al editar atención regular (va_a_tubo=False), recuadro de comentarios visible y guarda avance_observaciones
+        html_at = r_ok.content.decode('utf-8')
+        self.assertNotIn('id="bloque-org-representante"', html_at)
+        self.assertNotIn('id="org_representante_vecino_input"', html_at)
+        self.assertIn('Solo se permite crear la solicitud si el vecino pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario.', html_at)
+        idx_obs = html_at.index('id="at-edit-avanceobs"')
+        idx_tubo = html_at.index('id="seccion-campos-tubo-edicion"')
+        self.assertLess(idx_obs, idx_tubo)
+
+        r_edit = self.client.post(reverse('gestion_atenciones_editar', args=[at.id]), {
+            'descripcion': 'Reunión vecinal actualizada',
+            'responsable_id': str(self.u_op1.id),
+            'estado': 'En proceso',
+            'va_a_tubo': 'false',
+            'item_id': str(item_esp.id),
+            'avance_observaciones': 'Se coordinó visita en terreno con directiva.',
+        }, follow=True)
+        self.assertEqual(r_edit.status_code, 200)
+        at.refresh_from_db()
+        self.assertEqual(at.avance_observaciones, 'Se coordinó visita en terreno con directiva.')
+        self.assertFalse(at.va_a_tubo)
+
 
 
 

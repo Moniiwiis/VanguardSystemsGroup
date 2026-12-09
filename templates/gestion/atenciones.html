@@ -31,7 +31,7 @@
       {% if not permisos.es_admin or delegacion_activa %}
       <button type="button" 
               onclick="abrirModalNuevaAtencion()" 
-              class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-bold rounded-2xl shadow-md transition-all flex items-center gap-2 shrink-0">
+              class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2 shrink-0">
         <i data-lucide="plus-circle" class="w-4 h-4"></i>
         <span>Nueva Atención</span>
       </button>
@@ -140,19 +140,8 @@
               {% include 'gestion/includes/organizacion_form_fields.html' with p='nueva_org_' idp='nueva_org_' req='' incluir_delegacion_hidden=False %}
             </div>
 
-            <!-- Validación de vecino representante de la directiva (Presidente, Tesorero o Secretario) -->
-            <div id="bloque-org-representante" class="space-y-1.5 pt-2.5 border-t border-blue-200/70">
-              <label for="org_representante_vecino_input" class="block text-[11px] font-bold text-slate-700">
-                Vecino representante asistente (Presidente, Tesorero o Secretario) <span class="text-[#C41230]">*</span>
-              </label>
-              <input type="text" id="org_representante_vecino_input" name="org_representante_vecino_input"
-                     list="vecinos-list" oninput="sincronizarRepresentanteOrg(this.value)" onchange="sincronizarRepresentanteOrg(this.value)"
-                     placeholder="Buscar vecino por RUT o nombre para validar cargo en directiva..."
-                     class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none font-medium" />
-              <input type="hidden" id="org_representante_vecino_id" name="org_representante_vecino_id" value="">
-              <div id="org-directiva-validacion" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold"></div>
-              <p class="text-[10px] text-slate-500">Solo se permite crear la solicitud si el vecino pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario.</p>
-            </div>
+            <!-- Resultado de validación del vecino ingresado arriba contra la directiva (Presidente, Tesorero o Secretario) -->
+            <div id="org-directiva-validacion" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold"></div>
           </div>
 
           <!-- Opción 2: Registrar Nuevo Vecino (idéntico al formulario de Vecinos) -->
@@ -237,6 +226,19 @@
             </select>
             <p id="sub-helper" class="text-[10px] text-slate-400">Opciones activas según el tipo elegido</p>
           </div>
+        </div>
+
+        <div class="space-y-1">
+          <label for="item_id" class="block text-xs font-bold text-slate-800">
+            Ítem de Medición asociado <span class="text-slate-400 font-normal">(opcional)</span>
+          </label>
+          <select id="item_id" name="item_id"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 focus:ring-2 focus:ring-[#C41230] focus:border-[#C41230] focus:outline-none font-bold bg-white">
+            <option value="">Sin ítem específico (automático por categoría)...</option>
+            {% for it in items_medicion %}
+              <option value="{{ it.id }}">{{ it.get_codigo }} — {{ it.nombre_item }}</option>
+            {% endfor %}
+          </select>
         </div>
 
         <!-- Descripción de la Atención -->
@@ -655,7 +657,7 @@
               <td class="py-2.5 px-3 text-center whitespace-nowrap sticky right-0 bg-white group-hover:bg-slate-50 transition-colors shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
                 <div class="flex items-center justify-center gap-1">
                   <button type="button" 
-                          onclick="verDetalleAtencion('{{ a.id }}', '{{ a.codigo_atencion|escapejs }}', '{{ a.solicitante|escapejs }}', '{{ a.delegacion.nombre|escapejs }}', '{{ a.tipo_atencion.nombre|escapejs }}', '{{ a.sub_atencion.nombre|escapejs }}', '{{ a.descripcion|escapejs }}', '{{ a.usuario_responsable|nombre_corto|escapejs }}', '{% if a.creado_por %}{{ a.creado_por|nombre_corto|escapejs }}{% else %}Sistema{% endif %}', '{{ a.created_at|date:'d/m/Y H:i' }}', '{{ a.estado|escapejs }}', '{{ a.get_evidencia_codigo|escapejs }}', '{{ a.estado_evidencia|escapejs }}', '{{ a.usuario_responsable_id }}', '{{ a.responsable_rol|escapejs }}', '{{ a.delegacion_id }}', '{{ a.va_a_tubo|yesno:'1,0' }}', '{{ a.fecha_compromiso|date:'Y-m-d'|default:'' }}', '{{ a.area_apoyo|default:''|escapejs }}', '{{ a.avance_observaciones|default:''|escapejs }}', '{% if a.vecino and a.vecino.telefono %}{{ a.vecino.telefono|escapejs }}{% elif a.telefono_contacto %}{{ a.telefono_contacto|escapejs }}{% elif a.organizacion and a.organizacion.telefono_contacto %}{{ a.organizacion.telefono_contacto|escapejs }}{% endif %}', '{% if a.vecino and a.vecino.sector %}{{ a.vecino.sector.nombre|escapejs }}{% elif a.vecino and a.vecino.territorio %}{{ a.vecino.territorio|escapejs }}{% elif a.organizacion and a.organizacion.sector %}{{ a.organizacion.sector.nombre|escapejs }}{% elif a.organizacion and a.organizacion.territorio %}{{ a.organizacion.territorio|escapejs }}{% endif %}')"
+                          onclick="verDetalleAtencion('{{ a.id }}', '{{ a.codigo_atencion|escapejs }}', '{{ a.solicitante|escapejs }}', '{{ a.delegacion.nombre|escapejs }}', '{{ a.tipo_atencion.nombre|escapejs }}', '{{ a.sub_atencion.nombre|escapejs }}', '{{ a.descripcion|escapejs }}', '{{ a.usuario_responsable|nombre_corto|escapejs }}', '{% if a.creado_por %}{{ a.creado_por|nombre_corto|escapejs }}{% else %}Sistema{% endif %}', '{{ a.created_at|date:'d/m/Y H:i' }}', '{{ a.estado|escapejs }}', '{{ a.get_evidencia_codigo|escapejs }}', '{{ a.estado_evidencia|escapejs }}', '{{ a.usuario_responsable_id }}', '{{ a.responsable_rol|escapejs }}', '{{ a.delegacion_id }}', '{{ a.va_a_tubo|yesno:'1,0' }}', '{{ a.fecha_compromiso|date:'Y-m-d'|default:'' }}', '{{ a.area_apoyo|default:''|escapejs }}', '{{ a.avance_observaciones|default:''|escapejs }}', '{% if a.vecino and a.vecino.telefono %}{{ a.vecino.telefono|escapejs }}{% elif a.telefono_contacto %}{{ a.telefono_contacto|escapejs }}{% elif a.organizacion and a.organizacion.telefono_contacto %}{{ a.organizacion.telefono_contacto|escapejs }}{% endif %}', '{% if a.vecino and a.vecino.sector %}{{ a.vecino.sector.nombre|escapejs }}{% elif a.vecino and a.vecino.territorio %}{{ a.vecino.territorio|escapejs }}{% elif a.organizacion and a.organizacion.sector %}{{ a.organizacion.sector.nombre|escapejs }}{% elif a.organizacion and a.organizacion.territorio %}{{ a.organizacion.territorio|escapejs }}{% endif %}', '{{ a.item_id|default:"" }}')"
                           title="Ver detalle"
                           class="p-1.5 rounded-lg text-slate-500 hover:text-[#C41230] hover:bg-red-50 transition-all inline-flex items-center justify-center">
                     <i data-lucide="eye" class="w-4 h-4"></i>
@@ -663,7 +665,7 @@
                   {% if not permisos.es_consultor %}
                     {% if a.estado != 'Cancelada' %}
                       <button type="button"
-                              onclick="verDetalleAtencion('{{ a.id }}', '{{ a.codigo_atencion|escapejs }}', '{{ a.solicitante|escapejs }}', '{{ a.delegacion.nombre|escapejs }}', '{{ a.tipo_atencion.nombre|escapejs }}', '{{ a.sub_atencion.nombre|escapejs }}', '{{ a.descripcion|escapejs }}', '{{ a.usuario_responsable|nombre_corto|escapejs }}', '{% if a.creado_por %}{{ a.creado_por|nombre_corto|escapejs }}{% else %}Sistema{% endif %}', '{{ a.created_at|date:'d/m/Y H:i' }}', '{{ a.estado|escapejs }}', '{{ a.get_evidencia_codigo|escapejs }}', '{{ a.estado_evidencia|escapejs }}', '{{ a.usuario_responsable_id }}', '{{ a.responsable_rol|escapejs }}', '{{ a.delegacion_id }}', '{{ a.va_a_tubo|yesno:'1,0' }}', '{{ a.fecha_compromiso|date:'Y-m-d'|default:'' }}', '{{ a.area_apoyo|default:''|escapejs }}', '{{ a.avance_observaciones|default:''|escapejs }}', '{% if a.vecino and a.vecino.telefono %}{{ a.vecino.telefono|escapejs }}{% elif a.telefono_contacto %}{{ a.telefono_contacto|escapejs }}{% elif a.organizacion and a.organizacion.telefono_contacto %}{{ a.organizacion.telefono_contacto|escapejs }}{% endif %}', '{% if a.vecino and a.vecino.sector %}{{ a.vecino.sector.nombre|escapejs }}{% elif a.vecino and a.vecino.territorio %}{{ a.vecino.territorio|escapejs }}{% elif a.organizacion and a.organizacion.sector %}{{ a.organizacion.sector.nombre|escapejs }}{% elif a.organizacion and a.organizacion.territorio %}{{ a.organizacion.territorio|escapejs }}{% endif %}'); activarEdicionAtencion()"
+                              onclick="verDetalleAtencion('{{ a.id }}', '{{ a.codigo_atencion|escapejs }}', '{{ a.solicitante|escapejs }}', '{{ a.delegacion.nombre|escapejs }}', '{{ a.tipo_atencion.nombre|escapejs }}', '{{ a.sub_atencion.nombre|escapejs }}', '{{ a.descripcion|escapejs }}', '{{ a.usuario_responsable|nombre_corto|escapejs }}', '{% if a.creado_por %}{{ a.creado_por|nombre_corto|escapejs }}{% else %}Sistema{% endif %}', '{{ a.created_at|date:'d/m/Y H:i' }}', '{{ a.estado|escapejs }}', '{{ a.get_evidencia_codigo|escapejs }}', '{{ a.estado_evidencia|escapejs }}', '{{ a.usuario_responsable_id }}', '{{ a.responsable_rol|escapejs }}', '{{ a.delegacion_id }}', '{{ a.va_a_tubo|yesno:'1,0' }}', '{{ a.fecha_compromiso|date:'Y-m-d'|default:'' }}', '{{ a.area_apoyo|default:''|escapejs }}', '{{ a.avance_observaciones|default:''|escapejs }}', '{% if a.vecino and a.vecino.telefono %}{{ a.vecino.telefono|escapejs }}{% elif a.telefono_contacto %}{{ a.telefono_contacto|escapejs }}{% elif a.organizacion and a.organizacion.telefono_contacto %}{{ a.organizacion.telefono_contacto|escapejs }}{% endif %}', '{% if a.vecino and a.vecino.sector %}{{ a.vecino.sector.nombre|escapejs }}{% elif a.vecino and a.vecino.territorio %}{{ a.vecino.territorio|escapejs }}{% elif a.organizacion and a.organizacion.sector %}{{ a.organizacion.sector.nombre|escapejs }}{% elif a.organizacion and a.organizacion.territorio %}{{ a.organizacion.territorio|escapejs }}{% endif %}', '{{ a.item_id|default:"" }}'); activarEdicionAtencion()"
                               title="Editar atención"
                               class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-all inline-flex items-center justify-center">
                         <i data-lucide="edit-3" class="w-4 h-4"></i>
@@ -816,7 +818,25 @@
 
       <div class="space-y-1">
         <label for="at-edit-descripcion" class="block text-slate-700">Descripción de la atención <span class="text-[#C41230]">*</span></label>
-        <textarea id="at-edit-descripcion" name="descripcion" required rows="5" maxlength="1000"
+        <textarea id="at-edit-descripcion" name="descripcion" required rows="4" maxlength="1000"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-normal focus:ring-2 focus:ring-[#C41230] focus:outline-none break-words [overflow-wrap:anywhere] max-h-40"></textarea>
+      </div>
+
+      <div class="space-y-1">
+        <label for="at-edit-item" class="block text-slate-700">Ítem de Medición asociado <span class="text-slate-400 font-normal">(opcional)</span></label>
+        <select id="at-edit-item" name="item_id"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+          <option value="">Sin ítem específico...</option>
+          {% for it in items_medicion %}
+            <option value="{{ it.id }}">{{ it.get_codigo }} — {{ it.nombre_item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="space-y-1">
+        <label for="at-edit-avanceobs" class="block text-slate-700">Comentarios, Avances u Observaciones</label>
+        <textarea id="at-edit-avanceobs" name="avance_observaciones" rows="4" maxlength="1000"
+                  placeholder="Registra comentarios, avances, acuerdos de cuadrilla o coordinaciones..."
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-normal focus:ring-2 focus:ring-[#C41230] focus:outline-none break-words [overflow-wrap:anywhere] max-h-40"></textarea>
       </div>
 
@@ -883,12 +903,6 @@
                 {% endfor %}
               </select>
             </div>
-          </div>
-          <div class="space-y-1">
-            <label for="at-edit-avanceobs" class="block text-slate-700 text-[11px]">Avance u Observaciones Territoriales</label>
-            <textarea id="at-edit-avanceobs" name="avance_observaciones" rows="5" maxlength="1000"
-                      placeholder="Registra avances, acuerdos de cuadrilla o coordinaciones..."
-                      class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-normal focus:ring-2 focus:ring-[#C41230] focus:outline-none break-words [overflow-wrap:anywhere] max-h-40"></textarea>
           </div>
         </div>
       </div>
@@ -1068,12 +1082,6 @@
     const lblTexto = document.getElementById('lbl-solicitante-texto');
     const ayudaVecino = document.getElementById('ayuda-vecino-existente');
 
-    if (origen === 'org' && chkOrg && chkOrg.checked && chkNuevo) {
-      chkNuevo.checked = false;
-    } else if (origen === 'nuevo' && chkNuevo && chkNuevo.checked && chkOrg) {
-      chkOrg.checked = false;
-    }
-
     const inputSolicitante = document.getElementById('solicitante');
     const hiddenVecinoId = document.getElementById('vecino_id');
     const inputNuevoPrimerNombre = document.getElementById('nuevo_vecino_primer_nombre');
@@ -1086,30 +1094,28 @@
     const inputNuevaOrgNom = document.getElementById('nueva_org_nombre');
 
     const esOrg = !!(chkOrg && chkOrg.checked);
-    const esNuevoVec = !esOrg && !!(chkNuevo && chkNuevo.checked);
+    const esNuevoVec = !!(chkNuevo && chkNuevo.checked);
 
     if (modoInput) {
       modoInput.value = esOrg ? 'organizacion' : (esNuevoVec ? 'nuevo' : 'existente');
     }
 
-    // Si representa JJVV/Organización, ocultar completamente la selección y creación de vecino
-    if (secExistente) secExistente.classList.toggle('hidden', esOrg || esNuevoVec);
-    if (secNuevo) secNuevo.classList.toggle('hidden', esOrg || !esNuevoVec);
+    // Mantener siempre visible arriba el bloque de vecino (existente o nuevo) y desplegar abajo la organización si aplica
+    if (secExistente) secExistente.classList.toggle('hidden', esNuevoVec);
+    if (secNuevo) secNuevo.classList.toggle('hidden', !esNuevoVec);
     if (secOrg) secOrg.classList.toggle('hidden', !esOrg);
 
-    if (esOrg && hiddenVecinoId) {
-      hiddenVecinoId.value = '';
-    }
-
     if (lblTexto) {
-      lblTexto.textContent = esOrg ? 'JJVV u Organización solicitante' : 'Vecino o solicitante';
+      lblTexto.textContent = esOrg ? 'Vecino solicitante / representante' : 'Vecino o solicitante';
     }
     if (astVecino) astVecino.classList.remove('hidden');
     if (ayudaVecino) {
-      ayudaVecino.textContent = 'Selecciona del padrón vecinal o escribe su RUT / Nombre';
+      ayudaVecino.textContent = esOrg
+        ? 'Solo se permite crear la solicitud si el vecino pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario.'
+        : 'Selecciona del padrón vecinal o escribe su RUT / Nombre';
     }
 
-    const vecinoExistenteObligatorio = !esOrg && !esNuevoVec;
+    const vecinoExistenteObligatorio = !esNuevoVec;
     if (inputSolicitante) {
       if (vecinoExistenteObligatorio) inputSolicitante.setAttribute('required', 'required');
       else inputSolicitante.removeAttribute('required');
@@ -1135,12 +1141,9 @@
       else selectNuevoSector.removeAttribute('required');
     }
 
-    const inputOrgRep = document.getElementById('org_representante_vecino_input');
-    const hiddenOrgRep = document.getElementById('org_representante_vecino_id');
     const boxDirValid = document.getElementById('org-directiva-validacion');
 
     if (esOrg) {
-      if (inputOrgRep) inputOrgRep.setAttribute('required', 'required');
       toggleNuevaOrgAtencion(chkNuevaOrg ? chkNuevaOrg.checked : false);
       validarRepresentanteOrgUI();
     } else {
@@ -1148,11 +1151,6 @@
       toggleNuevaOrgAtencion(false);
       if (inputOrg) inputOrg.removeAttribute('required');
       if (inputNuevaOrgNom) inputNuevaOrgNom.removeAttribute('required');
-      if (inputOrgRep) {
-        inputOrgRep.removeAttribute('required');
-        inputOrgRep.value = '';
-      }
-      if (hiddenOrgRep) hiddenOrgRep.value = '';
       if (boxDirValid) boxDirValid.classList.add('hidden');
     }
     if (window.lucide) lucide.createIcons();
@@ -1236,9 +1234,21 @@
   function validarRepresentanteOrgUI() {
     const chkOrg = document.getElementById('chk_representa_org');
     const box = document.getElementById('org-directiva-validacion');
-    const repVal = (document.getElementById('org_representante_vecino_input')?.value || '').trim();
     if (!chkOrg || !chkOrg.checked) return true;
     if (!box) return true;
+
+    let repVal = '';
+    const chkNuevo = document.getElementById('chk_nuevo_vecino');
+    if (chkNuevo && chkNuevo.checked) {
+      const nomNuevo = [
+        document.getElementById('nuevo_vecino_primer_nombre')?.value || '',
+        document.getElementById('nuevo_vecino_apellido_paterno')?.value || '',
+      ].filter(Boolean).join(' ').trim();
+      const rutNuevo = (document.getElementById('nuevo_vecino_rut')?.value || '').trim();
+      repVal = rutNuevo ? `${nomNuevo} (${rutNuevo})`.trim() : nomNuevo;
+    } else {
+      repVal = (document.getElementById('solicitante')?.value || '').trim();
+    }
 
     const directiva = _obtenerDirectivaOrgSeleccionada();
     if (!directiva || !repVal) {
@@ -1278,22 +1288,6 @@
     return false;
   }
 
-  function sincronizarRepresentanteOrg(val) {
-    const list = document.getElementById('vecinos-list');
-    const hiddenId = document.getElementById('org_representante_vecino_id');
-    if (hiddenId) hiddenId.value = '';
-    if (list && hiddenId) {
-      for (const opt of list.querySelectorAll('option')) {
-        if (opt.value === val) {
-          hiddenId.value = opt.getAttribute('data-id') || '';
-          break;
-        }
-      }
-    }
-    validarRepresentanteOrgUI();
-    programarBusquedaPendientes({ vecino_id: hiddenId ? hiddenId.value : '', q: val });
-  }
-
   function toggleNuevaOrgAtencion(esNueva) {
     const bloqueExistente = document.getElementById('bloque-org-existente');
     const bloqueNueva = document.getElementById('bloque-org-nueva');
@@ -1327,6 +1321,10 @@
         hiddenId.value = opt.getAttribute('data-id') || '';
         break;
       }
+    }
+    const chkOrg = document.getElementById('chk_representa_org');
+    if (chkOrg && chkOrg.checked) {
+      validarRepresentanteOrgUI();
     }
     programarBusquedaPendientes({ vecino_id: hiddenId.value, q: val });
   }
@@ -1591,7 +1589,7 @@
   }
 
   // Modal Ver Detalle y Gestión de Estado y Evidencia
-  function verDetalleAtencion(id, cod, sol, del, tipo, sub, desc, resp, creador, fecha, estado, eviCod, eviEstado, responsableId, responsableRol, delegacionId, vaTubo, fechaComp, areaApoyo, avanceObs, telefono, sectorNom) {
+  function verDetalleAtencion(id, cod, sol, del, tipo, sub, desc, resp, creador, fecha, estado, eviCod, eviEstado, responsableId, responsableRol, delegacionId, vaTubo, fechaComp, areaApoyo, avanceObs, telefono, sectorNom, itemId) {
     cancelarEdicionAtencion();
     const codEl = document.getElementById('at-cod');
     if (codEl) codEl.textContent = cod;
@@ -1689,6 +1687,8 @@
         areaApoyoInput.value = valArea;
         areaApoyoInput.dispatchEvent(new Event('change'));
       }
+      const itemEditSel = document.getElementById('at-edit-item');
+      if (itemEditSel) itemEditSel.value = itemId || '';
       if (avanceObsInput) avanceObsInput.value = avanceObs || '';
 
       if (respHidden) respHidden.value = responsableId || '';

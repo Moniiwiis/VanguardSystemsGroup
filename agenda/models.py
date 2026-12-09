@@ -51,6 +51,7 @@ class AjusteDesempenio(BaseModel):
     concepto = models.CharField(max_length=50)
     valor_porcentaje = models.DecimalField(max_digits=5, decimal_places=2)
     motivo = models.TextField()
+    archivo_respaldo = models.FileField(upload_to='ajustes_respaldo/', null=True, blank=True)
     autorizador = models.ForeignKey("accounts.Funcionario", on_delete=models.RESTRICT, related_name='ajustes_autorizados')
 
     class Meta:

@@ -31,13 +31,13 @@
       {% if not permisos.es_consultor %}
         {% if delegacion_activa %}
           <button type="button" onclick="abrirModalCrearOrg()"
-                  class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-bold rounded-2xl shadow-md transition-all flex items-center gap-2">
+                  class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2">
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
             <span>Nueva Organización</span>
           </button>
         {% else %}
           <button type="button" disabled title="Selecciona una delegación activa para registrar una nueva organización"
-                  class="px-5 py-2.5 bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold rounded-2xl cursor-not-allowed flex items-center gap-2">
+                  class="px-5 py-2.5 bg-slate-100 text-slate-400 border border-slate-200 text-xs font-extrabold rounded-full cursor-not-allowed flex items-center gap-2">
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
             <span>Nueva Organización (Elige Delegación)</span>
           </button>

@@ -97,7 +97,7 @@ def global_context(request):
         'ver_tipo_gestion': es_admin or es_coordinador,
         'ver_vecinos': not es_cliente,
         'ver_sectores': not es_cliente,
-        'ver_reportes': es_admin or es_coordinador or es_delegado,
+        'ver_reportes': not es_cliente,
         'ver_portal_cliente': es_cliente,
     }
 

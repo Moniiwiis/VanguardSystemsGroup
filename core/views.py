@@ -1,4 +1,5 @@
 import logging
+import os
 import secrets
 import datetime
 from smtplib import SMTPException
@@ -40,6 +41,12 @@ from agenda.models import CompromisoAgenda
 from configuration.models import (
     ConfiguracionMeta, Periodo, ItemMedicion, CatalogoActividad,
     TipoAtencion, SubAtencion, AreaApoyo
+)
+from configuration.planilla import (
+    PLANILLA_ITEMS_FIJOS, ensure_fixed_items,
+    build_planilla_funcionario, export_planilla_excel,
+    build_semaforo_equipo, export_semaforo_excel,
+    contar_felicitaciones_registradas, precalcular_metricas_metas,
 )
 from cartas.models import Carta
 from accounts.models import Funcionario, Cargo, Delegacion, Sector, Rol, FuncionarioRol
@@ -689,11 +696,13 @@ def gestion_inicio(request):
     metas_list = list(metas_del_qs)
     total_metas_del = len(metas_list)
     if metas_list:
+        precalcular_metricas_metas(metas_list)
         cumplimientos = [m.cumplimiento_ponderado() for m in metas_list]
         promedio_meta_del = round(sum(cumplimientos) / len(cumplimientos), 1)
-        verdes_del = sum(1 for m in metas_list if m.estado_semaforo() == 'VERDE')
-        ambares_del = sum(1 for m in metas_list if m.estado_semaforo() == 'AMBAR')
-        rojos_del = sum(1 for m in metas_list if m.estado_semaforo() == 'ROJO')
+        semaforos_del = [m.estado_semaforo() for m in metas_list]
+        verdes_del = semaforos_del.count('VERDE')
+        ambares_del = semaforos_del.count('AMBAR')
+        rojos_del = semaforos_del.count('ROJO')
     else:
         promedio_meta_del = 0.0
         verdes_del = 0
@@ -2124,12 +2133,21 @@ def gestion_metas(request):
             dias_raw = request.POST.get('dias_computables', '').strip()
             estado_per = request.POST.get('estado', 'Abierto').strip() or 'Abierto'
             hoy = timezone.localdate()
+            conflicto = (
+                Periodo.objects.filter(fecha_inicio__lte=f_termino, fecha_termino__gte=f_inicio).first()
+                if (f_inicio and f_termino and f_termino >= f_inicio) else None
+            )
             if not f_inicio or not f_termino:
                 messages.error(request, "Debes indicar la Fecha de Inicio y la Fecha de Término del período de medición.")
             elif f_inicio < hoy or f_termino < hoy:
                 messages.error(request, "No se puede crear un período en una fecha que ya pasó.")
             elif f_termino < f_inicio:
                 messages.error(request, "La fecha de término no puede ser anterior a la fecha de inicio.")
+            elif conflicto:
+                messages.error(
+                    request,
+                    f"Las fechas seleccionadas chocan con un período ya registrado ({conflicto}). No pueden coincidir ni en un solo día."
+                )
             else:
                 try:
                     dias_comp = int(dias_raw) if dias_raw else max(1, (f_termino - f_inicio).days + 1)
@@ -2157,13 +2175,21 @@ def gestion_metas(request):
             f_termino = _parse_iso_date(request.POST.get('fecha_termino', ''))
             dias_raw = request.POST.get('dias_computables', '').strip()
             estado_per = request.POST.get('estado', periodo_obj.estado).strip()
-            hoy = timezone.localdate()
+            conflicto = (
+                Periodo.objects.filter(fecha_inicio__lte=f_termino, fecha_termino__gte=f_inicio)
+                .exclude(id=periodo_obj.id)
+                .first()
+                if (f_inicio and f_termino and f_termino >= f_inicio) else None
+            )
             if not f_inicio or not f_termino:
                 messages.error(request, "Las fechas de inicio y término son obligatorias.")
-            elif (f_inicio != periodo_obj.fecha_inicio and f_inicio < hoy) or (f_termino != periodo_obj.fecha_termino and f_termino < hoy):
-                messages.error(request, "No se puede asignar una fecha que ya pasó al período.")
             elif f_termino < f_inicio:
                 messages.error(request, "La fecha de término no puede ser anterior a la fecha de inicio.")
+            elif conflicto:
+                messages.error(
+                    request,
+                    f"Las fechas seleccionadas chocan con otro período ya registrado ({conflicto}). No pueden coincidir ni en un solo día."
+                )
             else:
                 try:
                     dias_comp = int(dias_raw) if dias_raw else max(1, (f_termino - f_inicio).days + 1)
@@ -2200,15 +2226,15 @@ def gestion_metas(request):
             ok, err = validar_largo(descripcion, 1000, "Descripción")
             if not ok:
                 messages.error(request, err)
-                return redirect('gestion_metas')
+                return redirect(f"{reverse('gestion_metas')}?tab=items")
             codigo = _generar_codigo_siguiente(ItemMedicion, 'IT', pad=3)
             ItemMedicion.objects.create(codigo=codigo, nombre_item=nombre, descripcion=descripcion, estado=estado)
             messages.success(request, f"Ítem '{nombre}' registrado exitosamente.")
-            return redirect('gestion_metas')
+            return redirect(f"{reverse('gestion_metas')}?tab=items")
 
-    tab = request.GET.get('tab', 'items').strip().lower()
-    if tab not in ('items', 'periodos'):
-        tab = 'items'
+    tab = request.GET.get('tab', 'periodos').strip().lower()
+    if tab not in ('periodos', 'items'):
+        tab = 'periodos'
 
     page_size = _get_page_size(request)
 
@@ -2311,12 +2337,23 @@ def gestion_metas(request):
         'page_size': page_size,
     })
 
+    periodos_rangos_existentes = [
+        {
+            'id': p.id,
+            'inicio': p.fecha_inicio.isoformat(),
+            'termino': p.fecha_termino.isoformat(),
+            'label': str(p),
+        }
+        for p in Periodo.objects.order_by('fecha_inicio')
+    ]
+
     return render(request, 'gestion/metas.html', {
         'tab': tab,
         'page_obj': page_obj,
         'items': page_obj.object_list,
         'page_obj_per': page_obj_per,
         'periodos': page_obj_per.object_list,
+        'periodos_rangos_existentes': periodos_rangos_existentes,
         'total_periodos': len(periodos_list),
         'total_items_badge': ItemMedicion.objects.count(),
         'total_periodos_badge': Periodo.objects.count(),
@@ -2349,14 +2386,14 @@ def gestion_metas_editar(request, item_id):
         ok, err = validar_largo(nueva_desc, 1000, "Descripción")
         if not ok:
             messages.error(request, err)
-            return redirect('gestion_metas')
+            return redirect(f"{reverse('gestion_metas')}?tab=items")
         item.codigo = request.POST.get('codigo', item.codigo).strip().upper()
         item.nombre_item = request.POST.get('nombre_item', item.nombre_item).strip()
         item.descripcion = nueva_desc
         item.estado = request.POST.get('estado', item.estado)
         item.save()
         messages.success(request, f"Ítem '{item.nombre_item}' actualizado correctamente.")
-    return redirect('gestion_metas')
+    return redirect(f"{reverse('gestion_metas')}?tab=items")
 
 
 @login_required
@@ -2370,11 +2407,11 @@ def gestion_metas_eliminar(request, item_id):
     if request.method == 'POST':
         if ConfiguracionMeta.objects.filter(item=item).exists():
             messages.error(request, f"No se puede eliminar '{item.nombre_item}' porque está configurado en metas activas.")
-            return redirect('gestion_metas')
+            return redirect(f"{reverse('gestion_metas')}?tab=items")
         nombre = item.nombre_item
         item.delete()
         messages.success(request, f"Ítem '{nombre}' eliminado.")
-    return redirect('gestion_metas')
+    return redirect(f"{reverse('gestion_metas')}?tab=items")
 
 
 # --- 5. CRUD TIPO DE ATENCIÓN (Wireframe C5) ---
@@ -3388,13 +3425,46 @@ def gestion_atenciones(request):
         chk_nuevo_vecino = request.POST.get('chk_nuevo_vecino', '').strip() == '1'
         chk_representa_org = request.POST.get('chk_representa_org', '').strip() == '1'
         es_modo_org = chk_representa_org or (modo_vecino == 'organizacion')
-        es_modo_nuevo_vec = (not es_modo_org) and (
-            chk_nuevo_vecino or (modo_vecino == 'nuevo') or bool((nuevo_nombre or (nuevo_pn and nuevo_ap)) and nuevo_rut)
+        es_modo_nuevo_vec = chk_nuevo_vecino or (modo_vecino == 'nuevo') or bool(
+            (nuevo_nombre or (nuevo_pn and nuevo_ap)) and nuevo_rut
         )
 
         vecino_obj = None
         organizacion_obj = None
         rep_org_verificado = None
+
+        if es_modo_nuevo_vec:
+            vecino_obj, _, _, _, err_vec = _validar_y_crear_vecino_desde_post(
+                request, del_activa, prefix='nuevo_vecino_', allow_existing=True
+            )
+            if err_vec:
+                messages.error(request, err_vec)
+                return redirect('gestion_atenciones')
+            solicitante = f"{vecino_obj.nombre} ({vecino_obj.rut})"
+        elif vecino_id and str(vecino_id).isdigit():
+            vecino_obj = _vecinos_activos_para_delegacion(del_activa).filter(
+                id=int(vecino_id)
+            ).first()
+            if not vecino_obj:
+                messages.error(request, "El vecino seleccionado no pertenece a la delegación activa.")
+                return redirect('gestion_atenciones')
+            if not solicitante:
+                solicitante = f"{vecino_obj.nombre} ({vecino_obj.rut})"
+        elif solicitante:
+            vecinos_del_qs = _vecinos_activos_para_delegacion(del_activa)
+            if '(' in solicitante and ')' in solicitante:
+                rut_cand = solicitante.split('(')[-1].replace(')', '').strip()
+                ok_r, rut_fmt = validar_rut(rut_cand)
+                if ok_r:
+                    vecino_obj = vecinos_del_qs.filter(rut__iexact=rut_fmt).first()
+            if not vecino_obj:
+                ok_r, rut_fmt = validar_rut(solicitante)
+                if ok_r:
+                    vecino_obj = vecinos_del_qs.filter(rut__iexact=rut_fmt).first()
+            if not vecino_obj:
+                nom_cand = solicitante.split('(')[0].strip()
+                vecino_obj = vecinos_del_qs.filter(nombre__iexact=nom_cand).first()
+
         if es_modo_org:
             organizacion_id = request.POST.get('organizacion_id', '').strip()
             crear_nueva_org = request.POST.get('crear_nueva_org', '').strip() == '1'
@@ -3416,37 +3486,17 @@ def gestion_atenciones(request):
                 messages.error(request, "Debe seleccionar una JJVV / organización existente o ingresar una nueva.")
                 return redirect('gestion_atenciones')
 
-            # Validación de vecino representante perteneciente a la directiva (Presidente, Tesorero o Secretario)
-            if ('org_representante_vecino_input' in request.POST or 'org_representante_vecino_id' in request.POST):
-                org_rep_id = request.POST.get('org_representante_vecino_id', '').strip()
-                org_rep_input = request.POST.get('org_representante_vecino_input', '').strip()
-                vecinos_del_qs = _vecinos_activos_para_delegacion(del_activa)
-                vecino_rep_obj = None
-                if org_rep_id and org_rep_id.isdigit():
-                    vecino_rep_obj = vecinos_del_qs.filter(id=int(org_rep_id)).first()
-                elif org_rep_input:
-                    if '(' in org_rep_input and ')' in org_rep_input:
-                        rut_cand = org_rep_input.split('(')[-1].replace(')', '').strip()
-                        ok_r, rut_fmt = validar_rut(rut_cand)
-                        if ok_r:
-                            vecino_rep_obj = vecinos_del_qs.filter(rut__iexact=rut_fmt).first()
-                    if not vecino_rep_obj:
-                        ok_r, rut_fmt = validar_rut(org_rep_input)
-                        if ok_r:
-                            vecino_rep_obj = vecinos_del_qs.filter(rut__iexact=rut_fmt).first()
-                    if not vecino_rep_obj:
-                        nom_cand = org_rep_input.split('(')[0].strip()
-                        vecino_rep_obj = vecinos_del_qs.filter(nombre__iexact=nom_cand).first()
-
-                if not vecino_rep_obj and not org_rep_input:
+            # Validación del vecino ingresado arriba contra la directiva de la organización (Presidente, Tesorero o Secretario)
+            if chk_representa_org or vecino_obj or solicitante:
+                if not vecino_obj and not solicitante:
                     messages.error(
                         request,
-                        "Debes ingresar al vecino que asiste como representante de la organización para verificar su cargo (Presidente, Tesorero o Secretario).",
+                        "Solo se permite crear la solicitud si el vecino pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario.",
                     )
                     return redirect('gestion_atenciones')
-
+                rep_texto = f"{vecino_obj.nombre} ({vecino_obj.rut})" if vecino_obj else solicitante
                 es_directivo, cargo_dir, nombre_dir = _verificar_directivo_organizacion(
-                    organizacion_obj, vecino_obj=vecino_rep_obj, texto_ingresado=org_rep_input
+                    organizacion_obj, vecino_obj=vecino_obj, texto_ingresado=rep_texto
                 )
                 if not es_directivo:
                     messages.error(
@@ -3455,28 +3505,8 @@ def gestion_atenciones(request):
                     )
                     return redirect('gestion_atenciones')
 
-                if vecino_rep_obj:
-                    vecino_obj = vecino_rep_obj
-                rep_nombre_final = (vecino_rep_obj.nombre if vecino_rep_obj else nombre_dir) or org_rep_input.split('(')[0].strip()
+                rep_nombre_final = (vecino_obj.nombre if vecino_obj else nombre_dir) or solicitante.split('(')[0].strip()
                 rep_org_verificado = f"{rep_nombre_final} ({cargo_dir})"
-
-        if es_modo_nuevo_vec:
-            vecino_obj, _, _, _, err_vec = _validar_y_crear_vecino_desde_post(
-                request, del_activa, prefix='nuevo_vecino_', allow_existing=True
-            )
-            if err_vec:
-                messages.error(request, err_vec)
-                return redirect('gestion_atenciones')
-            solicitante = f"{vecino_obj.nombre} ({vecino_obj.rut})"
-        elif (not es_modo_org) and vecino_id and vecino_id.isdigit():
-            vecino_obj = _vecinos_activos_para_delegacion(del_activa).filter(
-                id=int(vecino_id)
-            ).first()
-            if not vecino_obj:
-                messages.error(request, "El vecino seleccionado no pertenece a la delegación activa.")
-                return redirect('gestion_atenciones')
-            if not solicitante:
-                solicitante = f"{vecino_obj.nombre} ({vecino_obj.rut})"
 
         if organizacion_obj:
             if rep_org_verificado:
@@ -3562,12 +3592,22 @@ def gestion_atenciones(request):
                 fecha_comp = None
                 area_apoyo = ''
 
+            per_atencion = buscar_periodo_para_fecha(fecha_comp or timezone.localdate())
+            if tipo_registro_val == 'felicitacion' and func_resp:
+                if contar_felicitaciones_registradas(func_resp, per_atencion) >= 3:
+                    messages.error(request, "El funcionario ya alcanzó el máximo de 3 felicitaciones permitidas en este período.")
+                    return redirect('gestion_atenciones')
+
+            item_at_id = (request.POST.get('item_id') or '').strip()
+            item_at_obj = ItemMedicion.objects.filter(id=int(item_at_id), estado='Activo').first() if item_at_id.isdigit() else None
+
             atencion = AtencionCiudadana.objects.create(
                 solicitante=solicitante,
                 vecino=vecino_obj,
                 organizacion=organizacion_obj,
                 delegacion=del_activa,
-                periodo=buscar_periodo_para_fecha(fecha_comp or timezone.localdate()),
+                periodo=per_atencion,
+                item=item_at_obj,
                 tipo_atencion=tipo_obj,
                 sub_atencion=sub_obj,
                 descripcion=descripcion,
@@ -3822,6 +3862,7 @@ def gestion_atenciones(request):
         'atenciones': page_obj.object_list,
         'encargados_edicion': encargados_edicion,
         'tipos_activos': tipos_activos,
+        'items_medicion': ItemMedicion.objects.filter(estado='Activo').order_by('codigo', 'id'),
         'vecinos': vecinos_catalogo,
         'vecinos_directiva': _obtener_vecinos_directiva_catalogo(del_activa),
         'organizaciones': organizaciones_catalogo,
@@ -3942,6 +3983,11 @@ def gestion_atenciones_editar(request, atencion_id):
     if 'avance_observaciones' in request.POST:
         cambios_atencion['avance_observaciones'] = request.POST.get('avance_observaciones', '').strip()[:1000]
 
+    item_edit_id = (request.POST.get('item_id') or '').strip()
+    if 'item_id' in request.POST:
+        item_edit_obj = ItemMedicion.objects.filter(id=int(item_edit_id), estado='Activo').first() if item_edit_id.isdigit() else None
+        cambios_atencion['item'] = item_edit_obj
+
     if 'area_apoyo' in request.POST:
         cambios_atencion['area_apoyo'] = request.POST.get('area_apoyo', '').strip()[:100]
 
@@ -3977,6 +4023,8 @@ def gestion_atenciones_editar(request, atencion_id):
             cambios_act = {'updated_at': timezone.now()}
             if 'va_a_tubo' in cambios_atencion:
                 cambios_act['va_a_tubo'] = cambios_atencion['va_a_tubo']
+            if cambios_atencion.get('item'):
+                cambios_act['item'] = cambios_atencion['item']
             Actividad.objects.filter(id=atencion.actividad_id).update(**cambios_act)
         if (
             atencion.actividad
@@ -4880,6 +4928,11 @@ def gestion_actividades(request):
         if tipo_reg_act not in ('accion', 'coordinacion', 'felicitacion', 'otro'):
             tipo_reg_act = 'accion'
 
+        if tipo_reg_act == 'felicitacion' or (getattr(item, 'codigo', '') or '').upper() == 'IT007':
+            if contar_felicitaciones_registradas(funcionario, periodo) >= 3:
+                messages.error(request, "El funcionario ya alcanzó el máximo de 3 felicitaciones permitidas en este período.")
+                return redirect('gestion_actividades')
+
         from accounts.models import FuncionarioRol as _FR_Act
         es_del_act = False
         fr_act = _FR_Act.objects.filter(funcionario=funcionario).select_related('rol').first()
@@ -5003,6 +5056,10 @@ def gestion_actividades_editar(request, actividad_id):
         tipo_reg_edit = request.POST.get('tipo_registro', '').strip()
         if tipo_reg_edit in ('accion', 'coordinacion', 'felicitacion', 'otro'):
             actividad.tipo_registro = tipo_reg_edit
+        if actividad.tipo_registro == 'felicitacion' or (getattr(actividad.item, 'codigo', '') or '').upper() == 'IT007':
+            if contar_felicitaciones_registradas(actividad.funcionario, actividad.periodo, exclude_actividad_id=actividad.id) >= 3:
+                messages.error(request, "El funcionario ya alcanzó el máximo de 3 felicitaciones permitidas en este período.")
+                return redirect('gestion_actividades')
         actividad.save()
         messages.success(request, "Actividad actualizada correctamente.")
     return redirect('gestion_actividades')
@@ -5035,6 +5092,53 @@ def gestion_agenda_eliminar(request, compromiso_id):
 
 @login_required
 def gestion_configuracion(request):
+    ctx = global_context(request)
+    if not (ctx['permisos']['es_admin'] or ctx['permisos']['es_coordinador']):
+        messages.error(request, "Acceso denegado: Se requiere perfil de Administrador o Coordinador.")
+        return redirect('gestion_inicio')
+
+    if request.method == 'POST':
+        from decimal import Decimal, InvalidOperation
+        item_id = (request.POST.get('item_id') or '').strip()
+        periodo_id = (request.POST.get('periodo_id') or '').strip()
+        func_id = (request.POST.get('funcionario_id') or '').strip()
+        obj_raw = (request.POST.get('valor_objetivo') or '0').strip().replace(',', '.')
+        pond_raw = (request.POST.get('ponderacion') or '0').strip().replace(',', '.')
+        umbral_raw = (request.POST.get('umbral_minimo') or '80').strip().replace(',', '.')
+        max_raw = (request.POST.get('maximo_computable') or '150').strip().replace(',', '.')
+
+        it_obj = ItemMedicion.objects.filter(id=item_id).first() if item_id.isdigit() else None
+        per_obj = Periodo.objects.filter(id=periodo_id).first() if periodo_id.isdigit() else None
+        func_obj = Funcionario.objects.filter(id=func_id).first() if func_id.isdigit() else None
+        try:
+            val_obj = Decimal(obj_raw)
+            pond_obj = Decimal(pond_raw)
+            umb_obj = Decimal(umbral_raw)
+            max_obj = Decimal(max_raw)
+        except (InvalidOperation, ValueError):
+            val_obj = pond_obj = None
+            umb_obj = Decimal('80')
+            max_obj = Decimal('150')
+
+        if not it_obj or not per_obj or val_obj is None or pond_obj is None or val_obj < 0 or pond_obj < -100 or pond_obj > 100:
+            messages.error(request, "Verifica los datos ingresados de ítem, período, meta objetivo y ponderación.")
+        elif ((getattr(it_obj, 'codigo', '') or '').upper() == 'IT007' or 'felicitaciones' in (it_obj.nombre_item or '').lower()) and val_obj > 3:
+            messages.error(request, "Las felicitaciones tienen un máximo permitido de 3 por período.")
+        else:
+            ConfiguracionMeta.objects.update_or_create(
+                item=it_obj,
+                periodo=per_obj,
+                funcionario=func_obj,
+                defaults={
+                    'valor_objetivo': val_obj,
+                    'ponderacion': pond_obj,
+                    'umbral_minimo': umb_obj,
+                    'maximo_computable': max_obj,
+                },
+            )
+            messages.success(request, f"Meta '{it_obj.nombre_item}' guardada exitosamente.")
+        return redirect('gestion_configuracion')
+
     q = request.GET.get('q', '').strip()
     metas = ConfiguracionMeta.objects.select_related(
         'item', 'periodo', 'funcionario__user'
@@ -5055,9 +5159,11 @@ def gestion_configuracion(request):
     metas, orden = _apply_list_ordering(metas, request, orden_opciones, '-id')
     page_size = _get_page_size(request)
     page_obj = Paginator(metas, page_size).get_page(request.GET.get('page', 1))
-    items = ItemMedicion.objects.all()
-    periodos = Periodo.objects.all()
-    funcionarios = _funcionarios_municipales_qs(Funcionario.objects.select_related('user').all())
+    from configuration.planilla import ensure_fixed_items
+    ensure_fixed_items()
+    items = ItemMedicion.objects.filter(estado='Activo').order_by('codigo', 'id')
+    periodos = Periodo.objects.all().order_by('-fecha_inicio')
+    funcionarios = _funcionarios_municipales_qs(Funcionario.objects.select_related('user', 'delegacion', 'cargo').filter(estado='Activo'))
     return render(request, 'gestion/configuracion.html', {
         'metas': page_obj.object_list,
         'page_obj': page_obj,
@@ -5073,10 +5179,41 @@ def gestion_configuracion(request):
 
 @login_required
 def gestion_configuracion_editar(request, meta_id):
+    ctx = global_context(request)
+    if not (ctx['permisos']['es_admin'] or ctx['permisos']['es_coordinador']):
+        messages.error(request, "Acceso denegado: Se requiere perfil de Administrador o Coordinador.")
+        return redirect('gestion_inicio')
+    meta = get_object_or_404(ConfiguracionMeta, id=meta_id)
+    if request.method == 'POST':
+        from decimal import Decimal, InvalidOperation
+        try:
+            val = Decimal((request.POST.get('valor_objetivo') or str(meta.valor_objetivo)).replace(',', '.'))
+            pond = Decimal((request.POST.get('ponderacion') or str(meta.ponderacion)).replace(',', '.'))
+            if val >= 0 and -100 <= pond <= 100:
+                meta.valor_objetivo = val
+                meta.ponderacion = pond
+                meta.full_clean()
+                meta.save()
+                messages.success(request, "Meta actualizada correctamente.")
+            else:
+                messages.error(request, "Valores fuera de rango.")
+        except ValidationError as exc:
+            err_msg = '; '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
+            messages.error(request, err_msg)
+        except (InvalidOperation, ValueError):
+            messages.error(request, "Ingresa valores numéricos válidos.")
     return redirect('gestion_configuracion')
 
 @login_required
 def gestion_configuracion_eliminar(request, meta_id):
+    ctx = global_context(request)
+    if not (ctx['permisos']['es_admin'] or ctx['permisos']['es_coordinador']):
+        messages.error(request, "Acceso denegado: Se requiere perfil de Administrador o Coordinador.")
+        return redirect('gestion_inicio')
+    meta = get_object_or_404(ConfiguracionMeta, id=meta_id)
+    if request.method == 'POST':
+        meta.delete()
+        messages.success(request, "Meta eliminada correctamente.")
     return redirect('gestion_configuracion')
 
 
@@ -5173,17 +5310,129 @@ def gestion_metas_simular_evidencia(request, meta_id):
 def gestion_reportes(request):
     ctx = global_context(request)
     if not ctx['permisos']['ver_reportes']:
-        messages.error(request, "Acceso denegado: Se requiere perfil directivo para acceder a reportes.")
+        messages.error(request, "Acceso denegado: Se requiere perfil interno para acceder a reportes.")
         return redirect('gestion_inicio')
 
     es_admin = ctx['permisos']['es_admin']
+    es_coordinador = ctx['permisos']['es_coordinador']
+    es_delegado = ctx['permisos']['es_delegado']
+    puede_gestionar_metas = es_coordinador  # Administrador o Coordinador
+    solo_propio = not es_coordinador and not es_delegado  # Operador, Consultor, etc.
+    puede_ver_varios = not solo_propio
+
     del_activa = ctx['delegacion_activa']
     q = request.GET.get('q', '').strip()
     todas_delegaciones = Delegacion.objects.filter(estado='Activa').order_by('id')
+    funcionario_actual = (
+        Funcionario.objects.select_related('user', 'delegacion', 'cargo')
+        .filter(user=request.user)
+        .first()
+    )
+
+    # Asegurar ítems institucionales fijos de la planilla
+    items_fijos_con_obj = ensure_fixed_items()
+
+    # Alta / actualización de metas trimestrales por funcionario (solo Admin o Coordinador)
+    if request.method == 'POST' and request.POST.get('accion') == 'asignar_metas_funcionario':
+        if not puede_gestionar_metas:
+            messages.error(request, "Solo un Administrador o Coordinador puede asignar o modificar metas a funcionarios.")
+            return redirect('gestion_reportes')
+
+        func_id = request.POST.get('funcionario_id', '').strip()
+        periodo_id = request.POST.get('periodo_id', '').strip()
+        func_obj = Funcionario.objects.filter(id=func_id, estado='Activo').first() if func_id.isdigit() else None
+        per_obj = Periodo.objects.filter(id=periodo_id).first() if periodo_id.isdigit() else None
+
+        if not func_obj or not per_obj:
+            messages.error(request, "Debes seleccionar un funcionario activo y un período válido.")
+            return redirect('gestion_reportes')
+
+        try:
+            with transaction.atomic():
+                actualizadas = 0
+                for spec, item_obj in items_fijos_con_obj:
+                    raw_val = request.POST.get(f'meta_{item_obj.id}', '').strip().replace(',', '.')
+                    raw_pond = request.POST.get(f'ponderacion_{item_obj.id}', '').strip().replace(',', '.')
+                    if raw_val == '' and raw_pond == '':
+                        continue
+
+                    meta_obj = ConfiguracionMeta.objects.filter(
+                        periodo=per_obj,
+                        item=item_obj,
+                        funcionario=func_obj,
+                    ).first()
+
+                    if raw_val != '':
+                        try:
+                            val_num = float(raw_val)
+                        except ValueError:
+                            raise ValidationError(f"Valor numérico inválido para '{spec['nombre']}'.")
+                    elif meta_obj is not None:
+                        val_num = float(meta_obj.valor_objetivo)
+                    else:
+                        val_num = float(spec['meta_default'])
+
+                    if raw_pond != '':
+                        try:
+                            pond_num = float(raw_pond)
+                        except ValueError:
+                            raise ValidationError(f"Ponderador numérico inválido para '{spec['nombre']}'.")
+                    elif meta_obj is not None:
+                        pond_num = float(meta_obj.ponderacion)
+                    else:
+                        pond_num = float(spec['ponderacion'])
+
+                    if val_num < 0:
+                        raise ValidationError(f"La meta para '{spec['nombre']}' no puede ser negativa.")
+                    if spec['codigo'] == 'IT007' and val_num > 3:
+                        raise ValidationError("Las felicitaciones tienen un máximo permitido de 3 por período.")
+                    if pond_num < -100 or pond_num > 100:
+                        raise ValidationError(f"El ponderador para '{spec['nombre']}' debe estar entre -100% y 100%.")
+
+                    if meta_obj:
+                        meta_obj.valor_objetivo = val_num
+                        meta_obj.ponderacion = pond_num
+                        meta_obj.full_clean()
+                        meta_obj.save()
+                    else:
+                        meta_obj = ConfiguracionMeta(
+                            periodo=per_obj,
+                            item=item_obj,
+                            funcionario=func_obj,
+                            valor_objetivo=val_num,
+                            ponderacion=pond_num,
+                        )
+                        meta_obj.full_clean()
+                        meta_obj.save()
+                    actualizadas += 1
+
+            if actualizadas == 0:
+                messages.warning(request, "No se ingresaron metas numéricas para guardar.")
+            else:
+                publish_module_changed(
+                    'reportes',
+                    func_obj.delegacion_id or 0,
+                    'asignar_metas',
+                    func_obj.id,
+                    extra_data={'periodo_id': per_obj.id},
+                )
+                messages.success(
+                    request,
+                    f"Metas guardadas para {func_obj.get_nombre_corto()} en {per_obj} ({actualizadas} ítems)."
+                )
+        except ValidationError as exc:
+            err_msg = '; '.join(exc.messages) if hasattr(exc, 'messages') else str(exc)
+            messages.error(request, err_msg)
+
+        redirect_url = f"{reverse('gestion_reportes')}?func_id={func_obj.id}&periodo_id={per_obj.id}"
+        del_post = request.POST.get('delegacion_actual', '').strip()
+        if del_post:
+            redirect_url += f"&delegacion={del_post}"
+        return redirect(redirect_url)
 
     # Scoping territorial estricto en el servidor
     delegacion_seleccionada = None
-    if es_admin:
+    if es_coordinador:
         del_param = request.GET.get('delegacion', '').strip()
         if del_param and del_param.isdigit():
             delegacion_seleccionada = Delegacion.objects.filter(id=int(del_param), estado='Activa').first()
@@ -5192,21 +5441,133 @@ def gestion_reportes(request):
         else:
             delegacion_seleccionada = None
     else:
-        # Para delegados, coordinadores u otros roles no admin: bloqueo estricto a su delegación activa asignada
         delegacion_seleccionada = del_activa
 
-    # Filtrar metas de desempeño SGR
-    metas_qs = ConfiguracionMeta.objects.select_related(
+    # Lista de funcionarios visibles para la planilla individual según rol
+    base_funcs_qs = _funcionarios_municipales_qs(
+        Funcionario.objects.select_related('user', 'delegacion', 'cargo').filter(estado='Activo')
+    )
+    if solo_propio:
+        if funcionario_actual:
+            funcionarios_planilla_qs = base_funcs_qs.filter(id=funcionario_actual.id)
+        else:
+            funcionarios_planilla_qs = Funcionario.objects.none()
+    elif es_coordinador:
+        funcionarios_planilla_qs = base_funcs_qs
+        if delegacion_seleccionada:
+            q_del = Q(delegacion=delegacion_seleccionada)
+            if funcionario_actual:
+                q_del |= Q(id=funcionario_actual.id)
+            funcionarios_planilla_qs = funcionarios_planilla_qs.filter(q_del)
+    else:
+        # Delegado: funcionarios de su delegación y a sí mismo
+        if del_activa and funcionario_actual:
+            funcionarios_planilla_qs = base_funcs_qs.filter(Q(delegacion=del_activa) | Q(id=funcionario_actual.id))
+        elif del_activa:
+            funcionarios_planilla_qs = base_funcs_qs.filter(delegacion=del_activa)
+        elif funcionario_actual:
+            funcionarios_planilla_qs = base_funcs_qs.filter(id=funcionario_actual.id)
+        else:
+            funcionarios_planilla_qs = Funcionario.objects.none()
+
+    funcionarios_planilla = list(funcionarios_planilla_qs.order_by('user__first_name', 'user__username'))
+    periodos_planilla = list(Periodo.objects.order_by('-fecha_inicio'))
+    periodo_activo_ctx = ctx.get('periodo_activo')
+
+    func_param = request.GET.get('func_id', '').strip()
+    periodo_param = request.GET.get('periodo_id', '').strip()
+
+    funcionario_planilla = None
+    if func_param.isdigit():
+        fid = int(func_param)
+        funcionario_planilla = next((f for f in funcionarios_planilla if f.id == fid), None)
+    if not funcionario_planilla:
+        if funcionario_actual and any(f.id == funcionario_actual.id for f in funcionarios_planilla):
+            funcionario_planilla = funcionario_actual
+        elif funcionarios_planilla:
+            funcionario_planilla = funcionarios_planilla[0]
+
+    periodo_planilla = None
+    if periodo_param.isdigit():
+        pid = int(periodo_param)
+        periodo_planilla = next((p for p in periodos_planilla if p.id == pid), None)
+    if not periodo_planilla:
+        periodo_planilla = periodo_activo_ctx or (periodos_planilla[0] if periodos_planilla else None)
+
+    planilla_actual = build_planilla_funcionario(funcionario_planilla, periodo_planilla, items_specs=items_fijos_con_obj)
+    semaforo_equipo = build_semaforo_equipo(funcionarios_planilla, periodo_planilla, items_specs=items_fijos_con_obj) if puede_ver_varios else None
+
+    # Exportación de la planilla fija individual o semáforo consolidado
+    export_mode = request.GET.get('export', '').strip()
+    if export_mode == 'excel_planilla':
+        return export_planilla_excel(planilla_actual)
+    if export_mode == 'excel_semaforo':
+        if not puede_ver_varios or not semaforo_equipo:
+            return export_planilla_excel(planilla_actual)
+        nom_del_exp = (
+            delegacion_seleccionada.get_codigo()
+            if delegacion_seleccionada
+            else ('Todas' if es_coordinador else (del_activa.get_codigo() if del_activa else 'Delegacion'))
+        )
+        return export_semaforo_excel(semaforo_equipo, nom_del_exp)
+
+    # Valores actuales pre-cargados para el modal de asignación de metas
+    metas_existentes_planilla = {}
+    if funcionario_planilla and periodo_planilla:
+        for m in ConfiguracionMeta.objects.filter(funcionario=funcionario_planilla, periodo=periodo_planilla):
+            metas_existentes_planilla[m.item_id] = m
+
+    planilla_metas_por_func_periodo = {}
+    if puede_gestionar_metas and funcionarios_planilla:
+        func_ids_vis = [f.id for f in funcionarios_planilla]
+        for m in ConfiguracionMeta.objects.filter(funcionario_id__in=func_ids_vis):
+            key_fp = f"{m.funcionario_id}:{m.periodo_id}"
+            bucket_fp = planilla_metas_por_func_periodo.setdefault(key_fp, {})
+            mv = float(m.valor_objetivo)
+            pv = float(m.ponderacion)
+            bucket_fp[str(m.item_id)] = {
+                'meta': int(mv) if mv.is_integer() else mv,
+                'ponderacion': int(pv) if pv.is_integer() else pv,
+            }
+
+    planilla_items_meta_specs = []
+    for spec, item_obj in items_fijos_con_obj:
+        meta_existente = metas_existentes_planilla.get(item_obj.id)
+        val_inicial = float(meta_existente.valor_objetivo) if meta_existente is not None else float(spec['meta_default'])
+        pond_inicial = float(meta_existente.ponderacion) if meta_existente is not None else float(spec['ponderacion'])
+        planilla_items_meta_specs.append({
+            'item_id': item_obj.id,
+            'codigo': spec['codigo'],
+            'nombre': spec['nombre'],
+            'ponderador': int(pond_inicial) if pond_inicial.is_integer() else pond_inicial,
+            'ponderador_default': int(spec['ponderacion']) if float(spec['ponderacion']).is_integer() else float(spec['ponderacion']),
+            'ponderador_inicial': int(pond_inicial) if pond_inicial.is_integer() else pond_inicial,
+            'es_porcentaje': spec['es_porcentaje'],
+            'grupo': spec['grupo'],
+            'valor_default': int(spec['meta_default']) if float(spec['meta_default']).is_integer() else float(spec['meta_default']),
+            'valor_inicial': int(val_inicial) if val_inicial.is_integer() else val_inicial,
+        })
+
+    # Filtrar metas de desempeño según rol
+    metas_all_qs = ConfiguracionMeta.objects.select_related(
         'periodo', 'item', 'funcionario', 'funcionario__delegacion', 'funcionario__user'
     ).order_by('id')
 
-    if not es_admin:
-        if del_activa:
-            metas_qs = metas_qs.filter(funcionario__delegacion=del_activa)
+    if solo_propio:
+        metas_qs = metas_all_qs.filter(funcionario=funcionario_actual) if funcionario_actual else metas_all_qs.none()
+    elif not es_coordinador:
+        if del_activa and funcionario_actual:
+            metas_qs = metas_all_qs.filter(Q(funcionario__delegacion=del_activa) | Q(funcionario=funcionario_actual))
+        elif del_activa:
+            metas_qs = metas_all_qs.filter(funcionario__delegacion=del_activa)
+        elif funcionario_actual:
+            metas_qs = metas_all_qs.filter(funcionario=funcionario_actual)
         else:
-            metas_qs = metas_qs.none()
-    elif delegacion_seleccionada:
-        metas_qs = metas_qs.filter(funcionario__delegacion=delegacion_seleccionada)
+            metas_qs = metas_all_qs.none()
+    else:
+        metas_qs = metas_all_qs
+        if delegacion_seleccionada:
+            metas_qs = metas_qs.filter(funcionario__delegacion=delegacion_seleccionada)
 
     if q:
         metas_qs = metas_qs.filter(build_accent_query([
@@ -5236,17 +5597,22 @@ def gestion_reportes(request):
     ajustes_qs = AjusteDesempenio.objects.select_related(
         'funcionario__user', 'funcionario__delegacion', 'periodo', 'autorizador__user'
     ).order_by('-created_at')
-    if not es_admin:
-        if del_activa:
+    if solo_propio:
+        ajustes_qs = ajustes_qs.filter(funcionario=funcionario_actual) if funcionario_actual else ajustes_qs.none()
+    elif not es_coordinador:
+        if del_activa and funcionario_actual:
+            ajustes_qs = ajustes_qs.filter(Q(funcionario__delegacion=del_activa) | Q(funcionario=funcionario_actual))
+        elif del_activa:
             ajustes_qs = ajustes_qs.filter(funcionario__delegacion=del_activa)
+        elif funcionario_actual:
+            ajustes_qs = ajustes_qs.filter(funcionario=funcionario_actual)
         else:
             ajustes_qs = ajustes_qs.none()
     elif delegacion_seleccionada:
         ajustes_qs = ajustes_qs.filter(funcionario__delegacion=delegacion_seleccionada)
 
-    # Exportación a Excel/CSV respetando los permisos de delegación
-    nom_del = delegacion_seleccionada.get_codigo() if delegacion_seleccionada else ('Todas' if es_admin else (del_activa.get_codigo() if del_activa else 'Delegacion'))
-    export_mode = request.GET.get('export', '').strip()
+    # Exportación a Excel/CSV respetando los permisos de delegación y rol
+    nom_del = delegacion_seleccionada.get_codigo() if delegacion_seleccionada else ('Todas' if es_coordinador else (del_activa.get_codigo() if del_activa else 'Delegacion'))
     if export_mode == 'excel_ajustes':
         headers = [
             'Funcionario', 'Identificador', 'Delegación', 'Período',
@@ -5292,17 +5658,28 @@ def gestion_reportes(request):
             ])
         return export_to_excel_xlsx(f"Reportes_{nom_del}", "Reportes de Gestión", headers, rows)
 
-    # Métricas y semáforos territoriales
+    # Métricas y semáforos por funcionario
     metas_list = list(metas_qs)
-    verdes = sum(1 for m in metas_list if m.estado_semaforo() == 'VERDE')
-    ambares = sum(1 for m in metas_list if m.estado_semaforo() == 'AMBAR')
-    rojos = sum(1 for m in metas_list if m.estado_semaforo() == 'ROJO')
+    if semaforo_equipo is not None:
+        sem_filas_resumen = semaforo_equipo['filas']
+    elif funcionario_actual:
+        sem_filas_resumen = build_semaforo_equipo(
+            [funcionario_actual], periodo_planilla, items_specs=items_fijos_con_obj
+        )['filas']
+    else:
+        sem_filas_resumen = []
+    semaforos_list = [r['semaforo'] for r in sem_filas_resumen]
+    verdes = semaforos_list.count('VERDE')
+    ambares = semaforos_list.count('AMBAR')
+    rojos = semaforos_list.count('ROJO')
     page_size = _get_page_size(request)
     page_obj = Paginator(metas_list, page_size).get_page(request.GET.get('page', 1))
 
     # Validaciones y evidencias territoriales
     val_qs = ValidacionEvidencia.objects.select_related('actividad__funcionario__delegacion')
-    if not es_admin:
+    if solo_propio:
+        val_qs = val_qs.filter(actividad__funcionario=funcionario_actual) if funcionario_actual else val_qs.none()
+    elif not es_coordinador:
         if del_activa:
             val_qs = val_qs.filter(actividad__funcionario__delegacion=del_activa)
         else:
@@ -5317,7 +5694,11 @@ def gestion_reportes(request):
 
     # Atenciones ciudadanas territoriales
     atenciones_qs = AtencionCiudadana.objects.select_related('delegacion')
-    if not es_admin:
+    if solo_propio:
+        atenciones_qs = atenciones_qs.filter(
+            Q(usuario_responsable=request.user) | Q(creado_por=request.user)
+        )
+    elif not es_coordinador:
         if del_activa:
             atenciones_qs = atenciones_qs.filter(delegacion=del_activa)
         else:
@@ -5330,20 +5711,55 @@ def gestion_reportes(request):
     atenciones_proceso = atenciones_qs.filter(estado__iexact='En proceso').count()
     pct_resueltas = round((atenciones_resueltas / total_atenciones) * 100, 1) if total_atenciones > 0 else 0.0
 
-    # ── Puntaje de Equipo SGR (Visión colectiva equilibrada) ──
-    suma_cumplimiento_equipo = sum(m.cumplimiento_ponderado() for m in metas_list)
-    suma_ponderacion_equipo = sum(float(m.ponderacion or 0) for m in metas_list)
-    pct_equipo_global = round((suma_cumplimiento_equipo / suma_ponderacion_equipo * 100), 1) if suma_ponderacion_equipo > 0 else 0.0
+    # Puntaje General Promediado (para todos los perfiles, calculado sobre la dotación del alcance sin exponer filas individuales)
+    metas_equipo_qs = metas_all_qs
+    if periodo_planilla:
+        metas_equipo_qs = metas_equipo_qs.filter(periodo=periodo_planilla)
+    if es_coordinador:
+        if delegacion_seleccionada:
+            metas_equipo_qs = metas_equipo_qs.filter(funcionario__delegacion=delegacion_seleccionada)
+    elif del_activa:
+        metas_equipo_qs = metas_equipo_qs.filter(funcionario__delegacion=del_activa)
 
-    # Funcionarios y períodos para el modal del Delegado (filtrados estrictamente por delegación activa)
+    metas_equipo_list = list(metas_equipo_qs)
+    precalcular_metricas_metas(metas_equipo_list)
+
+    por_funcionario = {}
+    for m in metas_equipo_list:
+        key = m.funcionario_id or 0
+        bucket = por_funcionario.setdefault(key, {'num': 0.0, 'den': 0.0})
+        bucket['num'] += float(m.cumplimiento_ponderado() or 0.0)
+        pond_m = float(m.ponderacion or 0.0)
+        if pond_m > 0 and getattr(m.item, 'codigo', '') != 'IT007':
+            bucket['den'] += pond_m
+
+    puntajes_func = [
+        (vals['num'] / vals['den']) * 100.0
+        for vals in por_funcionario.values()
+        if vals['den'] > 0
+    ]
+    if puntajes_func:
+        pct_equipo_global = round(sum(puntajes_func) / len(puntajes_func), 1)
+    else:
+        suma_cumpl = sum(m.cumplimiento_ponderado() for m in metas_list)
+        suma_pond = sum(float(m.ponderacion or 0) for m in metas_list if float(m.ponderacion or 0) > 0)
+        pct_equipo_global = round((suma_cumpl / suma_pond) * 100, 1) if suma_pond > 0 else 0.0
+
+    suma_cumplimiento_equipo = round(sum(vals['num'] for vals in por_funcionario.values()), 1)
+
+    # Funcionarios y períodos para el modal de Ajuste (filtrados estrictamente por delegación activa y rol)
     del_objetivo_ajuste = del_activa or delegacion_seleccionada
-    if del_objetivo_ajuste:
+    if solo_propio:
+        funcionarios_ajuste = Funcionario.objects.none()
+    elif del_objetivo_ajuste:
         funcionarios_ajuste = _funcionarios_municipales_qs(
             Funcionario.objects.select_related('user', 'delegacion', 'cargo').filter(
                 estado='Activo',
                 delegacion=del_objetivo_ajuste,
             )
         )
+    elif es_coordinador:
+        funcionarios_ajuste = base_funcs_qs
     else:
         funcionarios_ajuste = Funcionario.objects.none()
     periodos_ajuste = Periodo.objects.filter(estado='Abierto') or Periodo.objects.all()
@@ -5366,7 +5782,11 @@ def gestion_reportes(request):
         'todas_delegaciones': todas_delegaciones,
         'delegacion_seleccionada': delegacion_seleccionada,
         'es_admin': es_admin,
-        'es_delegado': ctx['permisos'].get('es_delegado', False),
+        'es_coordinador': es_coordinador,
+        'es_delegado': es_delegado,
+        'puede_gestionar_metas': puede_gestionar_metas,
+        'puede_ver_varios': puede_ver_varios,
+        'solo_propio': solo_propio,
         'q': q,
         'trimestre_filtro': trimestre_filtro,
         'orden': orden,
@@ -5377,6 +5797,15 @@ def gestion_reportes(request):
         'ajustes_desempenio': list(ajustes_qs[:20]),
         'funcionarios_ajuste': funcionarios_ajuste,
         'periodos_ajuste': periodos_ajuste,
+        'planilla_actual': planilla_actual,
+        'funcionarios_planilla': funcionarios_planilla,
+        'periodos_planilla': periodos_planilla,
+        'funcionario_planilla': funcionario_planilla,
+        'periodo_planilla': periodo_planilla,
+        'funcionario_actual': funcionario_actual,
+        'planilla_items_meta_specs': planilla_items_meta_specs,
+        'planilla_metas_por_func_periodo': planilla_metas_por_func_periodo,
+        'semaforo_equipo': semaforo_equipo,
     }
     return render(request, 'gestion/reportes.html', context)
 
@@ -5403,6 +5832,7 @@ def gestion_ajuste_desempenio(request):
         concepto = request.POST.get('concepto', '').strip()
         valor_porcentaje_raw = request.POST.get('valor_porcentaje', '0').strip()
         motivo = request.POST.get('motivo', '').strip()
+        aplicar_todos = (request.POST.get('aplicar_toda_delegacion') or '').strip().lower() in {'1', 'true', 'on', 'si'}
 
         del_activa = ctx['delegacion_activa']
         func_qs = _funcionarios_municipales_qs(
@@ -5412,26 +5842,29 @@ def gestion_ajuste_desempenio(request):
             func_qs = func_qs.filter(delegacion=del_activa)
 
         func_obj = None
-        if funcionario_id and funcionario_id.isdigit():
-            func_obj = func_qs.filter(id=int(funcionario_id)).first()
-        elif funcionario_busqueda:
-            busq_low = funcionario_busqueda.lower()
-            for f in func_qs:
-                nombre_corto = f.get_nombre_corto().strip()
-                nombre_full = (f.user.get_full_name() or f.user.username).strip()
-                cargo_nom = f.cargo.nombre_cargo if f.cargo else ''
-                etiqueta = f"{nombre_full} ({cargo_nom})".strip()
-                if (
-                    nombre_corto.lower() == busq_low
-                    or etiqueta.lower() == busq_low
-                    or busq_low in nombre_corto.lower()
-                    or busq_low in etiqueta.lower()
-                ):
-                    func_obj = f
-                    break
+        if not aplicar_todos:
+            if funcionario_id and funcionario_id.isdigit():
+                func_obj = func_qs.filter(id=int(funcionario_id)).first()
+            elif funcionario_busqueda:
+                busq_low = funcionario_busqueda.lower()
+                for f in func_qs:
+                    nombre_corto = f.get_nombre_corto().strip()
+                    nombre_full = (f.user.get_full_name() or f.user.username).strip()
+                    cargo_nom = f.cargo.nombre_cargo if f.cargo else ''
+                    etiqueta = f"{nombre_full} ({cargo_nom})".strip()
+                    if (
+                        nombre_corto.lower() == busq_low
+                        or etiqueta.lower() == busq_low
+                        or busq_low in nombre_corto.lower()
+                        or busq_low in etiqueta.lower()
+                    ):
+                        func_obj = f
+                        break
 
-        if not all((func_obj, periodo_id, concepto, motivo)):
-            messages.error(request, "Debe seleccionar un funcionario activo de la delegación activa y completar los campos obligatorios (*).")
+        destinatarios = list(func_qs) if aplicar_todos else ([func_obj] if func_obj else [])
+
+        if not all((destinatarios, periodo_id, concepto, motivo)):
+            messages.error(request, "Debe seleccionar al menos un funcionario activo (o aplicar a la delegación) y completar los campos obligatorios (*).")
             return redirect('gestion_reportes')
 
         periodo_obj = Periodo.objects.filter(id=periodo_id).first()
@@ -5445,20 +5878,45 @@ def gestion_ajuste_desempenio(request):
             messages.error(request, "El porcentaje de ajuste debe ser un número entre 0.1% y 100%.")
             return redirect('gestion_reportes')
 
+        archivo_respaldo = request.FILES.get('archivo_respaldo')
+        if archivo_respaldo:
+            ext_ok = os.path.splitext(archivo_respaldo.name)[1].lower() in {
+                '.pdf', '.xlsx', '.xls', '.doc', '.docx', '.png', '.jpg', '.jpeg'
+            }
+            if not ext_ok:
+                messages.error(request, "Formato de archivo no permitido. Usa PDF, Excel, Word o imagen.")
+                return redirect('gestion_reportes')
+            if archivo_respaldo.size > 10 * 1024 * 1024:
+                messages.error(request, "El archivo de respaldo no puede superar los 10 MB.")
+                return redirect('gestion_reportes')
+
         from agenda.models import AjusteDesempenio
-        AjusteDesempenio.objects.create(
-            funcionario=func_obj,
-            periodo=periodo_obj,
-            concepto=concepto,
-            valor_porcentaje=val_pct,
-            motivo=motivo,
-            autorizador=autorizador_obj,
-        )
-        messages.success(
-            request,
-            f"¡Ajuste de meta por '{concepto}' ({val_pct}%) registrado exitosamente por el Delegado para {func_obj}! "
-            "Las metas en el semáforo han sido recalculadas automáticamente."
-        )
+        with transaction.atomic():
+            archivo_guardado = None
+            for f_dest in destinatarios:
+                aj = AjusteDesempenio.objects.create(
+                    funcionario=f_dest,
+                    periodo=periodo_obj,
+                    concepto=concepto,
+                    valor_porcentaje=val_pct,
+                    motivo=motivo,
+                    archivo_respaldo=archivo_guardado if archivo_guardado is not None else archivo_respaldo,
+                    autorizador=autorizador_obj,
+                )
+                if archivo_respaldo and archivo_guardado is None:
+                    archivo_guardado = aj.archivo_respaldo
+        if aplicar_todos:
+            messages.success(
+                request,
+                f"¡Ajuste transversal por '{concepto}' ({val_pct}%) registrado para {len(destinatarios)} funcionarios! "
+                "Las metas en el semáforo han sido recalculadas automáticamente."
+            )
+        else:
+            messages.success(
+                request,
+                f"¡Ajuste de meta por '{concepto}' ({val_pct}%) registrado exitosamente por el Delegado para {func_obj}! "
+                "Las metas en el semáforo han sido recalculadas automáticamente."
+            )
     return redirect('gestion_reportes')
 
 

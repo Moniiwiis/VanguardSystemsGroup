@@ -14,6 +14,17 @@ class Periodo(BaseModel):
         if self.fecha_inicio and self.fecha_termino:
             if self.fecha_termino < self.fecha_inicio:
                 raise ValidationError({'fecha_termino': 'La fecha de término no puede ser anterior a la fecha de inicio.'})
+            qs_solape = Periodo.objects.filter(
+                fecha_inicio__lte=self.fecha_termino,
+                fecha_termino__gte=self.fecha_inicio,
+            )
+            if self.pk:
+                qs_solape = qs_solape.exclude(pk=self.pk)
+            conflicto = qs_solape.first()
+            if conflicto:
+                raise ValidationError(
+                    f"El rango ingresado se solapa con {conflicto}. No puede coincidir ni un día con otro período."
+                )
         if self.dias_computables is not None and self.dias_computables <= 0:
             raise ValidationError({'dias_computables': 'Los días computables deben ser mayores a cero.'})
 
@@ -174,10 +185,15 @@ class ConfiguracionMeta(BaseModel):
 
     def clean(self):
         super().clean()
-        if self.valor_objetivo is not None and self.valor_objetivo <= 0:
-            raise ValidationError({'valor_objetivo': 'El valor objetivo de la meta debe ser estrictamente mayor a 0.'})
-        if self.ponderacion is not None and (self.ponderacion < 0 or self.ponderacion > 100):
-            raise ValidationError({'ponderacion': 'La ponderación debe estar entre 0% y 100%.'})
+        if self.valor_objetivo is not None and self.valor_objetivo < 0:
+            raise ValidationError({'valor_objetivo': 'El valor objetivo de la meta no puede ser negativo.'})
+        if self.item_id and self.valor_objetivo is not None:
+            cod = (getattr(self.item, 'codigo', '') or '').upper()
+            nom = (getattr(self.item, 'nombre_item', '') or '').lower()
+            if (cod == 'IT007' or 'felicitaciones' in nom) and self.valor_objetivo > 3:
+                raise ValidationError({'valor_objetivo': 'Las felicitaciones tienen un máximo permitido de 3 por período.'})
+        if self.ponderacion is not None and (self.ponderacion < -100 or self.ponderacion > 100):
+            raise ValidationError({'ponderacion': 'La ponderación debe estar entre -100% y 100%.'})
 
     class Meta:
         db_table = 'configuration_goal_configuration'
@@ -191,6 +207,9 @@ class ConfiguracionMeta(BaseModel):
         Cálculo de avance: cuenta actividades con da_puntaje=True.
         Excluye coordinaciones, gestiones del delegado, y actividades sin contacto.
         """
+        cached = getattr(self, '_precalc_avance', None)
+        if cached is not None:
+            return cached
         from activities.models import Actividad, ValidacionEvidencia
         qs = Actividad.objects.filter(
             item=self.item,
@@ -212,6 +231,9 @@ class ConfiguracionMeta(BaseModel):
         """
         if not self.funcionario:
             return 0.0
+        cached = getattr(self, '_precalc_ajuste', None)
+        if cached is not None:
+            return cached
         from agenda.models import AjusteDesempenio
         ajustes = AjusteDesempenio.objects.filter(
             funcionario=self.funcionario,

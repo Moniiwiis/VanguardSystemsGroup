@@ -29,14 +29,16 @@ from activities.models import (
     Actividad, Vecino, AtencionCiudadana, OrganizacionComunitaria, TipoGestion,
 )
 from agenda.models import CompromisoAgenda
-from core.utils import separar_nombre_completo, separar_nombre_usuario
+from core.utils import separar_nombre_completo, separar_nombre_usuario, contar_dias_habiles_chile
 
 try:
     from configuration.models import (
         TipoAtencion, SubAtencion, Periodo, CatalogoActividad, ItemMedicion, ConfiguracionMeta, AreaApoyo
     )
+    from configuration.planilla import ensure_fixed_items
 except ImportError:
     TipoAtencion = SubAtencion = Periodo = CatalogoActividad = ItemMedicion = ConfiguracionMeta = AreaApoyo = None
+    ensure_fixed_items = None
 
 try:
     from cartas.models import Carta
@@ -549,6 +551,60 @@ class Command(BaseCommand):
         # Referencia al usuario editor para las atenciones
         u_editor = User.objects.filter(username='editor_a').first()
         u_admin_sys = User.objects.filter(username='admin_sgr').first() or u_editor
+
+        # ------------------------------------------------------------------
+        # 7b. ÍTEMS FIJOS DE PLANILLA, PERÍODO Y METAS POR FUNCIONARIO
+        # ------------------------------------------------------------------
+        if Periodo and ensure_fixed_items and ConfiguracionMeta:
+            self.stdout.write("▶ Sembrando ítems fijos, período activo y metas de planilla...")
+            items_planilla = ensure_fixed_items()
+            hoy = timezone.localdate()
+            periodo_seed = Periodo.objects.filter(
+                fecha_inicio__lte=hoy,
+                fecha_termino__gte=hoy,
+            ).first()
+            if not periodo_seed:
+                q_idx = (hoy.month - 1) // 3
+                start_m = q_idx * 3 + 1
+                end_m = start_m + 2
+                f_ini = datetime.date(hoy.year, start_m, 1)
+                if end_m == 12:
+                    f_fin = datetime.date(hoy.year, 12, 31)
+                else:
+                    f_fin = datetime.date(hoy.year, end_m + 1, 1) - datetime.timedelta(days=1)
+                periodo_seed = Periodo.objects.create(
+                    fecha_inicio=f_ini,
+                    fecha_termino=f_fin,
+                    dias_computables=max(contar_dias_habiles_chile(f_ini, f_fin), 1),
+                    estado='Abierto',
+                )
+            elif periodo_seed.estado != 'Abierto':
+                periodo_seed.estado = 'Abierto'
+                periodo_seed.save(update_fields=['estado'])
+
+            funcionarios_seed = (
+                Funcionario.objects.select_related('cargo', 'user')
+                .filter(estado='Activo')
+                .exclude(funcionariorol__rol__nombre_rol__iexact='Cliente')
+                .distinct()
+            )
+            metas_creadas = 0
+            for func_s in funcionarios_seed:
+                for spec, item_obj in items_planilla:
+                    _, created_meta = ConfiguracionMeta.objects.get_or_create(
+                        periodo=periodo_seed,
+                        item=item_obj,
+                        funcionario=func_s,
+                        defaults={
+                            'valor_objetivo': spec['meta_default'],
+                            'ponderacion': spec['ponderacion'],
+                        },
+                    )
+                    if created_meta:
+                        metas_creadas += 1
+            self.stdout.write(
+                f"   ✓ {len(items_planilla)} ítems fijos listos · Período {periodo_seed} · {metas_creadas} metas creadas"
+            )
 
         # ------------------------------------------------------------------
         # 8. ORGANIZACIONES COMUNITARIAS desde base_datos_JJVV.xlsx

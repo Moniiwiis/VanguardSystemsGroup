@@ -391,6 +391,7 @@ class AtencionCiudadana(BaseModel):
     organizacion = models.ForeignKey(OrganizacionComunitaria, on_delete=models.SET_NULL, null=True, blank=True, related_name='atenciones')
     delegacion = models.ForeignKey("accounts.Delegacion", on_delete=models.RESTRICT)
     periodo = models.ForeignKey("configuration.Periodo", on_delete=models.SET_NULL, null=True, blank=True, related_name='atenciones')
+    item = models.ForeignKey("configuration.ItemMedicion", on_delete=models.SET_NULL, null=True, blank=True, related_name='atenciones')
     tipo_atencion = models.ForeignKey("configuration.TipoAtencion", on_delete=models.RESTRICT)
     sub_atencion = models.ForeignKey("configuration.SubAtencion", on_delete=models.RESTRICT)
     descripcion = models.TextField()
@@ -477,6 +478,7 @@ def _crear_actividad_soporte(
     contacto_telefono=None,
     tipo_registro='accion',
     va_a_tubo=False,
+    item_preferido=None,
 ):
     """Crea una Actividad con sus dependencias mínimas garantizadas (Funcionario, Periodo, ItemMedicion)."""
     import datetime
@@ -515,8 +517,8 @@ def _crear_actividad_soporte(
             estado='Abierto',
         )
 
-    item = None
-    if tipo_atencion_nombre and 'social' in tipo_atencion_nombre.lower():
+    item = item_preferido
+    if not item and tipo_atencion_nombre and 'social' in tipo_atencion_nombre.lower():
         item = ItemMedicion.objects.filter(nombre_item__icontains='social').first()
     if not item:
         item = ItemMedicion.objects.filter(nombre_item__icontains='operativo').first()
@@ -592,6 +594,7 @@ def get_or_create_actividad_para_atencion(atencion):
         contacto_telefono=contacto_tel,
         tipo_registro=getattr(atencion, 'tipo_registro', 'accion') or 'accion',
         va_a_tubo=getattr(atencion, 'va_a_tubo', False),
+        item_preferido=getattr(atencion, 'item', None),
     )
     AtencionCiudadana.all_objects.filter(id=atencion.id).update(actividad=actividad)
     atencion.actividad = actividad

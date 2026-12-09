@@ -105,6 +105,9 @@ if DB_ENGINE == "sqlite":
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / os.getenv("DB_NAME", "db.sqlite3"),
+            "OPTIONS": {
+                "timeout": 20,
+            },
         }
     }
 elif DB_ENGINE == "mysql":

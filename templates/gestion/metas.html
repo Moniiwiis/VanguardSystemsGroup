@@ -13,36 +13,36 @@
       <p class="text-xs text-slate-500 mt-0.5">Catálogo de ítems de medición y fechas de período para metas.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2.5">
-      <button type="button" onclick="abrirModalCrearPeriodo()"
-              class="px-4 py-2.5 bg-white hover:bg-red-50 text-[#C41230] border border-[#C41230]/30 text-xs font-extrabold rounded-xl shadow-sm transition-all flex items-center gap-2">
-        <i data-lucide="calendar-plus" class="w-4 h-4"></i>
-        <span>Nueva Fecha de Medición</span>
-      </button>
       <button type="button" onclick="document.getElementById('modal-crear').classList.remove('hidden')" 
-              class="px-4 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-2">
+              class="px-5 py-2.5 bg-white hover:bg-red-50 text-[#C41230] border border-[#C41230]/40 text-xs font-extrabold rounded-full shadow-sm transition-all flex items-center gap-2 cursor-pointer">
         <i data-lucide="plus" class="w-4 h-4"></i>
         <span>Nuevo Ítem</span>
+      </button>
+      <button type="button" onclick="abrirModalCrearPeriodo()"
+              class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2 cursor-pointer">
+        <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+        <span>Nueva Fecha de Medición</span>
       </button>
     </div>
   </div>
 
-  <!-- Barra de Pestañas (mismo estilo que Colaboradores en Tubo) -->
+  <!-- Barra de Pestañas (Períodos primero, luego Ítems de Medición) -->
   <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-0">
-    <a href="?tab=items{% if q %}&q={{ q|urlencode }}{% endif %}{% if filtro_estado %}&estado={{ filtro_estado|urlencode }}{% endif %}{% if orden %}&orden={{ orden|urlencode }}{% endif %}{% if page_size %}&page_size={{ page_size }}{% endif %}"
-       class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'items' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
-      <i data-lucide="target" class="w-4 h-4"></i>
-      <span>Ítems de Medición</span>
-      <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'items' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
-        {{ total_items_badge }}
-      </span>
-    </a>
-
     <a href="?tab=periodos{% if q_per %}&q_per={{ q_per|urlencode }}{% endif %}{% if filtro_estado_per %}&estado_per={{ filtro_estado_per|urlencode }}{% endif %}{% if orden_per %}&orden_per={{ orden_per|urlencode }}{% endif %}{% if page_size %}&page_size={{ page_size }}{% endif %}"
        class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'periodos' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
       <i data-lucide="calendar-range" class="w-4 h-4"></i>
       <span>Fechas / Períodos</span>
       <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'periodos' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
         {{ total_periodos_badge }}
+      </span>
+    </a>
+
+    <a href="?tab=items{% if q %}&q={{ q|urlencode }}{% endif %}{% if filtro_estado %}&estado={{ filtro_estado|urlencode }}{% endif %}{% if orden %}&orden={{ orden|urlencode }}{% endif %}{% if page_size %}&page_size={{ page_size }}{% endif %}"
+       class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'items' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      <i data-lucide="target" class="w-4 h-4"></i>
+      <span>Ítems de Medición</span>
+      <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'items' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
+        {{ total_items_badge }}
       </span>
     </a>
   </div>
@@ -685,7 +685,7 @@
       const nombreFeriado = feriadosAnio[iso] || '';
       if (nombreFeriado) feriadosDelMes.push({ day, nombre: nombreFeriado });
 
-      const esPasado = iso < HOY_ISO;
+      const esPasado = mode === 'new' && iso < HOY_ISO;
       const esInicio = iso === f1;
       const esTermino = iso === f2;
       const enRango = f1 && f2 && iso > f1 && iso < f2;
@@ -744,8 +744,10 @@
     }
   }
 
+  {{ periodos_rangos_existentes|json_script:"periodos-rangos-existentes" }}
+
   function seleccionarDiaMiniCal(mode, iso) {
-    if (iso < HOY_ISO) return;
+    if (mode === 'new' && iso < HOY_ISO) return;
     const inp1 = document.getElementById(`per-${mode}-inicio`);
     const inp2 = document.getElementById(`per-${mode}-termino`);
     const errEl = document.getElementById(`per-${mode}-error`);
@@ -801,14 +803,19 @@
     if (mode === 'new' && (f1 < HOY_ISO || f2 < HOY_ISO)) {
       return mostrarErr('No se puede crear un período en una fecha que ya pasó.');
     }
-    if (mode === 'edit') {
-      const st = miniCalState.edit;
-      if ((f1 !== st.origInicio && f1 < HOY_ISO) || (f2 !== st.origTermino && f2 < HOY_ISO)) {
-        return mostrarErr('No se puede asignar una fecha que ya pasó al período.');
-      }
-    }
     if (f2 < f1) {
       return mostrarErr('La fecha de término no puede ser anterior a la fecha de inicio.');
+    }
+    const rangosEl = document.getElementById('periodos-rangos-existentes');
+    if (rangosEl) {
+      try {
+        const rangos = JSON.parse(rangosEl.textContent || '[]');
+        const currentId = mode === 'edit' ? Number(document.getElementById('per-edit-id').value || 0) : 0;
+        const choque = rangos.find(r => (!currentId || r.id !== currentId) && r.inicio <= f2 && r.termino >= f1);
+        if (choque) {
+          return mostrarErr(`Las fechas elegidas chocan con ${choque.label}. No pueden coincidir ni en un solo día.`);
+        }
+      } catch (e) {}
     }
     if (errEl) errEl.classList.add('hidden');
     return true;
