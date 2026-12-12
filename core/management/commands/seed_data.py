@@ -115,34 +115,34 @@ class Command(BaseCommand):
         self.stdout.write("▶ Creando delegaciones...")
         del_centro, _ = Delegacion.all_objects.get_or_create(
             nombre="Delegación Centro",
-            defaults={'codigo': 'DEL01', 'direccion': 'Los Carrera 301',
+            defaults={'codigo': 'DEL001', 'direccion': 'Los Carrera 301',
                       'comuna': 'La Serena', 'estado': 'Activa', 'ambito': 'Urbano Central'}
         )
-        del_centro.codigo = 'DEL01'; del_centro.estado = 'Activa'
+        del_centro.codigo = 'DEL001'; del_centro.estado = 'Activa'
         del_centro.deleted_at = None; del_centro.save()
 
         del_norte, _ = Delegacion.all_objects.get_or_create(
             nombre="Delegación Norte",
-            defaults={'codigo': 'DEL02', 'direccion': 'Av. Las Compañías 450',
+            defaults={'codigo': 'DEL002', 'direccion': 'Av. Las Compañías 450',
                       'comuna': 'La Serena', 'estado': 'Activa', 'ambito': 'Sector Norte'}
         )
-        del_norte.codigo = 'DEL02'; del_norte.estado = 'Activa'
+        del_norte.codigo = 'DEL002'; del_norte.estado = 'Activa'
         del_norte.deleted_at = None; del_norte.save()
 
         del_sur, _ = Delegacion.all_objects.get_or_create(
             nombre="Delegación Sur",
-            defaults={'codigo': 'DEL03', 'direccion': 'Av. Cuatro Esquinas 890',
+            defaults={'codigo': 'DEL003', 'direccion': 'Av. Cuatro Esquinas 890',
                       'comuna': 'La Serena', 'estado': 'Activa', 'ambito': 'Sector Sur'}
         )
-        del_sur.codigo = 'DEL03'; del_sur.estado = 'Activa'
+        del_sur.codigo = 'DEL003'; del_sur.estado = 'Activa'
         del_sur.deleted_at = None; del_sur.save()
 
         del_rural, _ = Delegacion.all_objects.get_or_create(
             nombre="Delegación Rural",
-            defaults={'codigo': 'DEL04', 'direccion': 'Camino Elqui Km 12',
+            defaults={'codigo': 'DEL004', 'direccion': 'Camino Elqui Km 12',
                       'comuna': 'La Serena', 'estado': 'Activa', 'ambito': 'Valle de Elqui'}
         )
-        del_rural.codigo = 'DEL04'; del_rural.estado = 'Activa'
+        del_rural.codigo = 'DEL004'; del_rural.estado = 'Activa'
         del_rural.deleted_at = None; del_rural.save()
 
         # ------------------------------------------------------------------
@@ -173,14 +173,17 @@ class Command(BaseCommand):
         ]
         sectores_dict = {}
         delegaciones_por_territorio = {}
-        for cod, nom, del_obj in sectores_data:
+        for idx_s, (cod, nom, del_obj) in enumerate(sectores_data, start=1):
+            cod_nuevo = f"SEC{idx_s:03d}"
             sec, _ = Sector.all_objects.get_or_create(
-                codigo=cod,
-                defaults={'nombre': nom, 'delegacion': del_obj, 'estado': 'Activo'}
+                nombre=nom,
+                delegacion=del_obj,
+                defaults={'codigo': cod_nuevo, 'estado': 'Activo'}
             )
-            sec.nombre = nom; sec.delegacion = del_obj
+            sec.codigo = cod_nuevo
             sec.estado = 'Activo'; sec.deleted_at = None; sec.save()
             sectores_dict[cod] = sec
+            sectores_dict[cod_nuevo] = sec
             delegaciones_por_territorio[nom.upper()] = del_obj
 
         # ------------------------------------------------------------------
@@ -199,13 +202,13 @@ class Command(BaseCommand):
             r.deleted_at = None; r.save()
             return r
 
-        rol_admin    = mk_rol("Administrador",    "ROL01", "Autorizado", "Acceso total al sistema municipal.")
-        rol_operador = mk_rol("Operador",          "ROL02", "Delegación", "Ingreso y atención ciudadana en su delegación.")
-        rol_consultor = mk_rol("Consultor",        "ROL03", "Lectura",    "Solo lectura y seguimiento.")
-        rol_coord    = mk_rol("Coordinador",       "ROL04", "Autorizado", "Supervisión de metas y reportes territoriales.")
-        rol_delegado = mk_rol("Delegado Municipal","ROL05", "Delegación", "Gestión directiva de su delegación.")
-        rol_cliente  = mk_rol("Cliente",           "ROL06", "Personal",   "Vecino ciudadano con acceso al portal.")
-        rol_global   = mk_rol("Delegación Global", "ROL07", "Global",     "Acceso global a las conversaciones privadas.")
+        rol_admin    = mk_rol("Administrador",    "ROL001", "Autorizado", "Acceso total al sistema municipal.")
+        rol_operador = mk_rol("Operador",          "ROL002", "Delegación", "Ingreso y atención ciudadana en su delegación.")
+        rol_consultor = mk_rol("Consultor",        "ROL003", "Lectura",    "Solo lectura y seguimiento.")
+        rol_coord    = mk_rol("Coordinador",       "ROL004", "Autorizado", "Supervisión de metas y reportes territoriales.")
+        rol_delegado = mk_rol("Delegado Municipal","ROL005", "Delegación", "Gestión directiva de su delegación.")
+        rol_cliente  = mk_rol("Cliente",           "ROL006", "Personal",   "Vecino ciudadano con acceso al portal.")
+        rol_global   = mk_rol("Delegación Global", "ROL007", "Global",     "Acceso global a las conversaciones privadas.")
 
         # ------------------------------------------------------------------
         # 4. CARGOS
@@ -345,7 +348,7 @@ class Command(BaseCommand):
             f, _ = Funcionario.all_objects.get_or_create(
                 user=u,
                 defaults={'identificador_institucional': identificador,
-                          'delegacion': delegacion, 'cargo': cargo, 'estado': 'Activo'}
+                          'delegacion': delegacion, 'estado': 'Activo'}
             )
             f.identificador_institucional = identificador
             f.primer_nombre = pn; f.segundo_nombre = sn
@@ -354,7 +357,7 @@ class Command(BaseCommand):
                 f.rut = rut
             if telefono:
                 f.telefono = telefono
-            f.delegacion = delegacion; f.cargo = cargo
+            f.delegacion = delegacion
             f.debe_cambiar_contrasena = False
             f.estado = 'Activo'; f.deleted_at = None; f.save()
             # Asignar rol
@@ -421,13 +424,13 @@ class Command(BaseCommand):
         f_c1, _ = Funcionario.all_objects.get_or_create(
             user=u_cliente1,
             defaults={'identificador_institucional': 'VEC-C1', 'delegacion': del_centro,
-                      'cargo': cargo_ciudadano, 'estado': 'Activo'}
+                      'estado': 'Activo'}
         )
         f_c1.identificador_institucional = 'VEC-C1'
         f_c1.primer_nombre = 'María'; f_c1.segundo_nombre = ''
         f_c1.apellido_paterno = 'González'; f_c1.apellido_materno = 'Pérez'
         f_c1.rut = '12.345.678-9'; f_c1.telefono = '+56 9 8765 4321'
-        f_c1.delegacion = del_centro; f_c1.cargo = cargo_ciudadano
+        f_c1.delegacion = del_centro
         f_c1.debe_cambiar_contrasena = False
         f_c1.estado = 'Activo'; f_c1.deleted_at = None; f_c1.save()
         fr_c1 = FuncionarioRol.all_objects.filter(funcionario=f_c1, rol=rol_cliente).first()
@@ -444,7 +447,7 @@ class Command(BaseCommand):
                       'direccion': 'Av. Balmaceda 120, La Serena',
                       'telefono': '+56 9 8765 4321', 'delegacion': del_centro,
                       'sector': sectores_dict.get('SEC-CEN01'),
-                      'territorio': 'Casco Histórico', 'tipo_gestion': tg_sol, 'estado': 'Activo'}
+                      'territorio': 'Casco Histórico', 'estado': 'Activo'}
         )
         v_cliente1.nombre = 'María González Pérez'
         v_cliente1.primer_nombre = 'María'; v_cliente1.apellido_paterno = 'González'; v_cliente1.apellido_materno = 'Pérez'
@@ -462,13 +465,13 @@ class Command(BaseCommand):
         f_c2, _ = Funcionario.all_objects.get_or_create(
             user=u_cliente2,
             defaults={'identificador_institucional': 'VEC-C2', 'delegacion': del_norte,
-                      'cargo': cargo_ciudadano, 'estado': 'Activo'}
+                      'estado': 'Activo'}
         )
         f_c2.identificador_institucional = 'VEC-C2'
         f_c2.primer_nombre = 'Pedro'; f_c2.segundo_nombre = ''
         f_c2.apellido_paterno = 'Rojas'; f_c2.apellido_materno = 'Soto'
         f_c2.rut = '9.876.543-2'; f_c2.telefono = '+56 9 7654 3210'
-        f_c2.delegacion = del_norte; f_c2.cargo = cargo_ciudadano
+        f_c2.delegacion = del_norte
         f_c2.debe_cambiar_contrasena = False
         f_c2.estado = 'Activo'; f_c2.deleted_at = None; f_c2.save()
         fr_c2 = FuncionarioRol.all_objects.filter(funcionario=f_c2, rol=rol_cliente).first()
@@ -484,7 +487,7 @@ class Command(BaseCommand):
                       'direccion': "Calle O'Higgins 455, Las Compañías",
                       'telefono': '+56 9 7654 3210', 'delegacion': del_norte,
                       'sector': sectores_dict.get('SEC-NOR01'),
-                      'territorio': 'Compañía Alta', 'tipo_gestion': tg_rec, 'estado': 'Activo'}
+                      'territorio': 'Compañía Alta', 'estado': 'Activo'}
         )
         v_cliente2.nombre = 'Pedro Rojas Soto'
         v_cliente2.primer_nombre = 'Pedro'; v_cliente2.apellido_paterno = 'Rojas'; v_cliente2.apellido_materno = 'Soto'
@@ -583,7 +586,7 @@ class Command(BaseCommand):
                 periodo_seed.save(update_fields=['estado'])
 
             funcionarios_seed = (
-                Funcionario.objects.select_related('cargo', 'user')
+                Funcionario.objects.select_related('user')
                 .filter(estado='Activo')
                 .exclude(funcionariorol__rol__nombre_rol__iexact='Cliente')
                 .distinct()
@@ -815,7 +818,6 @@ class Command(BaseCommand):
                 delegacion=del_v,
                 sector=sec_v,
                 territorio=sec_v.nombre if sec_v else del_v.nombre,
-                tipo_gestion=random.choice([tg_sol, tg_rec]),
                 estado='Activo',
             )
 
@@ -863,7 +865,6 @@ class Command(BaseCommand):
                     apellido_materno=am_v[:50],
                     rut=v_item.rut,
                     delegacion=v_item.delegacion,
-                    cargo=cargo_ciudadano,
                     telefono=(v_item.telefono or '')[:20],
                     estado='Activo',
                     debe_cambiar_contrasena=False,
@@ -984,7 +985,6 @@ class Command(BaseCommand):
                     identificador_institucional=ident_org,
                     rut=rut_o,
                     delegacion=del_o,
-                    cargo=cargo_org,
                     telefono=(org_demo.telefono_contacto or '')[:20],
                     estado='Activo',
                     debe_cambiar_contrasena=False,
@@ -1003,25 +1003,23 @@ class Command(BaseCommand):
                 func_org.save()
                 FuncionarioRol.objects.get_or_create(funcionario=func_org, rol=rol_cliente)
 
-            AtencionCiudadana.all_objects.get_or_create(
-                codigo_atencion=f"AT-ORG-{idx_o:05d}",
-                defaults={
-                    'solicitante': f"{org_demo.nombre} ({org_demo.tipo_organizacion})"[:150],
-                    'organizacion': org_demo,
-                    'delegacion': del_o,
-                    'tipo_atencion': ta_default,
-                    'sub_atencion': sa_default,
-                    'descripcion': f"Mejoramiento de sede social y luminarias para {org_demo.nombre}.",
-                    'avance_observaciones': 'En evaluación técnica por equipo territorial.',
-                    'area_apoyo': 'SECPLAN / Obras',
-                    'origen': 'EXT',
-                    'fecha_compromiso': hoy + datetime.timedelta(days=15),
-                    'va_a_tubo': True,
-                    'usuario_responsable': u_editor or u_admin_sys,
-                    'creado_por': u_editor or u_admin_sys,
-                    'estado': 'En proceso',
-                },
-            )
+            if not AtencionCiudadana.all_objects.filter(organizacion=org_demo).exists():
+                AtencionCiudadana.all_objects.create(
+                    solicitante=f"{org_demo.nombre} ({org_demo.tipo_organizacion})"[:150],
+                    organizacion=org_demo,
+                    delegacion=del_o,
+                    tipo_atencion=ta_default,
+                    sub_atencion=sa_default,
+                    descripcion=f"Mejoramiento de sede social y luminarias para {org_demo.nombre}.",
+                    avance_observaciones='En evaluación técnica por equipo territorial.',
+                    area_apoyo='SECPLAN / Obras',
+                    origen='EXT',
+                    fecha_compromiso=hoy + datetime.timedelta(days=15),
+                    va_a_tubo=True,
+                    usuario_responsable=u_editor or u_admin_sys,
+                    creado_por=u_editor or u_admin_sys,
+                    estado='En proceso',
+                )
             if not CompromisoAgenda.objects.filter(organizacion=org_demo).exists():
                 CompromisoAgenda.objects.create(
                     delegacion=del_o,
@@ -1117,27 +1115,23 @@ class Command(BaseCommand):
                             ta_obj = ta_cand
                             break
 
-                # Código correlativo
-                at_contador += 1
-                codigo = f"AT-LS-{at_contador:05d}"
-
                 # Vecino aleatorio o cliente_1
                 vec_obj = random.choice(vecinos_all) if vecinos_all and random.random() > 0.3 else v_cliente1
 
                 try:
                     at_obj, created = AtencionCiudadana.all_objects.get_or_create(
-                        codigo_atencion=codigo,
+                        delegacion=deleg,
+                        solicitante=solicitante[:150],
+                        descripcion=descripcion,
                         defaults={
-                            'solicitante': solicitante[:150],
                             'vecino': vec_obj,
-                            'delegacion': deleg,
                             'tipo_atencion': ta_obj,
                             'sub_atencion': sa_default,
-                            'descripcion': descripcion,
                             'avance_observaciones': avance,
-                            'area_apoyo': area_apoyo,
+                            'area_apoyo': '',
                             'origen': origen,
-                            'fecha_compromiso': fecha_compromiso,
+                            'fecha_compromiso': None,
+                            'va_a_tubo': False,
                             'usuario_responsable': u_editor or u_admin_sys,
                             'creado_por': u_editor or u_admin_sys,
                             'estado': estado,
@@ -1192,8 +1186,6 @@ class Command(BaseCommand):
             at_contador_extra = AtencionCiudadana.all_objects.count()
 
             for i in range(faltantes):
-                at_contador_extra += 1
-                codigo = f"AT-BULK-{at_contador_extra:05d}"
                 deleg = random.choice(delegaciones_list)
                 ta_obj = random.choice(list(tipos_map.values())) if tipos_map else ta_default
                 vec_obj = random.choice(vecinos_all) if vecinos_all else v_cliente1
@@ -1205,7 +1197,6 @@ class Command(BaseCommand):
 
                 try:
                     AtencionCiudadana.objects.create(
-                        codigo_atencion=codigo,
                         solicitante=vec_obj.nombre[:150] if vec_obj else 'Vecino/a',
                         vecino=vec_obj,
                         delegacion=deleg,

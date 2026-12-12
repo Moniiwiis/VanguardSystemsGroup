@@ -46,22 +46,22 @@
     </div>
   </div>
 
-  <!-- Tarjetas de Resumen Clicables (Idénticas a Atenciones y Tubo) -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+  <!-- Tarjetas de Resumen Clicables (Modelo Unificado) -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
     <a href="?{% if q %}q={{ q }}&{% endif %}{% if filtro_tipo %}tipo={{ filtro_tipo }}&{% endif %}{% if delegacion_seleccionada and es_admin %}delegacion={{ delegacion_seleccionada.id }}{% endif %}"
        class="bg-white rounded-2xl p-4 border {% if not filtro_estado %}border-[#C41230] ring-2 ring-red-100{% else %}border-slate-200/80 hover:border-red-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Padrón</span>
-        <div class="w-7 h-7 rounded-xl bg-red-50 text-[#C41230] flex items-center justify-center group-hover:scale-110 transition-transform">
-          <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Padrón</span>
+        <div class="w-8 h-8 rounded-xl bg-red-50 text-[#C41230] flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="building-2" class="w-4 h-4"></i>
         </div>
       </div>
-      <div class="mt-1.5 flex items-baseline gap-1.5">
-        <span class="text-2xl font-extrabold text-slate-900">{{ total_general_org|default:total_organizaciones }}</span>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_general_org|default:total_organizaciones }}</span>
         <span class="text-[10px] text-slate-400 font-semibold">organizaciones</span>
       </div>
-      <div class="mt-1 flex items-center gap-1 text-[10px] font-bold text-[#C41230]">
-        <span class="w-1.5 h-1.5 rounded-full bg-[#C41230]"></span>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-[#C41230]">
+        <span class="w-2 h-2 rounded-full bg-[#C41230]"></span>
         <span>Ver todas</span>
       </div>
     </a>
@@ -69,17 +69,17 @@
     <a href="?{% if filtro_estado != 'Activa' %}estado=Activa&{% endif %}{% if q %}q={{ q }}&{% endif %}{% if filtro_tipo %}tipo={{ filtro_tipo }}&{% endif %}{% if delegacion_seleccionada and es_admin %}delegacion={{ delegacion_seleccionada.id }}{% endif %}"
        class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Activa' %}border-emerald-500 ring-2 ring-emerald-100{% else %}border-slate-200/80 hover:border-emerald-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Activas</span>
-        <div class="w-7 h-7 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-          <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Activas</span>
+        <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="check-circle-2" class="w-4 h-4"></i>
         </div>
       </div>
-      <div class="mt-1.5 flex items-baseline gap-1.5">
-        <span class="text-2xl font-extrabold text-slate-900">{{ total_activas_org|default:0 }}</span>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_activas_org|default:0 }}</span>
         <span class="text-[10px] text-slate-400 font-semibold">vigentes</span>
       </div>
-      <div class="mt-1 flex items-center gap-1 text-[10px] font-bold text-emerald-600">
-        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
         <span>Directiva vigente</span>
       </div>
     </a>
@@ -87,17 +87,17 @@
     <a href="?{% if filtro_estado != 'En tramite' %}estado=En+tramite&{% endif %}{% if q %}q={{ q }}&{% endif %}{% if filtro_tipo %}tipo={{ filtro_tipo }}&{% endif %}{% if delegacion_seleccionada and es_admin %}delegacion={{ delegacion_seleccionada.id }}{% endif %}"
        class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'En tramite' %}border-amber-500 ring-2 ring-amber-100{% else %}border-slate-200/80 hover:border-amber-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">En Trámite</span>
-        <div class="w-7 h-7 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-          <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">En Trámite</span>
+        <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="clock" class="w-4 h-4"></i>
         </div>
       </div>
-      <div class="mt-1.5 flex items-baseline gap-1.5">
-        <span class="text-2xl font-extrabold text-slate-900">{{ total_tramite_org|default:0 }}</span>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_tramite_org|default:0 }}</span>
         <span class="text-[10px] text-slate-400 font-semibold">en proceso</span>
       </div>
-      <div class="mt-1 flex items-center gap-1 text-[10px] font-bold text-amber-600">
-        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-amber-600">
+        <span class="w-2 h-2 rounded-full bg-amber-500"></span>
         <span>Renovación / Inscripción</span>
       </div>
     </a>
@@ -105,17 +105,17 @@
     <a href="?{% if filtro_estado != 'Inactiva' %}estado=Inactiva&{% endif %}{% if q %}q={{ q }}&{% endif %}{% if filtro_tipo %}tipo={{ filtro_tipo }}&{% endif %}{% if delegacion_seleccionada and es_admin %}delegacion={{ delegacion_seleccionada.id }}{% endif %}"
        class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Inactiva' %}border-red-500 ring-2 ring-red-100{% else %}border-slate-200/80 hover:border-red-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Inactivas</span>
-        <div class="w-7 h-7 rounded-xl bg-red-50 text-red-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-          <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Inactivas</span>
+        <div class="w-8 h-8 rounded-xl bg-red-50 text-red-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="x-circle" class="w-4 h-4"></i>
         </div>
       </div>
-      <div class="mt-1.5 flex items-baseline gap-1.5">
-        <span class="text-2xl font-extrabold text-slate-900">{{ total_inactivas_org|default:0 }}</span>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_inactivas_org|default:0 }}</span>
         <span class="text-[10px] text-slate-400 font-semibold">sin vigencia</span>
       </div>
-      <div class="mt-1 flex items-center gap-1 text-[10px] font-bold text-red-600">
-        <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-red-600">
+        <span class="w-2 h-2 rounded-full bg-red-500"></span>
         <span>Requieren actualización</span>
       </div>
     </a>
@@ -152,7 +152,7 @@
           <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
             <i data-lucide="search" class="w-4 h-4"></i>
           </div>
-          <input type="text" name="q" value="{{ q }}" maxlength="100" placeholder="Buscar por organización, domicilio legal, territorio, N° Reg. P.J. o Reg. Dir..."
+          <input type="text" name="q" value="{{ q }}" maxlength="100" placeholder="Buscar por ID, organización, RUT, domicilio, territorio, N° Reg. P.J. o Reg. Dir..."
                  class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C41230]" />
         </div>
 
@@ -161,8 +161,8 @@
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
           <option value="" {% if not delegacion_seleccionada %}selected{% endif %}>Filtrar Delegación: Todas</option>
           {% for d in todas_delegaciones %}
-            <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
-              {{ d.get_codigo }} — {{ d.nombre }}
+            <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
+              {{ d.nombre }}
             </option>
           {% endfor %}
         </select>
@@ -194,14 +194,17 @@
         <table class="w-full text-left text-xs text-slate-700">
           <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
             <tr>
-              <th class="py-2.5 px-3 min-w-[200px]">Organizaciones</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">ID / RUT</th>
+              <th class="py-2.5 px-3 min-w-[180px]">Organización</th>
+              <th class="py-2.5 px-3 min-w-[170px]">Contacto</th>
+              <th class="py-2.5 px-3 min-w-[160px]">Representante</th>
               <th class="py-2.5 px-3 min-w-[170px]">Domicilio Legal</th>
               <th class="py-2.5 px-3 whitespace-nowrap">Delegación</th>
-              <th class="py-2.5 px-3 text-center whitespace-nowrap">Socios Activos</th>
-              <th class="py-2.5 px-3 text-center whitespace-nowrap">Fecha de Constitución</th>
-              <th class="py-2.5 px-3 text-center whitespace-nowrap">N° Registro Personalidad Jurídica</th>
-              <th class="py-2.5 px-3 text-center whitespace-nowrap">Fecha de Inscripción en Registro</th>
-              <th class="py-2.5 px-3 text-center whitespace-nowrap">Registro de Directiva N°</th>
+              <th class="py-2.5 px-3 text-center leading-tight w-[85px]">Socios<br>Activos</th>
+              <th class="py-2.5 px-3 text-center leading-tight w-[105px]">Fecha de<br>Constitución</th>
+              <th class="py-2.5 px-3 text-center leading-tight w-[135px]">N° Registro<br>Pers. Jurídica</th>
+              <th class="py-2.5 px-3 text-center leading-tight w-[125px]">Fecha Inscripción<br>en Registro</th>
+              <th class="py-2.5 px-3 text-center leading-tight w-[120px]">Registro de<br>Directiva N°</th>
               <th class="py-2.5 px-3 text-center whitespace-nowrap">Estado</th>
               <th class="py-2.5 px-3 text-center whitespace-nowrap w-24 sticky right-0 bg-slate-50/95 backdrop-blur-sm shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">Acciones</th>
             </tr>
@@ -209,30 +212,58 @@
           <tbody class="divide-y divide-slate-100 font-medium">
             {% for o in organizaciones %}
             <tr class="group hover:bg-slate-50/70 transition-colors">
-            <!-- ORGANIZACIONES -->
-            <td class="py-3 px-3.5">
+            <!-- ID / RUT -->
+            <td class="py-3 px-3.5 whitespace-nowrap">
+              <span class="font-mono font-extrabold text-[#C41230] text-xs block">{{ o.get_codigo }}</span>
+              {% if o.rut %}
+                <span class="font-mono text-[10px] text-slate-500 font-semibold block mt-0.5">{{ o.rut }}</span>
+              {% endif %}
+            </td>
+
+            <!-- ORGANIZACIÓN -->
+            <td class="py-3 px-3.5 min-w-[180px]">
               <span class="font-bold text-slate-900 block leading-tight">{{ o.nombre }}</span>
-              <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                  {{ o.get_tipo_organizacion_display }}
-                </span>
-                {% if o.rut %}
-                  <span class="font-mono text-[10px] text-slate-500 font-semibold">RUT: {{ o.rut }}</span>
+              <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                {{ o.get_tipo_organizacion_display }}
+              </span>
+            </td>
+
+            <!-- CONTACTO -->
+            <td class="py-3 px-3.5 min-w-[170px]">
+              {% if o.telefono_contacto %}
+                <div class="font-mono text-[11px] font-bold text-slate-800 flex items-center gap-1 whitespace-nowrap">
+                  <i data-lucide="phone" class="w-3 h-3 text-[#C41230] shrink-0"></i>
+                  <span>{{ o.telefono_contacto }}</span>
+                </div>
+              {% endif %}
+              {% with correo_show=o.email_contacto|default:o.usuario_email %}
+                {% if correo_show %}
+                  <div class="font-mono text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 break-all">
+                    <i data-lucide="mail" class="w-3 h-3 text-slate-400 shrink-0"></i>
+                    <span>{{ correo_show }}</span>
+                  </div>
                 {% endif %}
-                {% if o.usuario_email %}
-                  <span class="font-mono text-[10px] text-slate-400">{{ o.usuario_email }}</span>
-                {% endif %}
-              </div>
+              {% endwith %}
+              {% if not o.telefono_contacto and not o.email_contacto and not o.usuario_email %}
+                <span class="text-slate-400">—</span>
+              {% endif %}
+            </td>
+
+            <!-- REPRESENTANTE / DIRECTIVA -->
+            <td class="py-3 px-3.5 min-w-[160px]">
+              {% if o.representante_legal or o.presidente_nombre %}
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">{{ o.get_contacto_prioritario_display }}</span>
+                <span class="font-bold text-slate-800 block leading-tight">{{ o.representante_legal|default:o.presidente_nombre|nombre_corto }}</span>
+              {% else %}
+                <span class="text-slate-400">—</span>
+              {% endif %}
             </td>
 
             <!-- DOMICILIO LEGAL -->
-            <td class="py-3 px-3.5 min-w-[170px] max-w-[240px]">
-              <div class="desc-roll text-slate-800 font-medium leading-tight">
+            <td class="py-3 px-3.5 min-w-[170px] max-w-[230px]">
+              <div class="desc-roll text-slate-700 font-medium leading-tight">
                 {{ o.domicilio_legal|default:o.direccion_sede|default:"—" }}
               </div>
-              {% if o.representante_legal or o.presidente_nombre %}
-                <span class="text-[10px] text-slate-500 block mt-0.5">{{ o.get_contacto_prioritario_display }}: {{ o.representante_legal|default:o.presidente_nombre|nombre_corto }}{% if o.telefono_contacto %} · <span class="font-mono text-slate-600">{{ o.telefono_contacto }}</span>{% endif %}</span>
-              {% endif %}
             </td>
 
             <!-- TERRIT. DELEG. -->
@@ -313,6 +344,7 @@
               <div class="flex items-center justify-center gap-1">
                 <button type="button"
                         data-id="{{ o.id }}"
+                        data-codigo="{{ o.get_codigo }}"
                         data-nombre="{{ o.nombre }}"
                         data-tipo="{{ o.tipo_organizacion }}"
                         data-domicilio="{{ o.domicilio_legal|default:o.direccion_sede|default:'' }}"
@@ -412,7 +444,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="10" class="py-10 text-center text-slate-400 font-medium">
+            <td colspan="13" class="py-10 text-center text-slate-400 font-medium">
               <i data-lucide="building-2" class="w-10 h-10 mx-auto mb-2 text-slate-300"></i>
               <p class="font-extrabold text-slate-700 text-sm">No se encontraron organizaciones comunitarias registradas</p>
               <p class="text-xs text-slate-400 mt-1">Ajusta los filtros de búsqueda o registra una nueva organización en el padrón.</p>
@@ -535,10 +567,8 @@
                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
         </div>
 
-        <div class="space-y-1">
-          <label class="block text-xs font-bold text-slate-700">Delegación</label>
-          <input type="text" id="edit-org-del-nombre" readonly
-                 class="w-full px-4 py-2 rounded-full border border-slate-200 bg-slate-100 text-slate-800 text-xs font-bold focus:outline-none select-none" />
+        <div>
+          {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" span_id="edit-org-del-nombre" value="Sin delegación" %}
           <input type="hidden" id="edit-org-del" name="delegacion_id" value="" />
         </div>
         <div class="space-y-1">
@@ -707,7 +737,8 @@
     document.getElementById('edit-org-sec-tel').value = d.secTel || '';
     document.getElementById('edit-org-sec-correo').value = d.secCorreo || '';
     document.getElementById('edit-org-del').value = d.delId || '';
-    document.getElementById('edit-org-del-nombre').value = d.delegacion || 'Sin delegación';
+    const editOrgDelEl = document.getElementById('edit-org-del-nombre');
+    if (editOrgDelEl) editOrgDelEl.textContent = d.delegacion || 'Sin delegación';
     cargarSectoresOrgEdit(d.delId, d.sectorId);
     document.getElementById('modal-editar-org').classList.remove('hidden');
   }
@@ -754,6 +785,7 @@
       html: `
         <div class="text-left text-xs space-y-2.5 p-2">
           <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <p><strong>ID / Código:</strong> <span class="font-mono font-bold text-[#C41230]">${esc(d.codigo)}</span></p>
             <p><strong>Tipo:</strong> ${esc(d.tipo)}</p>
             <p><strong>Estado:</strong> ${esc(d.estado)}</p>
             <p><strong>Domicilio Legal:</strong> ${esc(d.domicilio)}</p>

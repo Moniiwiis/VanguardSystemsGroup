@@ -186,11 +186,10 @@
       <div>
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-lg font-extrabold text-slate-900">Resumen General de Cumplimiento — Semáforo</h2>
-          {% if trimestre_actual_label %}
+          {% if periodo_planilla and periodo_planilla.get_trimestre_label %}
+          <span class="text-[11px] font-extrabold text-[#C41230] bg-red-50 px-2.5 py-0.5 rounded-xl border border-red-200/80">{{ periodo_planilla.get_trimestre_label }}</span>
+          {% elif trimestre_actual_label %}
           <span class="text-[11px] font-extrabold text-[#C41230] bg-red-50 px-2.5 py-0.5 rounded-xl border border-red-200/80">{{ trimestre_actual_label }}</span>
-          {% endif %}
-          {% if periodo_activo_global %}
-          <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-xl border border-emerald-200/80">Período: {{ periodo_activo_global }}</span>
           {% endif %}
         </div>
         <p class="text-xs text-slate-500 font-medium mt-0.5">
@@ -205,8 +204,8 @@
                   class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
             <option value="" {% if not delegacion_seleccionada %}selected{% endif %}>Filtrar Delegación: Todas</option>
             {% for d in todas_delegaciones %}
-              <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
-                {{ d.get_codigo }} — {{ d.nombre }}
+              <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
+                {{ d.nombre }}
               </option>
             {% endfor %}
           </select>
@@ -236,19 +235,19 @@
       <div class="overflow-x-auto">
         <table id="tabla-semaforo-general" class="w-full text-xs border-collapse">
           <thead>
-            <tr class="bg-[#991B1B] text-white font-bold uppercase tracking-wider text-[10px] border-b border-red-950">
-              <th class="py-2.5 px-3 text-left">ÁREA</th>
-              <th class="py-2.5 px-3 text-center">RESPONSABLE</th>
-              <th class="py-2.5 px-2.5 text-center">LICENCIAS</th>
-              <th class="py-2.5 px-2.5 text-center">VACACIONES</th>
-              <th class="py-2.5 px-2.5 text-center">EMERGENCIAS</th>
-              <th class="py-2.5 px-2.5 text-center">COMPENSATORIOS ADMINISTRATIVOS</th>
-              <th class="py-2.5 px-2.5 text-center">DÍAS TOTALES</th>
-              <th class="py-2.5 px-2.5 text-center">OBJETIVO AL DÍA DE HOY</th>
+            <tr class="bg-[#991B1B] text-white font-bold tracking-wider text-[11px] border-b border-red-950">
+              <th class="py-2.5 px-3 text-left">Área</th>
+              <th class="py-2.5 px-3 text-center">Responsable</th>
+              <th class="py-2.5 px-2.5 text-center">Licencias</th>
+              <th class="py-2.5 px-2.5 text-center">Vacaciones</th>
+              <th class="py-2.5 px-2.5 text-center">Emergencias</th>
+              <th class="py-2.5 px-2.5 text-center">Compensatorios Administrativos</th>
+              <th class="py-2.5 px-2.5 text-center">Días Totales</th>
+              <th class="py-2.5 px-2.5 text-center">Objetivo al Día de Hoy</th>
               <th class="py-2.5 px-2.5 text-center">60%</th>
-              <th class="py-2.5 px-2.5 text-center">AVANCE</th>
+              <th class="py-2.5 px-2.5 text-center">Avance</th>
               <th class="py-2.5 px-3 text-center" title="Semáforo">
-                <span class="sr-only">SEMÁFORO</span>
+                <span class="sr-only">Semáforo</span>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 border border-white/25">
                   <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
                   <span class="w-2 h-2 rounded-full bg-amber-400"></span>
@@ -260,7 +259,7 @@
           <tbody class="divide-y divide-slate-200 text-slate-900">
             {% for row in semaforo_equipo.filas %}
             <tr class="hover:bg-slate-50/80 transition-colors {% if funcionario_planilla and row.funcionario_id == funcionario_planilla.id %}ring-1 ring-inset ring-[#991B1B]/40{% endif %}">
-              <td class="py-2 px-3 bg-slate-200/80 font-bold text-slate-900 text-left uppercase whitespace-nowrap">{{ row.area }}</td>
+              <td class="py-2 px-3 bg-slate-200/80 font-bold text-slate-900 text-left whitespace-nowrap">{{ row.area }}</td>
               <td class="py-2 px-3 bg-slate-200/80 font-extrabold text-center whitespace-nowrap">
                 <a href="?func_id={{ row.funcionario_id }}{% if periodo_planilla %}&periodo_id={{ periodo_planilla.id }}{% endif %}{% if delegacion_seleccionada %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}#planilla-individual"
                    class="text-slate-900 hover:text-[#991B1B] hover:underline transition-colors"
@@ -276,9 +275,9 @@
               <td class="py-2 px-2.5 text-center font-mono font-bold text-slate-900">{{ row.objetivo_hoy_display }}</td>
               <td class="py-2 px-2.5 text-center font-mono font-bold text-slate-900">{{ row.umbral_60_display }}</td>
               <td class="py-2 px-2.5 text-center font-mono font-extrabold text-slate-950">{{ row.avance_display }}</td>
-              <td class="py-2 px-3 text-center font-extrabold text-[10px] tracking-wider
+              <td class="py-2 px-3 text-center font-extrabold text-[11px] tracking-wide
                          {% if row.semaforo == 'VERDE' %}bg-emerald-500 text-white{% elif row.semaforo == 'AMBAR' %}bg-amber-400 text-slate-950{% else %}bg-red-600 text-white{% endif %}">
-                {{ row.semaforo }}
+                {{ row.semaforo_display|default:row.semaforo }}
               </td>
             </tr>
             {% empty %}
@@ -289,7 +288,7 @@
           </tbody>
           <tfoot>
             <tr class="bg-[#991B1B] text-white font-black text-xs">
-              <td colspan="2" class="py-2.5 px-3 text-center uppercase tracking-wider">PROMEDIO</td>
+              <td colspan="2" class="py-2.5 px-3 text-center tracking-wider">Promedio</td>
               <td class="py-2.5 px-2.5"></td>
               <td class="py-2.5 px-2.5"></td>
               <td class="py-2.5 px-2.5"></td>
@@ -298,9 +297,9 @@
               <td class="py-2.5 px-2.5 text-center font-mono">{{ semaforo_equipo.promedio.objetivo_hoy_display }}</td>
               <td class="py-2.5 px-2.5 text-center font-mono">{{ semaforo_equipo.promedio.umbral_60_display }}</td>
               <td class="py-2.5 px-2.5 text-center font-mono text-sm">{{ semaforo_equipo.promedio.avance_display }}</td>
-              <td class="py-2.5 px-3 text-center font-extrabold text-[10px] tracking-wider
+              <td class="py-2.5 px-3 text-center font-extrabold text-[11px] tracking-wide
                          {% if semaforo_equipo.promedio.semaforo == 'VERDE' %}bg-emerald-500 text-white{% elif semaforo_equipo.promedio.semaforo == 'AMBAR' %}bg-amber-400 text-slate-950{% else %}bg-red-600 text-white{% endif %}">
-                {{ semaforo_equipo.promedio.semaforo }}
+                {{ semaforo_equipo.promedio.semaforo_display|default:semaforo_equipo.promedio.semaforo }}
               </td>
             </tr>
           </tfoot>
@@ -317,11 +316,10 @@
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-lg font-extrabold text-slate-900">Planilla de Cumplimiento Individual</h2>
           {% if solo_propio %}
-            {% if trimestre_actual_label %}
+            {% if periodo_planilla and periodo_planilla.get_trimestre_label %}
+            <span class="text-[11px] font-extrabold text-[#C41230] bg-red-50 px-2.5 py-0.5 rounded-xl border border-red-200/80">{{ periodo_planilla.get_trimestre_label }}</span>
+            {% elif trimestre_actual_label %}
             <span class="text-[11px] font-extrabold text-[#C41230] bg-red-50 px-2.5 py-0.5 rounded-xl border border-red-200/80">{{ trimestre_actual_label }}</span>
-            {% endif %}
-            {% if periodo_activo_global %}
-            <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-xl border border-emerald-200/80">Período: {{ periodo_activo_global }}</span>
             {% endif %}
           {% endif %}
         </div>
@@ -368,26 +366,26 @@
                 <span class="mr-3 text-amber-200 font-mono">{{ planilla_actual.codigo_func }}</span>
                 <span>{{ planilla_actual.nombre_func }}</span>
               </th>
-              <th colspan="2" class="py-2.5 px-3 text-center uppercase tracking-wide">
+              <th colspan="2" class="py-2.5 px-3 text-center tracking-wide">
                 {{ planilla_actual.cargo_func }}
               </th>
               <th colspan="3" class="py-2.5 px-3 text-right whitespace-nowrap">
                 ( Cumplimiento Mínimo {{ planilla_actual.umbral_minimo }}% )
               </th>
             </tr>
-            <tr class="bg-[#991B1B] text-white font-bold uppercase tracking-wider text-[11px] border-b border-red-950">
-              <th class="py-2.5 px-3 text-left">ITEM</th>
-              <th class="py-2.5 px-3 text-center">PONDERADOR</th>
-              <th class="py-2.5 px-3 text-center">META TRIMESTRE</th>
-              <th class="py-2.5 px-3 text-center">AVANCE ACTUAL META</th>
-              <th class="py-2.5 px-3 text-center">% DE CUMPLIMIENTO</th>
-              <th class="py-2.5 px-3 text-center">CUMPLIMIENTO PONDERADO</th>
+            <tr class="bg-[#991B1B] text-white font-bold tracking-wider text-[11px] border-b border-red-950">
+              <th class="py-2.5 px-3 text-left">Ítem</th>
+              <th class="py-2.5 px-3 text-center">Ponderador</th>
+              <th class="py-2.5 px-3 text-center">Meta Trimestre</th>
+              <th class="py-2.5 px-3 text-center">Avance Actual Meta</th>
+              <th class="py-2.5 px-3 text-center">% de Cumplimiento</th>
+              <th class="py-2.5 px-3 text-center">Cumplimiento Ponderado</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-200 text-slate-900">
             {% for fila in planilla_actual.filas_base %}
             <tr class="hover:bg-slate-50/70 transition-colors">
-              <td class="py-2 px-3 bg-slate-200/80 font-bold text-slate-900 uppercase tracking-tight">{{ fila.nombre }}</td>
+              <td class="py-2 px-3 bg-slate-200/80 font-bold text-slate-900 tracking-tight">{{ fila.nombre }}</td>
               <td class="py-2 px-3 text-center font-mono font-semibold">{{ fila.ponderador_display }}</td>
               <td class="py-2 px-3 text-center font-mono font-semibold">{{ fila.meta_display }}</td>
               <td class="py-2 px-3 text-center font-mono font-bold bg-slate-100/90">{{ fila.avance_display }}</td>
@@ -398,7 +396,7 @@
 
             <!-- Subtotal ponderado base -->
             <tr class="bg-[#991B1B] text-white font-extrabold">
-              <td class="py-2 px-3 text-center uppercase tracking-wide">CUMPLIMIENTO TOTAL PONDERADO</td>
+              <td class="py-2 px-3 text-center tracking-wide">Cumplimiento Total Ponderado</td>
               <td class="py-2 px-3 text-center font-mono">{{ planilla_actual.subtotal.ponderador_display }}</td>
               <td class="py-2 px-3 text-center font-mono">{{ planilla_actual.subtotal.meta_display }}</td>
               <td class="py-2 px-3 text-center font-mono">{{ planilla_actual.subtotal.avance_display }}</td>
@@ -435,7 +433,7 @@
           </tbody>
           <tfoot>
             <tr class="bg-[#991B1B] text-white font-black text-sm">
-              <td colspan="5" class="py-3 px-4 text-center uppercase tracking-wider">CUMPLIMIENTO TOTAL PONDERADO</td>
+              <td colspan="5" class="py-3 px-4 text-center tracking-wider">Cumplimiento Total Ponderado</td>
               <td class="py-3 px-3 text-center font-mono text-base {% if planilla_actual.cumple_minimo %}text-emerald-200{% else %}text-white{% endif %}">
                 {{ planilla_actual.total_final_display }}
               </td>
@@ -454,7 +452,7 @@
         <p class="text-xs text-slate-500 font-medium">Días libres, vacaciones, días administrativos y licencias médicas ingresados por el Delegado</p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <a href="?export=excel_ajustes{% if delegacion_seleccionada %}&delegacion={{ delegacion_seleccionada.id }}{% elif es_coordinador %}&delegacion=todas{% endif %}"
+        <a href="?export=excel_ajustes{% if periodo_planilla %}&periodo_id={{ periodo_planilla.id }}{% endif %}{% if delegacion_seleccionada %}&delegacion={{ delegacion_seleccionada.id }}{% elif es_coordinador %}&delegacion=todas{% endif %}"
            class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
           <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
           <span>Exportar a Excel</span>
@@ -472,11 +470,12 @@
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs text-slate-700">
-          <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
+          <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold tracking-wider text-[11px]">
             <tr>
               <th class="py-2.5 px-3">Funcionario</th>
               <th class="py-2.5 px-3">Período</th>
               <th class="py-2.5 px-3">Concepto</th>
+              <th class="py-2.5 px-3 text-center">Días</th>
               <th class="py-2.5 px-3 text-center">% Ajuste</th>
               <th class="py-2.5 px-3">Motivo / Justificación</th>
               <th class="py-2.5 px-3 text-center">Respaldo</th>
@@ -493,6 +492,9 @@
                 <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                   {{ aj.concepto }}
                 </span>
+              </td>
+              <td class="py-2.5 px-3 text-center font-mono text-slate-700">
+                {% if aj.dias %}{{ aj.dias|floatformat:"-1" }} d{% else %}<span class="text-slate-300">—</span>{% endif %}
               </td>
               <td class="py-2.5 px-3 text-center font-mono font-bold text-blue-700">-{{ aj.valor_porcentaje }}%</td>
               <td class="py-2.5 px-3 text-slate-600">{{ aj.motivo }}</td>
@@ -512,7 +514,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="8" class="p-8 text-center text-slate-400">
+              <td colspan="9" class="p-8 text-center text-slate-400">
                 <i data-lucide="calendar" class="w-6 h-6 mx-auto mb-1 text-slate-300"></i>
                 <p class="text-xs font-semibold text-slate-600">No hay ajustes de desempeño registrados en este ámbito</p>
                 <p class="text-[11px] text-slate-400 mt-0.5">El Delegado puede registrar ajustes por vacaciones, licencias o días libres cuando corresponda.</p>
@@ -530,7 +532,7 @@
 {% if puede_gestionar_metas %}
 <!-- Modal para asignar o editar metas trimestrales de un funcionario (Admin / Coordinador) -->
 <div id="modal-asignar-metas-planilla" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-red-100 w-full max-w-2xl max-h-[90vh] overflow-y-auto space-y-4 text-xs font-bold text-left">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-red-100 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4 text-xs font-bold text-left">
     <div class="flex justify-between items-center pb-3 border-b border-slate-100">
       <div class="flex items-center gap-2.5">
         <div class="w-8 h-8 rounded-xl bg-red-50 text-[#C41230] flex items-center justify-center">
@@ -572,7 +574,7 @@
 
       <div class="rounded-2xl border border-slate-200 overflow-hidden">
         <table class="w-full text-xs">
-          <thead class="bg-slate-50 border-b border-slate-200 text-slate-700 uppercase text-[10px]">
+          <thead class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[11px]">
             <tr>
               <th class="py-2 px-3 text-left">Ítem Fijo</th>
               <th class="py-2 px-3 text-center">Ponderador (%)</th>
@@ -583,8 +585,8 @@
             {% for spec in planilla_items_meta_specs %}
             <tr class="{% if spec.grupo != 'base' %}bg-slate-50/80{% endif %}">
               <td class="py-2 px-3 font-bold text-slate-800">
-                <span class="font-mono text-[10px] text-slate-400 mr-1">{{ spec.codigo }}</span>
-                {{ spec.nombre }}{% if spec.codigo == 'IT007' %} <span class="text-[10px] font-extrabold text-slate-500">(MAX 3)</span>{% endif %}
+                <div>{{ spec.nombre }}{% if spec.codigo == 'IT007' %} <span class="text-[10px] font-extrabold text-slate-500">(Max 3)</span>{% endif %}</div>
+                <span class="block font-mono text-[10px] text-slate-400 font-medium">{{ spec.codigo }}</span>
               </td>
               <td class="py-2 px-3 text-center">
                 <div class="inline-flex items-center gap-1">
@@ -647,7 +649,7 @@
 {% if es_admin or es_delegado %}
 <!-- Modal para que el Delegado ingrese Ajuste de Desempeño -->
 <div id="modal-ajuste-desempenio" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-red-100 w-full max-w-lg space-y-4 text-xs font-bold text-left">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-red-100 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4 text-xs font-bold text-left">
     <div class="flex justify-between items-center pb-3 border-b border-slate-100">
       <div class="flex items-center gap-2">
         <div class="w-8 h-8 rounded-xl bg-red-50 text-[#C41230] flex items-center justify-center">
@@ -663,19 +665,13 @@
 
     <form method="POST" action="{% url 'gestion_ajuste_desempenio' %}" enctype="multipart/form-data" class="space-y-3.5">
       {% csrf_token %}
-      <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium">
-        ℹ Los días libres, de vacaciones, días administrativos y licencias deben ser ingresados por el delegado en la pestaña de semáforo para el ajuste equitativo de las metas.
-      </div>
+
+      {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" delegacion=delegacion_seleccionada delegacion_alt=delegacion_activa fallback="Todas las delegaciones" %}
 
       <div class="space-y-1">
-        <div class="flex items-center justify-between">
-          <label for="funcionario_busqueda" class="block text-slate-700 font-bold">
-            Funcionario a Ajustar <span class="text-[#C41230]">*</span>
-          </label>
-          <span class="text-[10px] font-bold text-[#C41230] bg-red-50 px-2 py-0.5 rounded-full border border-red-200">
-            Delegación Activa: {% if delegacion_seleccionada %}{{ delegacion_seleccionada.nombre }}{% elif delegacion_activa %}{{ delegacion_activa.nombre }}{% else %}Todas{% endif %}
-          </span>
-        </div>
+        <label for="funcionario_busqueda" class="block text-slate-700 font-bold">
+          Funcionario a Ajustar <span class="text-[#C41230]">*</span>
+        </label>
         <div class="relative">
           <input type="text" id="funcionario_busqueda" name="funcionario_busqueda" required list="funcionarios-ajuste-list"
                  oninput="sincronizarFuncionarioAjuste(this.value)"
@@ -686,7 +682,7 @@
           <datalist id="funcionarios-ajuste-list">
             {% for f in funcionarios_ajuste %}
               <option value="{{ f|nombre_corto }}" data-id="{{ f.id }}"
-                      data-search="{{ f|nombre_corto }} {{ f.cargo.nombre_cargo }} {{ f.identificador_institucional|default:'' }} {{ f.delegacion.nombre|default:'' }}">{{ f.cargo.nombre_cargo }} · {% if f.delegacion %}{{ f.delegacion.nombre }}{% else %}Delegación Activa{% endif %}</option>
+                      data-search="{{ f|nombre_corto }} {{ f.get_rol_nombre }} {{ f.identificador_institucional|default:'' }} {{ f.delegacion.nombre|default:'' }}">{{ f.get_rol_nombre }} · {% if f.delegacion %}{{ f.delegacion.nombre }}{% else %}Delegación Activa{% endif %}</option>
             {% endfor %}
           </datalist>
         </div>
@@ -697,17 +693,17 @@
       </div>
 
       <div class="space-y-1">
-        <label class="block text-slate-700 font-bold">Período de Medición <span class="text-[#C41230]">*</span></label>
-        <select name="periodo_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-normal text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+        <label for="ajuste-periodo-id" class="block text-slate-700 font-bold">Período de Medición <span class="text-[#C41230]">*</span></label>
+        <select id="ajuste-periodo-id" name="periodo_id" onchange="recalcularPorcentajeAjuste()" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-normal text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none">
           {% for p in periodos_ajuste %}
-            <option value="{{ p.id }}">{{ p }}</option>
+            <option value="{{ p.id }}" data-dias="{{ p.dias_computables|default:0 }}" {% if periodo_planilla and p.id == periodo_planilla.id %}selected{% endif %}>{{ p }}</option>
           {% endfor %}
         </select>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div class="space-y-1">
-          <label class="block text-slate-700 font-bold">Concepto de Ajuste <span class="text-[#C41230]">*</span></label>
+          <label for="ajuste-concepto" class="block text-slate-700 font-bold">Concepto de Ajuste <span class="text-[#C41230]">*</span></label>
           <select id="ajuste-concepto" name="concepto" onchange="onConceptoAjusteChange(this.value)" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-normal text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none">
             <option value="Vacaciones">Vacaciones</option>
             <option value="Días Administrativos">Días Administrativos</option>
@@ -718,10 +714,17 @@
           </select>
         </div>
         <div class="space-y-1">
-          <label class="block text-slate-700 font-bold">% Reducción de Meta <span class="text-[#C41230]">*</span></label>
-          <input type="number" step="0.5" min="1" max="50" name="valor_porcentaje" value="5.0" required
+          <label for="ajuste-dias" class="block text-slate-700 font-bold">Días (Vacaciones / Emergencia / Otros)</label>
+          <input type="number" step="0.5" min="0" max="366" id="ajuste-dias" name="dias" value=""
+                 oninput="recalcularPorcentajeAjuste()" placeholder="Ej: 5"
                  class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
-          <span class="text-[10px] text-slate-400 font-normal">Porcentaje deducible del objetivo</span>
+          <span class="text-[10px] text-slate-400 font-normal">Base período: <span id="ajuste-base-dias">—</span> días (opcional)</span>
+        </div>
+        <div class="space-y-1">
+          <label for="ajuste-valor-porcentaje" class="block text-slate-700 font-bold">% Reducción de Meta <span class="text-[#C41230]">*</span></label>
+          <input type="number" step="0.01" min="0.1" max="100" id="ajuste-valor-porcentaje" name="valor_porcentaje" value="5.0" required
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          <span class="text-[10px] text-slate-400 font-normal">Se calcula automático por días, o edítalo manual</span>
         </div>
       </div>
 
@@ -857,9 +860,35 @@
     }
   }
 
+  function actualizarBaseDiasAjuste() {
+    const perSel = document.getElementById('ajuste-periodo-id');
+    const baseSpan = document.getElementById('ajuste-base-dias');
+    if (!perSel) return 0;
+    const opt = perSel.options[perSel.selectedIndex];
+    const diasBase = opt ? parseFloat(opt.getAttribute('data-dias') || '0') : 0;
+    if (baseSpan) {
+      baseSpan.textContent = (!isNaN(diasBase) && diasBase > 0) ? String(diasBase) : '—';
+    }
+    return (!isNaN(diasBase) && diasBase > 0) ? diasBase : 0;
+  }
+
+  function recalcularPorcentajeAjuste() {
+    const diasBase = actualizarBaseDiasAjuste();
+    const diasInp = document.getElementById('ajuste-dias');
+    const pctInp = document.getElementById('ajuste-valor-porcentaje');
+    if (!diasInp || !pctInp) return;
+    const dias = parseFloat((diasInp.value || '').replace(',', '.'));
+    if (!isNaN(dias) && dias > 0 && diasBase > 0) {
+      let pct = (dias / diasBase) * 100;
+      pct = Math.min(Math.max(pct, 0.1), 100);
+      pctInp.value = String(Number(pct.toFixed(2)));
+    }
+  }
+
   function abrirModalAjuste() {
     const m = document.getElementById('modal-ajuste-desempenio');
     if (m) {
+      actualizarBaseDiasAjuste();
       m.classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
     }

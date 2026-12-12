@@ -1,13 +1,27 @@
 from django.db import models
+from django.db.models.signals import post_delete, post_save
+from django.dispatch import receiver
 from django.utils import timezone
 from django.core.exceptions import ValidationError
 from core.models import BaseModel
 
 class Periodo(BaseModel):
+    codigo = models.CharField(max_length=20, null=True, blank=True)
     fecha_inicio = models.DateField()
     fecha_termino = models.DateField()
     dias_computables = models.IntegerField()
     estado = models.CharField(max_length=20, default='Abierto')
+
+    def get_codigo(self):
+        if self.codigo:
+            return self.codigo
+        return f"PER{self.id:03d}" if self.id else "PER001"
+
+    def save(self, *args, **kwargs):
+        if not self.codigo:
+            from core.models import generar_codigo_secuencial
+            self.codigo = generar_codigo_secuencial(Periodo, 'PER', pad=3)
+        super().save(*args, **kwargs)
 
     def clean(self):
         super().clean()
@@ -44,6 +58,8 @@ class Periodo(BaseModel):
         return min(round(pct, 2), 100.0)
 
     def get_trimestre_label(self):
+        import calendar
+        import datetime
         from core.utils import obtener_trimestre
         if not self.fecha_inicio:
             return ''
@@ -53,7 +69,14 @@ class Periodo(BaseModel):
         q_fin, _ = obtener_trimestre(self.fecha_termino)
         if q_ini == q_fin and self.fecha_inicio.year == self.fecha_termino.year:
             return lbl_ini
-        return f"T{q_ini}–T{q_fin} ({self.fecha_inicio.year})"
+        f_ini_q = datetime.date(self.fecha_inicio.year, (q_ini - 1) * 3 + 1, 1)
+        mes_fin_q = q_fin * 3
+        f_fin_q = datetime.date(
+            self.fecha_termino.year,
+            mes_fin_q,
+            calendar.monthrange(self.fecha_termino.year, mes_fin_q)[1],
+        )
+        return f"Trimestre {q_ini}–{q_fin} - {f_ini_q.strftime('%d-%m-%Y')} a {f_fin_q.strftime('%d-%m-%Y')}"
 
     def dias_habiles(self):
         from core.utils import contar_dias_habiles_chile
@@ -62,12 +85,26 @@ class Periodo(BaseModel):
     def __str__(self):
         inicio_fmt = self.fecha_inicio.strftime('%d-%m-%Y') if self.fecha_inicio else ''
         termino_fmt = self.fecha_termino.strftime('%d-%m-%Y') if self.fecha_termino else ''
-        return f"Período {inicio_fmt} a {termino_fmt}"
+        return f"{inicio_fmt} a {termino_fmt}"
 
     class Meta:
         db_table = 'configuration_period'
         verbose_name = "Period"
         verbose_name_plural = "Periods"
+
+
+@receiver(post_save, sender=Periodo)
+def _reconciliar_registros_al_guardar_periodo(sender, instance, **kwargs):
+    if kwargs.get('raw'):
+        return
+    from core.utils import sincronizar_periodos_por_fechas
+    sincronizar_periodos_por_fechas()
+
+
+@receiver(post_delete, sender=Periodo)
+def _reconciliar_registros_al_eliminar_periodo(sender, instance, **kwargs):
+    from core.utils import sincronizar_periodos_por_fechas
+    sincronizar_periodos_por_fechas()
 
 class TipoAtencion(BaseModel):
     codigo = models.CharField(max_length=20, null=True, blank=True)
@@ -79,6 +116,12 @@ class TipoAtencion(BaseModel):
         if self.codigo:
             return self.codigo
         return f"TA{self.id:03d}" if self.id else "TA001"
+
+    def save(self, *args, **kwargs):
+        if not self.codigo:
+            from core.models import generar_codigo_secuencial
+            self.codigo = generar_codigo_secuencial(TipoAtencion, 'TA', pad=3)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.get_codigo()} - {self.nombre}"
@@ -98,6 +141,12 @@ class SubAtencion(BaseModel):
         if self.codigo:
             return self.codigo
         return f"SA{self.id:03d}" if self.id else "SA001"
+
+    def save(self, *args, **kwargs):
+        if not self.codigo:
+            from core.models import generar_codigo_secuencial
+            self.codigo = generar_codigo_secuencial(SubAtencion, 'SA', pad=3)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.get_codigo()} - {self.nombre} ({self.tipo_atencion.nombre})"
@@ -157,6 +206,7 @@ class AreaApoyo(BaseModel):
     codigo = models.CharField(max_length=20, null=True, blank=True)
     nombre = models.CharField(max_length=100)
     tipo = models.CharField(max_length=30, choices=TIPO_CHOICES, default='Área Municipal')
+    telefono = models.CharField(max_length=20, null=True, blank=True)
     descripcion = models.TextField(null=True, blank=True)
     estado = models.CharField(max_length=20, default='Activo')
 
@@ -164,6 +214,12 @@ class AreaApoyo(BaseModel):
         if self.codigo:
             return self.codigo
         return f"AA{self.id:03d}" if self.id else "AA001"
+
+    def save(self, *args, **kwargs):
+        if not self.codigo:
+            from core.models import generar_codigo_secuencial
+            self.codigo = generar_codigo_secuencial(AreaApoyo, 'AA', pad=3)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.nombre} ({self.tipo})"

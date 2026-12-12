@@ -77,8 +77,8 @@
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
           <option value="" {% if not delegacion_seleccionada %}selected{% endif %}>Filtrar Delegación: Todas</option>
           {% for d in todas_delegaciones %}
-            <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
-              {{ d.get_codigo }} — {{ d.nombre }}
+            <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
+              {{ d.nombre }}
             </option>
           {% endfor %}
         </select>
@@ -104,11 +104,11 @@
         <table class="w-full text-left text-xs text-slate-700">
           <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
             <tr>
-              <th class="py-2.5 px-3 w-10 text-center">#</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Código</th>
               <th class="py-2.5 px-3">Vecino / RUT</th>
-              <th class="py-2.5 px-3">Dirección / Teléfono</th>
+              <th class="py-2.5 px-3">Contacto</th>
+              <th class="py-2.5 px-3">Dirección</th>
               <th class="py-2.5 px-3">Delegación / Sector</th>
-              <th class="py-2.5 px-3">Tipo de Gestión</th>
               <th class="py-2.5 px-3 text-center w-24">Estado</th>
               <th class="py-2.5 px-3 text-center w-28 sticky right-0 bg-slate-50/95 backdrop-blur-sm shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">Acciones</th>
             </tr>
@@ -116,29 +116,35 @@
           <tbody class="divide-y divide-slate-100 font-medium">
             {% for v in vecinos %}
             <tr class="group hover:bg-slate-50/70 transition-colors">
-            <td class="py-3.5 px-4 font-semibold text-slate-400 text-center">{{ forloop.counter }}</td>
+            <td class="py-3.5 px-4 font-mono font-extrabold text-[#C41230] whitespace-nowrap">{{ v.get_codigo }}</td>
             <td class="py-3.5 px-4 min-w-[160px] max-w-[220px] [overflow-wrap:anywhere]">
               <span class="font-bold text-slate-900 block leading-tight">{{ v.nombre }}</span>
               <span class="font-mono text-slate-500 font-bold text-[11px] block mt-0.5">{{ v.rut }}</span>
+            </td>
+            <td class="py-3.5 px-4 min-w-[175px]">
+              {% if v.telefono %}
+                <div class="font-mono text-[11px] font-bold text-slate-800 flex items-center gap-1 whitespace-nowrap">
+                  <i data-lucide="phone" class="w-3 h-3 text-[#C41230] shrink-0"></i>
+                  <span>{{ v.telefono }}</span>
+                </div>
+              {% endif %}
               {% if v.usuario_email %}
-                <span class="text-[10px] text-slate-400 font-mono block mt-0.5">{{ v.usuario_email }}</span>
+                <div class="font-mono text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 break-all">
+                  <i data-lucide="mail" class="w-3 h-3 text-slate-400 shrink-0"></i>
+                  <span>{{ v.usuario_email }}</span>
+                </div>
+              {% endif %}
+              {% if not v.telefono and not v.usuario_email %}
+                <span class="text-slate-400">—</span>
               {% endif %}
             </td>
             <td class="py-3.5 px-4 min-w-[160px] max-w-[240px]">
               <div class="desc-roll text-slate-700 leading-tight">{{ v.direccion|default:"—" }}</div>
-              {% if v.telefono %}
-                <span class="font-mono text-slate-500 text-[11px] block mt-0.5">{{ v.telefono }}</span>
-              {% endif %}
             </td>
             <td class="py-3.5 px-4">
               {% include "gestion/includes/delegacion_cell.html" with nombre=v.delegacion.nombre sub=v.sector.nombre|default:v.territorio fallback="Sin delegación" %}
             </td>
-            <td class="py-3.5 px-4">
-              <span class="inline-flex items-center px-2.5 py-1 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                {{ v.tipo_gestion.nombre|default:"Solicitud" }}
-              </span>
-            </td>
-            <td class="py-2.5 px-3 text-center sticky right-0 bg-white group-hover:bg-slate-50/95 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
+            <td class="py-2.5 px-3 text-center">
               {% if v.estado == 'Activo' %}
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
                   Activo
@@ -152,7 +158,7 @@
             <td class="py-2.5 px-3 text-center sticky right-0 bg-white group-hover:bg-slate-50/95 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
               <div class="flex items-center justify-center gap-1">
                 <button type="button" 
-                        onclick="verDetalleVecino('{{ v.nombre|escapejs }}', '{{ v.rut|escapejs }}', '{{ v.direccion|default:''|escapejs }}', '{{ v.telefono|default:''|escapejs }}', '{{ v.delegacion.nombre|default:'Sin asignar'|escapejs }}', '{% if v.sector %}{{ v.sector.nombre|escapejs }}{% else %}{{ v.territorio|default:''|escapejs }}{% endif %}', '{{ v.tipo_gestion.nombre|default:'Solicitud'|escapejs }}', '{{ v.estado|escapejs }}')"
+                        onclick="verDetalleVecino('{{ v.get_codigo|escapejs }}', '{{ v.nombre|escapejs }}', '{{ v.rut|escapejs }}', '{{ v.direccion|default:''|escapejs }}', '{{ v.telefono|default:''|escapejs }}', '{{ v.usuario_email|default:''|escapejs }}', '{{ v.delegacion.nombre|default:'Sin asignar'|escapejs }}', '{% if v.sector %}{{ v.sector.nombre|escapejs }}{% else %}{{ v.territorio|default:''|escapejs }}{% endif %}', '{{ v.estado|escapejs }}')"
                         title="Ver ficha completa"
                         class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-all">
                   <i data-lucide="eye" class="w-4 h-4"></i>
@@ -160,7 +166,7 @@
                 {% if not permisos.es_consultor %}
                 {% with v.get_partes_nombre as n_partes %}
                 <button type="button" 
-                        onclick="openEditVecino('{{ v.id }}', '{{ v.nombre|escapejs }}', '{{ v.rut|escapejs }}', '{{ v.direccion|default:''|escapejs }}', '{{ v.telefono|default:''|escapejs }}', '{{ v.sector.id|default:'' }}', '{{ v.delegacion.id|default:'' }}', '{% if v.delegacion %}{{ v.delegacion.nombre|escapejs }}{% elif delegacion_activa %}{{ delegacion_activa.nombre|escapejs }}{% else %}Sin delegación{% endif %}', '{{ v.tipo_gestion.id|default:'' }}', '{{ v.estado|escapejs }}', '{{ v.usuario_email|default:''|escapejs }}', '{{ n_partes.0|escapejs }}', '{{ n_partes.1|escapejs }}', '{{ n_partes.2|escapejs }}', '{{ n_partes.3|escapejs }}')" 
+                        onclick="openEditVecino('{{ v.id }}', '{{ v.nombre|escapejs }}', '{{ v.rut|escapejs }}', '{{ v.direccion|default:''|escapejs }}', '{{ v.telefono|default:''|escapejs }}', '{{ v.sector.id|default:'' }}', '{{ v.delegacion.id|default:'' }}', '{% if v.delegacion %}{{ v.delegacion.nombre|escapejs }}{% elif delegacion_activa %}{{ delegacion_activa.nombre|escapejs }}{% else %}Sin delegación{% endif %}', '{{ v.estado|escapejs }}', '{{ v.usuario_email|default:''|escapejs }}', '{{ n_partes.0|escapejs }}', '{{ n_partes.1|escapejs }}', '{{ n_partes.2|escapejs }}', '{{ n_partes.3|escapejs }}')" 
                         title="Editar vecino"
                         class="p-1.5 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-all">
                   <i data-lucide="edit-3" class="w-4 h-4"></i>
@@ -206,7 +212,7 @@
 
 <!-- Modal Crear Vecino -->
 <div id="modal-crear-vecino" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-lg space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <div>
         <h3 class="text-base font-extrabold text-slate-900">Registrar Nuevo Vecino</h3>
@@ -229,7 +235,7 @@
 
 <!-- Modal Editar Vecino -->
 <div id="modal-editar-vecino" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-lg space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <div>
         <h3 class="text-base font-extrabold text-slate-900">Editar Información del Vecino</h3>
@@ -271,7 +277,7 @@
       </div>
       <div>
         <label class="block text-xs font-bold text-slate-700 mb-1">Teléfono</label>
-        <input type="text" id="edit-vecino-telefono" name="telefono" maxlength="15" placeholder="+56 9 8765 4321"
+        <input type="text" id="edit-vecino-telefono" name="telefono" maxlength="16" placeholder="+56 9 8765 4321 o +56 51 220 1234"
                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-mono" />
         <div class="tel-feedback"></div>
       </div>
@@ -289,19 +295,17 @@
       </div>
 
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Delegación Territorial</label>
         {% if es_admin %}
+          <label class="block text-xs font-bold text-slate-700 mb-1">Delegación Municipal</label>
           <select id="edit-vecino-delegacion" name="delegacion_id" onchange="cargarSectoresPorDelegacion(this.value, 'edit-vecino-sector', '')"
                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
             <option value="">Sin delegación</option>
             {% for d in todas_delegaciones %}
-              <option value="{{ d.id }}">{{ d.get_codigo }} — {{ d.nombre }}</option>
+              <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}">{{ d.nombre }}</option>
             {% endfor %}
           </select>
         {% else %}
-          <input type="text" id="edit-vecino-delegacion-nombre" readonly
-                 value="{% if delegacion_activa %}{{ delegacion_activa.nombre }}{% else %}Delegación Territorial{% endif %}"
-                 class="w-full px-4 py-2 rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-800 focus:outline-none select-none" />
+          {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" span_id="edit-vecino-delegacion-nombre" delegacion=delegacion_activa fallback="Delegación Municipal" %}
           <input type="hidden" id="edit-vecino-delegacion" name="delegacion_id" value="{% if delegacion_activa %}{{ delegacion_activa.id }}{% endif %}">
         {% endif %}
       </div>
@@ -316,17 +320,7 @@
         </select>
       </div>
 
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Tipo de Gestión</label>
-        <select id="edit-vecino-tipo-gestion" name="tipo_gestion_id" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none">
-          <option value="">Sin asignar</option>
-          {% for tg in tipos_gestion %}
-            <option value="{{ tg.id }}">{{ tg.nombre }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div>
+      <div class="sm:col-span-2">
         <label class="block text-xs font-bold text-slate-700 mb-1">Estado</label>
         <select id="edit-vecino-estado" name="estado" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
           <option value="Activo">Activo</option>
@@ -345,7 +339,7 @@
 
 <!-- Modal Ver Ficha Completa Vecino -->
 <div id="modal-ver-vecino" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-md space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <div>
         <h3 class="text-base font-extrabold text-slate-900">Ficha del Vecino / Vecina</h3>
@@ -357,6 +351,10 @@
     <div class="space-y-3 text-xs">
       <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-2">
         <div class="flex justify-between">
+          <span class="text-slate-500 font-bold">Código:</span>
+          <span id="ver-codigo" class="font-mono font-extrabold text-[#C41230]"></span>
+        </div>
+        <div class="flex justify-between">
           <span class="text-slate-500 font-bold">Nombre Completo:</span>
           <span id="ver-nombre" class="font-extrabold text-slate-900"></span>
         </div>
@@ -367,6 +365,10 @@
         <div class="flex justify-between">
           <span class="text-slate-500 font-bold">Teléfono:</span>
           <span id="ver-telefono" class="font-mono font-semibold text-slate-700"></span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500 font-bold">Correo Electrónico:</span>
+          <span id="ver-correo" class="font-mono text-slate-700"></span>
         </div>
       </div>
 
@@ -387,10 +389,6 @@
       </div>
 
       <div class="flex items-center justify-between p-3 rounded-2xl border border-slate-100">
-        <div>
-          <span class="text-slate-500 font-bold block text-[11px]">Tipo de Gestión:</span>
-          <span id="ver-tipo-gestion" class="font-bold text-slate-800"></span>
-        </div>
         <div>
           <span class="text-slate-500 font-bold block text-[11px]">Estado:</span>
           <span id="ver-estado" class="font-bold"></span>
@@ -433,14 +431,15 @@
       .catch(err => console.error("Error cargando sectores:", err));
   }
 
-  function verDetalleVecino(nombre, rut, direccion, telefono, delegacion, territorio, tipoGestion, estado) {
+  function verDetalleVecino(codigo, nombre, rut, direccion, telefono, correo, delegacion, territorio, estado) {
+    document.getElementById('ver-codigo').textContent = codigo || '—';
     document.getElementById('ver-nombre').textContent = nombre;
     document.getElementById('ver-rut').textContent = rut;
     document.getElementById('ver-telefono').textContent = telefono || '—';
+    document.getElementById('ver-correo').textContent = correo || '—';
     document.getElementById('ver-direccion').textContent = direccion || 'Sin dirección registrada';
     document.getElementById('ver-territorio').textContent = territorio || '—';
     document.getElementById('ver-delegacion').textContent = delegacion;
-    document.getElementById('ver-tipo-gestion').textContent = tipoGestion;
     
     var estadoSpan = document.getElementById('ver-estado');
     estadoSpan.textContent = estado;
@@ -449,7 +448,7 @@
     document.getElementById('modal-ver-vecino').classList.remove('hidden');
   }
 
-  function openEditVecino(id, nombre, rut, direccion, telefono, sectorId, delegacionId, delegacionNombre, tipoGestionId, estado, correo, primerNombre, segundoNombre, apellidoPaterno, apellidoMaterno) {
+  function openEditVecino(id, nombre, rut, direccion, telefono, sectorId, delegacionId, delegacionNombre, estado, correo, primerNombre, segundoNombre, apellidoPaterno, apellidoMaterno) {
     document.getElementById('form-editar-vecino').action = `/gestion/vecinos/${id}/editar/`;
     document.getElementById('edit-vecino-primer-nombre').value = primerNombre || '';
     document.getElementById('edit-vecino-segundo-nombre').value = segundoNombre || '';
@@ -461,7 +460,7 @@
       editCorreo.value = correo || '';
     }
     document.getElementById('edit-vecino-direccion').value = direccion;
-    document.getElementById('edit-vecino-telefono').value = telefono;
+    document.getElementById('edit-vecino-telefono').value = window.formatearTelefonoChileno ? window.formatearTelefonoChileno(telefono || '') : (telefono || '');
     
     var delInputNombre = document.getElementById('edit-vecino-delegacion-nombre');
     var delInputId = document.getElementById('edit-vecino-delegacion');
@@ -472,7 +471,11 @@
       delInputId.value = delegacionId || '';
       cargarSectoresPorDelegacion(delegacionId, 'edit-vecino-sector', sectorId);
     } else if (delInputNombre) {
-      delInputNombre.value = delegacionNombre || 'Sin delegación';
+      if (delInputNombre.tagName === 'INPUT') {
+        delInputNombre.value = delegacionNombre || 'Sin delegación';
+      } else {
+        delInputNombre.textContent = delegacionNombre || 'Sin delegación';
+      }
       if (delInputId) {
         delInputId.value = delegacionId || '';
       }
@@ -485,10 +488,6 @@
       secSelect.value = '';
     }
     
-    var tgSelect = document.getElementById('edit-vecino-tipo-gestion');
-    if (tgSelect && tipoGestionId) {
-      tgSelect.value = tipoGestionId;
-    }
     document.getElementById('edit-vecino-estado').value = estado;
     document.getElementById('modal-editar-vecino').classList.remove('hidden');
   }

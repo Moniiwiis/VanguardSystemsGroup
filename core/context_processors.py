@@ -5,7 +5,7 @@ from core.utils import buscar_periodo_para_fecha, obtener_nombre_corto, obtener_
 
 def global_context(request):
     hoy = timezone.localdate()
-    _, trimestre_actual_label = obtener_trimestre(hoy)
+    trimestre_actual_num, trimestre_actual_label = obtener_trimestre(hoy)
     if not request.user.is_authenticated:
         return {
             'user_rol_name': 'Invitado',
@@ -16,6 +16,7 @@ def global_context(request):
             'permisos': {},
             'aura_enabled': getattr(settings, 'AURA_ENABLED', False),
             'hoy_iso': hoy.isoformat(),
+            'trimestre_actual_num': trimestre_actual_num,
             'trimestre_actual_label': trimestre_actual_label,
             'periodo_activo_global': None,
         }
@@ -34,8 +35,13 @@ def global_context(request):
         elif request.user.is_staff:
             rol_name = "Administrador"
 
-    # Determinar alcance de delegaciones
-    es_admin = (rol_name.lower() in ['administrador', 'superadministrador', 'delegación global', 'delegacion global']) or request.user.is_superuser
+    # Determinar alcance de delegaciones: Coordinador tiene las mismas capacidades que Administrador
+    es_coordinador_rol = ('coordinador' in rol_name.lower())
+    es_admin = (
+        rol_name.lower() in ['administrador', 'superadministrador', 'delegación global', 'delegacion global']
+        or es_coordinador_rol
+        or request.user.is_superuser
+    )
     todas_activas = list(Delegacion.objects.filter(estado='Activa').order_by('id'))
 
     delegacion_activa = None
@@ -114,6 +120,7 @@ def global_context(request):
         'permisos': permisos,
         'aura_enabled': getattr(settings, 'AURA_ENABLED', False),
         'hoy_iso': hoy.isoformat(),
+        'trimestre_actual_num': trimestre_actual_num,
         'trimestre_actual_label': trimestre_actual_label,
         'periodo_activo_global': periodo_activo_global,
     }

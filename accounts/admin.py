@@ -40,10 +40,10 @@ class CargoAdmin(BaseScopedModelAdmin):
 
 @admin.register(Funcionario)
 class FuncionarioAdmin(BaseScopedModelAdmin):
-    list_display = ('user', 'identificador_institucional', 'delegacion', 'cargo', 'estado')
+    list_display = ('user', 'identificador_institucional', 'delegacion', 'estado')
     search_fields = ('user__username', 'identificador_institucional', 'user__first_name', 'user__last_name')
-    list_filter = ('delegacion', 'cargo', 'estado')
-    list_select_related = ('user', 'delegacion', 'cargo')
+    list_filter = ('delegacion', 'estado')
+    list_select_related = ('user', 'delegacion')
     inlines = [FuncionarioRolInline]
 
     def get_queryset(self, request):

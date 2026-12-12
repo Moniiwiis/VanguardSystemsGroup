@@ -59,9 +59,6 @@
       width: 100% !important;
       max-width: 100% !important;
     }
-    html.sgr-sidebar-collapsed .overflow-x-auto > table {
-      width: 100% !important;
-    }
     html.sgr-sidebar-collapsed [data-sidebar-icon-open] {
       display: none !important;
     }
@@ -88,10 +85,13 @@
       scrollbar-width: thin;
       scrollbar-color: rgba(196, 18, 48, 0.35) rgba(15, 23, 42, 0.05);
     }
-    @media (min-width: 1024px) {
-      html:not(.sgr-sidebar-collapsed) .overflow-x-auto > table {
-        min-width: min(1040px, 100%);
-      }
+    /* Tablas de listado: conservan el ancho completo original de su tarjeta con celdas compactas */
+    .sgr-table-card {
+      width: 100%;
+    }
+    .sgr-table-card .overflow-x-auto > table th,
+    .sgr-table-card .overflow-x-auto > table td {
+      padding: 0.625rem 0.75rem;
     }
     input[type="date"].sgr-date-picker {
       cursor: pointer;
@@ -144,12 +144,13 @@
       background-color: #FDF6F6;
       color: #241016;
     }
-    /* Roll en descripciones para visualización limpia sin romper tablas */
+    /* Roll en descripciones y observaciones para visualización limpia con barra de scroll sin romper tablas */
     .desc-roll {
       max-height: 4.8rem;
       overflow-y: auto;
       padding-right: 0.25rem;
       word-break: break-word;
+      overflow-wrap: anywhere;
       font-size: 0.8125rem;
       line-height: 1.35;
     }
@@ -237,7 +238,7 @@
                     aria-expanded="false"
                     class="flex items-center gap-2.5 bg-[#700F17]/95 hover:bg-[#5C0A10] active:scale-95 text-white text-xs font-bold px-4 py-2 rounded-full border border-white/30 shadow-md transition-all cursor-pointer select-none">
               <i data-lucide="{% if delegacion_activa %}building-2{% else %}globe{% endif %}" class="w-3.5 h-3.5 text-white/90 shrink-0"></i>
-              <span class="max-w-[180px] sm:max-w-[260px] truncate">{% if delegacion_activa %}{{ delegacion_activa.get_codigo }} · {{ delegacion_activa.nombre }}{% else %}Global · Todas las delegaciones{% endif %}</span>
+              <span class="max-w-[180px] sm:max-w-[260px] truncate">{% if delegacion_activa %}{{ delegacion_activa.nombre }}{% else %}Global · Todas las delegaciones{% endif %}</span>
               <i data-lucide="chevron-down" id="delegacionChevron" class="w-3.5 h-3.5 text-white/80 transition-transform duration-200"></i>
             </button>
             
@@ -271,7 +272,7 @@
                       <span class="w-2 h-2 rounded-full {% if delegacion_activa and d.id == delegacion_activa.id %}bg-[#C41230]{% else %}bg-slate-300{% endif %}"></span>
                       <div class="flex flex-col">
                         <span class="font-bold text-xs">{{ d.nombre }}</span>
-                        <span class="text-[10px] text-slate-400 font-mono">{{ d.get_codigo }} · {{ d.comuna|default:"La Serena" }}</span>
+                        <span class="text-[10px] text-slate-400">{{ d.comuna|default:"La Serena" }}</span>
                       </div>
                     </div>
                     {% if delegacion_activa and d.id == delegacion_activa.id %}
@@ -292,13 +293,13 @@
           <!-- Contexto Territorial Fijo para Operadores / Delegados Monodelegación -->
           <div class="flex items-center gap-2 bg-[#700F17]/90 text-white text-xs font-bold px-3.5 py-1.5 rounded-full border border-white/25 shadow-inner">
             <i data-lucide="map-pin" class="w-3.5 h-3.5 text-white/90"></i>
-            <span>{{ delegacion_activa.get_codigo }} | {{ delegacion_activa.nombre }}</span>
+            <span>{{ delegacion_activa.nombre }}</span>
           </div>
         {% endif %}
         {% if not permisos.es_cliente and trimestre_actual_label %}
           <div id="topbar-periodo-badge" class="inline-flex items-center gap-1.5 bg-black/20 text-white/95 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-white/15 max-w-full">
             <i data-lucide="calendar" class="w-3 h-3 text-amber-200 shrink-0"></i>
-            <span class="truncate">{{ trimestre_actual_label }}{% if periodo_activo_global %} · {{ periodo_activo_global }}{% endif %}</span>
+            <span class="truncate">{% if periodo_activo_global %}Trimestre {{ trimestre_actual_num }} - {{ periodo_activo_global }}{% else %}{{ trimestre_actual_label }}{% endif %}</span>
           </div>
         {% endif %}
       </div>
@@ -321,7 +322,7 @@
             </div>
             {% if not permisos.es_cliente %}
             <div class="text-[11px] text-white/80 leading-tight truncate">
-              <span>{% if funcionario_actual and funcionario_actual.cargo %}{{ funcionario_actual.cargo.nombre_cargo }}{% else %}{{ user_rol_name }}{% endif %}</span>
+              <span>{{ user_rol_name }}</span>
             </div>
             {% endif %}
           </div>
@@ -410,6 +411,14 @@
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all {% if request.resolver_match.url_name == 'cartas_listado' or request.resolver_match.url_name == 'cartas_nueva' or request.resolver_match.url_name == 'cartas_detalle' or request.resolver_match.url_name == 'cartas_editar' or request.resolver_match.url_name == 'cartas_eliminar' %}border-l-4 border-[#C41230] bg-red-50 text-[#C41230] font-extrabold{% else %}text-slate-700 hover:bg-slate-50 hover:text-slate-900{% endif %}">
               <i data-lucide="mail" class="w-4 h-4 shrink-0"></i>
               <span>Tubo de Cartas</span>
+            </a>
+          {% endif %}
+
+          {% if permisos.ver_atenciones %}
+            <a href="{% url 'gestion_felicitaciones_reclamos' %}"
+               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all {% if request.resolver_match.url_name == 'gestion_felicitaciones_reclamos' %}border-l-4 border-[#C41230] bg-red-50 text-[#C41230] font-extrabold{% else %}text-slate-700 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+              <i data-lucide="award" class="w-4 h-4 shrink-0"></i>
+              <span>Felicitaciones y Reclamos</span>
             </a>
           {% endif %}
 
@@ -1393,31 +1402,34 @@
       return dv === calcularDvRut(cuerpo);
     }
 
-    // --- Teléfono Móvil Chileno (+56 9 1234 5678 con prefijo +56 9 fijo) ---
+    // --- Teléfono Chileno fijo o celular (+56 fijo, 9 dígitos nacionales) ---
     function extraerDigitosTelefono(val) {
       let digits = (val || '').replace(/\D/g, '');
-      if (digits.startsWith('569')) return digits.slice(3, 11);
       if (digits.startsWith('56')) {
-        let rest = digits.slice(2);
-        return (rest.startsWith('9') ? rest.slice(1) : rest).slice(0, 8);
+        return digits.slice(2, 11);
       }
-      if (digits.startsWith('9')) return digits.slice(1, 9);
-      return digits.slice(0, 8);
+      return digits.slice(0, 9);
     }
 
     function formatearTelefonoChileno(val) {
       let remaining = extraerDigitosTelefono(val);
       if (remaining.length === 0) {
-        return '+56 9 ';
+        return '+56 ';
       }
-      if (remaining.length <= 4) {
-        return '+56 9 ' + remaining;
+      if (remaining[0] === '9' || remaining[0] === '2') {
+        if (remaining.length <= 1) return '+56 ' + remaining;
+        if (remaining.length <= 5) return '+56 ' + remaining[0] + ' ' + remaining.slice(1);
+        return '+56 ' + remaining[0] + ' ' + remaining.slice(1, 5) + ' ' + remaining.slice(5, 9);
       }
-      return '+56 9 ' + remaining.slice(0, 4) + ' ' + remaining.slice(4);
+      if (remaining.length <= 2) return '+56 ' + remaining;
+      if (remaining.length <= 5) return '+56 ' + remaining.slice(0, 2) + ' ' + remaining.slice(2);
+      return '+56 ' + remaining.slice(0, 2) + ' ' + remaining.slice(2, 5) + ' ' + remaining.slice(5, 9);
     }
+    window.formatearTelefonoChileno = formatearTelefonoChileno;
 
     function validarTelefonoChileno(val) {
-      return extraerDigitosTelefono(val).length === 8;
+      let remaining = extraerDigitosTelefono(val);
+      return remaining.length === 9 && remaining[0] !== '0';
     }
 
     // --- Detectores de Inputs ---
@@ -1440,8 +1452,8 @@
       if (input.dataset.telefono === 'true' || input.type === 'tel') return true;
       const name = (input.name || '').toLowerCase();
       const id = (input.id || '').toLowerCase();
-      return name.includes('telefono') || name.includes('celular') ||
-             id.includes('telefono') || id.includes('celular');
+      return name.includes('telefono') || name.includes('celular') || name.includes('fono') ||
+             id.includes('telefono') || id.includes('celular') || id.includes('fono');
     }
 
     function esInputDireccion(input) {
@@ -1501,15 +1513,20 @@
 
     function actualizarValidacionTelefono(input) {
       const feedback = getFeedbackElement(input, 'tel');
-      if (feedback) feedback.innerHTML = '';
       const remaining = extraerDigitosTelefono(input.value);
       if (remaining.length === 0) {
+        if (feedback) feedback.innerHTML = '';
         input.classList.remove('border-emerald-500', 'border-red-500', 'border-amber-400');
-      } else if (remaining.length === 8) {
+      } else if (remaining.length === 9 && remaining[0] !== '0') {
+        if (feedback) feedback.innerHTML = '';
         input.classList.remove('border-red-500', 'border-amber-400');
         input.classList.add('border-emerald-500');
       } else {
-        input.classList.remove('border-emerald-500', 'border-red-500', 'border-amber-400');
+        if (feedback) {
+          feedback.innerHTML = '<span class="text-[10px] font-semibold text-red-600">Debe completar 9 dígitos tras +56 (ej: +56 9 1234 5678 o +56 51 220 1234).</span>';
+        }
+        input.classList.remove('border-emerald-500', 'border-amber-400');
+        input.classList.add('border-red-500');
       }
     }
 
@@ -1529,13 +1546,13 @@
     }
 
     function fijarCursorTelefono(input) {
-      if (!input.value || !input.value.startsWith('+56 9 ')) {
+      if (!input.value || !input.value.startsWith('+56 ')) {
         input.value = formatearTelefonoChileno(input.value);
       }
       setTimeout(() => {
         try {
-          if (input.selectionStart < 6) {
-            input.setSelectionRange(6, Math.max(6, input.selectionEnd));
+          if (input.selectionStart < 4) {
+            input.setSelectionRange(4, Math.max(4, input.selectionEnd));
           }
         } catch (err) {}
       }, 0);
@@ -1573,7 +1590,7 @@
       }
     });
 
-    // Mantener '+56 9 ' fijo sin permitir borrarlo con Backspace o Delete
+    // Mantener '+56 ' fijo sin permitir borrarlo con Backspace o Delete
     document.addEventListener('keydown', function(e) {
       const input = e.target;
       if (!input || input.tagName !== 'INPUT' || !esInputTelefono(input)) return;
@@ -1581,31 +1598,31 @@
       const end = input.selectionEnd || 0;
 
       if (e.key === 'Backspace') {
-        if (start <= 6 && end <= 6) {
+        if (start <= 4 && end <= 4) {
           e.preventDefault();
-          input.setSelectionRange(6, 6);
-        } else if (start < 6 && end > 6) {
+          input.setSelectionRange(4, 4);
+        } else if (start < 4 && end > 4) {
           e.preventDefault();
           const afterSelection = input.value.slice(end);
-          input.value = formatearTelefonoChileno('+56 9 ' + afterSelection);
-          input.setSelectionRange(6, 6);
+          input.value = formatearTelefonoChileno('+56 ' + afterSelection);
+          input.setSelectionRange(4, 4);
           actualizarValidacionTelefono(input);
         }
       } else if (e.key === 'Delete') {
-        if (start < 6 && end <= 6) {
+        if (start < 4 && end <= 4) {
           e.preventDefault();
-          input.setSelectionRange(6, 6);
-        } else if (start < 6 && end > 6) {
+          input.setSelectionRange(4, 4);
+        } else if (start < 4 && end > 4) {
           e.preventDefault();
           const afterSelection = input.value.slice(end);
-          input.value = formatearTelefonoChileno('+56 9 ' + afterSelection);
-          input.setSelectionRange(6, 6);
+          input.value = formatearTelefonoChileno('+56 ' + afterSelection);
+          input.setSelectionRange(4, 4);
           actualizarValidacionTelefono(input);
         }
       } else if (e.key === 'ArrowLeft' || e.key === 'Home') {
-        if (e.key === 'Home' || start <= 6) {
+        if (e.key === 'Home' || start <= 4) {
           e.preventDefault();
-          input.setSelectionRange(6, 6);
+          input.setSelectionRange(4, 4);
         }
       }
     });
@@ -1624,8 +1641,8 @@
             actualizarValidacionRut(input);
           }
         } else if (esInputTelefono(input)) {
-          input.setAttribute('maxlength', '15');
-          input.setAttribute('placeholder', '+56 9 1234 5678');
+          input.setAttribute('maxlength', '16');
+          input.setAttribute('placeholder', '+56 9 1234 5678 o +56 51 220 1234');
           input.value = formatearTelefonoChileno(input.value);
           actualizarValidacionTelefono(input);
         }
@@ -1682,20 +1699,20 @@
             Swal.fire({
               icon: 'warning',
               title: 'Teléfono Obligatorio',
-              text: 'Por favor ingrese los 8 dígitos del número telefónico (+56 9 1234 5678).',
+              text: 'Por favor ingrese los 9 dígitos del número telefónico tras +56 (ej: +56 9 1234 5678 o +56 51 220 1234).',
               confirmButtonColor: '#C41230',
               customClass: { popup: 'rounded-2xl shadow-xl font-sans' }
             });
             return false;
           }
-          if (remaining.length > 0 && remaining.length < 8) {
+          if (remaining.length > 0 && (remaining.length !== 9 || remaining[0] === '0')) {
             e.preventDefault();
             e.stopImmediatePropagation();
             input.focus();
             Swal.fire({
               icon: 'error',
-              title: 'Teléfono Incompleto',
-              text: 'El teléfono ingresado (' + input.value.trim() + ') debe completar los 8 dígitos tras +56 9 (ej: +56 9 1234 5678).',
+              title: 'Teléfono Incompleto o Inválido',
+              text: 'El teléfono ingresado (' + input.value.trim() + ') debe completar 9 dígitos válidos tras +56 (celular o fijo).',
               confirmButtonColor: '#C41230',
               customClass: { popup: 'rounded-2xl shadow-xl font-sans' }
             });
@@ -2069,8 +2086,16 @@
         });
       });
 
-      // Fijar automáticamente la columna de Acciones (ver, editar, eliminar) en tablas con scroll
+      // Compactar celdas de tablas de listado manteniendo el ancho original y fijar Acciones
       document.querySelectorAll('.overflow-x-auto > table').forEach((table) => {
+        if (
+          table.id !== 'tabla-semaforo-general' &&
+          table.id !== 'tabla-planilla-fija' &&
+          table.dataset.fullwidth !== 'true'
+        ) {
+          const card = table.closest('.overflow-hidden');
+          if (card) card.classList.add('sgr-table-card');
+        }
         const lastTh = table.querySelector('thead tr:last-child th:last-child');
         if (!lastTh) return;
         const headerText = (lastTh.textContent || '').trim().toLowerCase();
@@ -2466,10 +2491,21 @@
           inp.disabled = !!sel.disabled;
           if (inp._sgrSyncUI) inp._sgrSyncUI();
         };
+        sel._sgrSyncFromSelect = syncInputFromSelect;
         syncInputFromSelect();
         sel.addEventListener('change', syncInputFromSelect);
         if (sel.form) {
           sel.form.addEventListener('reset', () => setTimeout(syncInputFromSelect, 0));
+        }
+
+        // Si un modal padre se abre después de haber modificado select.value por JS, sincronizar su texto visible
+        const modalWrap = sel.closest('[id^="modal-"], dialog');
+        if (modalWrap && window.MutationObserver) {
+          new MutationObserver(() => {
+            if (!modalWrap.classList.contains('hidden')) {
+              syncInputFromSelect();
+            }
+          }).observe(modalWrap, { attributes: true, attributeFilter: ['class', 'open'] });
         }
 
         // Mantener sincronizado si otro script rellena dinámicamente las opciones o cambia disabled
@@ -2482,7 +2518,7 @@
         attachSearchCombo(
           inp,
           () => Array.from(sel.options)
-            .filter((opt) => opt.value !== '')
+            .filter((opt) => opt.value !== '' && !opt.disabled && !opt.hidden)
             .map((opt) => ({
               label: opt.textContent.trim(),
               value: opt.value,
@@ -2623,13 +2659,13 @@
       window.SGR_CALENDAR = (function () {
         const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
         const DIAS_CORTO = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-        const TRIMESTRES_MESES = {
-          1: 'Ene–Mar',
-          2: 'Abr–Jun',
-          3: 'Jul–Sep',
-          4: 'Oct–Dic',
-        };
         const feriadosCache = {};
+
+        function formatDmyDate(d) {
+          const day = String(d.getDate()).padStart(2, '0');
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          return `${day}-${m}-${d.getFullYear()}`;
+        }
 
         function toIso(d) {
           const y = d.getFullYear();
@@ -2739,7 +2775,10 @@
           const d = typeof isoOrDate === 'string' ? parseIso(isoOrDate) : (isoOrDate || new Date());
           if (!d) return { q: 1, label: '' };
           const q = Math.floor(d.getMonth() / 3) + 1;
-          return { q, label: `T${q} (${TRIMESTRES_MESES[q]} ${d.getFullYear()})` };
+          const anio = d.getFullYear();
+          const fIni = new Date(anio, (q - 1) * 3, 1);
+          const fFin = new Date(anio, q * 3, 0);
+          return { q, label: `Trimestre ${q} - ${formatDmyDate(fIni)} a ${formatDmyDate(fFin)}` };
         }
 
         // Popover compartido para cualquier <input type="date">

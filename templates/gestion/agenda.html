@@ -17,7 +17,7 @@
   </div>
 
   <!-- Modal Nuevo Compromiso -->
-  <dialog id="modal-compromiso" class="rounded-3xl p-6 max-w-md w-full bg-white shadow-2xl backdrop:bg-slate-900/40 border border-red-100">
+  <dialog id="modal-compromiso" class="rounded-3xl p-6 sm:p-7 max-w-5xl max-h-[92vh] overflow-y-auto w-full bg-white shadow-2xl backdrop:bg-slate-900/40 border border-red-100">
     <div class="flex justify-between items-center pb-4 border-b border-slate-100 mb-4">
       <h3 class="font-display font-extrabold text-base text-[#8B1D19] flex items-center gap-2">
         <i data-lucide="calendar" class="w-5 h-5 text-[#C41230]"></i> Registrar Nuevo Compromiso
@@ -93,6 +93,7 @@
         <table class="w-full text-left text-xs text-slate-700">
           <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
             <tr>
+              <th class="py-2.5 px-3 whitespace-nowrap">Código</th>
               <th class="py-2.5 px-3">Solicitante</th>
               <th class="py-2.5 px-3">Responsable</th>
               <th class="py-2.5 px-3">Territorio</th>
@@ -104,6 +105,7 @@
           <tbody class="divide-y divide-slate-100 font-medium">
             {% for comp in compromisos %}
             <tr class="group hover:bg-slate-50/70 transition-colors">
+            <td class="p-4 font-mono font-extrabold text-[#C41230] whitespace-nowrap">{{ comp.get_codigo_tubo }}</td>
             <td class="p-4 font-bold text-slate-900">{{ comp.solicitante }}</td>
             <td class="p-4">{{ comp.responsable }}</td>
             <td class="p-4">{{ comp.territorio|default:"—" }}</td>
@@ -122,7 +124,7 @@
               </div>
 
               <!-- Modal Editar Compromiso -->
-              <dialog id="modal-edit-comp-{{ comp.id }}" class="rounded-3xl p-6 max-w-md w-full text-left bg-white shadow-2xl backdrop:bg-slate-900/40 border border-amber-100">
+              <dialog id="modal-edit-comp-{{ comp.id }}" class="rounded-3xl p-6 sm:p-7 max-w-5xl max-h-[92vh] overflow-y-auto w-full text-left bg-white shadow-2xl backdrop:bg-slate-900/40 border border-amber-100">
                 <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
                   <h3 class="font-display font-extrabold text-sm text-amber-800 flex items-center gap-2">
                     <i data-lucide="edit" class="w-4 h-4 text-amber-600"></i> Editar Compromiso: {{ comp.solicitante }}
@@ -178,7 +180,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="5" class="p-8 text-center text-slate-400">
+            <td colspan="7" class="p-8 text-center text-slate-400">
               <i data-lucide="calendar" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
               No hay compromisos territoriales registrados.
             </td>

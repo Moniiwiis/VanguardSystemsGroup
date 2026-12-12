@@ -21,12 +21,20 @@
           <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
             Resuelta
           </span>
+        {% elif atencion.estado == 'Pendiente' %}
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-orange-50 text-orange-700 border border-orange-200">
+            Pendiente
+          </span>
         {% elif atencion.estado == 'En proceso' %}
           <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
             En proceso
           </span>
+        {% elif atencion.estado == 'Vencida' %}
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
+            Vencida
+          </span>
         {% elif atencion.estado == 'Cancelada' %}
-          <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-red-50 text-red-700 border border-red-200">
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
             Cancelada
           </span>
         {% else %}

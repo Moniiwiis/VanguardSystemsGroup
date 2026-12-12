@@ -84,13 +84,13 @@ def _catalogos_cartas(delegacion):
 
     funcs = _funcionarios_municipales_qs(
         Funcionario.objects.filter(estado__iexact='Activo', user__is_active=True)
-    ).select_related('user', 'cargo', 'delegacion').order_by('user__first_name', 'user__username')
+    ).select_related('user', 'delegacion').prefetch_related('funcionariorol_set__rol').order_by('user__first_name', 'user__username')
     if delegacion:
         funcs = funcs.filter(delegacion=delegacion)
     for f in funcs:
-        cargo = f.cargo.nombre_cargo if f.cargo else 'Funcionario'
+        rol_n = f.get_rol_nombre('Funcionario')
         del_n = f.delegacion.nombre if f.delegacion else ''
-        _add(f.get_nombre_corto(), f"{cargo}{' · ' + del_n if del_n else ''}")
+        _add(f.get_nombre_corto(), f"{rol_n}{' · ' + del_n if del_n else ''}")
 
     for aa in AreaApoyo.objects.filter(estado='Activo').order_by('nombre'):
         _add(aa.nombre, aa.tipo)

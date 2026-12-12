@@ -17,7 +17,7 @@
   </div>
 
   <!-- Modal Nuevo Funcionario -->
-  <dialog id="modal-funcionario" class="rounded-3xl p-6 max-w-md w-full bg-white shadow-2xl backdrop:bg-slate-900/40 border border-red-100">
+  <dialog id="modal-funcionario" class="rounded-3xl p-6 sm:p-7 max-w-5xl max-h-[92vh] overflow-y-auto w-full bg-white shadow-2xl backdrop:bg-slate-900/40 border border-red-100">
     <div class="flex justify-between items-center pb-4 border-b border-slate-100 mb-4">
       <h3 class="font-display font-extrabold text-base text-[#8B1D19] flex items-center gap-2">
         <i data-lucide="user-plus" class="w-5 h-5 text-[#C41230]"></i> Registrar Nuevo Funcionario
@@ -37,15 +37,6 @@
       <div>
         <label class="block text-slate-700 mb-1">Identificador Institucional / RUT *</label>
         <input type="text" name="identificador_institucional" required placeholder="Identificador / RUT" class="w-full p-3 rounded-2xl border border-slate-200 focus:border-[#C41230] outline-none font-normal" />
-      </div>
-      <div>
-        <label class="block text-slate-700 mb-1">Cargo *</label>
-        <select name="cargo_id" required class="w-full p-3 rounded-2xl border border-slate-200 focus:border-[#C41230] outline-none font-normal">
-          <option value="">-- Seleccionar Cargo --</option>
-          {% for c in cargos %}
-            <option value="{{ c.id }}">{{ c.nombre_cargo }}</option>
-          {% endfor %}
-        </select>
       </div>
       <div>
         <label class="block text-slate-700 mb-1">Delegación Municipal</label>
@@ -70,35 +61,56 @@
     </form>
   </dialog>
 
-  <!-- Métricas Rápidas de Personal -->
+  <!-- Métricas Rápidas de Personal (Modelo Unificado) -->
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-    <div class="bg-white p-5 rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm flex items-center justify-between">
-      <div>
-        <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">Total Funcionarios</p>
-        <h3 class="text-2xl font-extrabold text-slate-900 mt-1 font-display">{{ total_funcionarios }}</h3>
+    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-red-300 shadow-sm transition-all hover:shadow group">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Funcionarios</span>
+        <div class="w-8 h-8 rounded-xl bg-red-50 text-[#C41230] flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="users" class="w-4 h-4"></i>
+        </div>
       </div>
-      <div class="w-11 h-11 rounded-2xl bg-red-50 text-[#C41230] flex items-center justify-center font-bold">
-        <i data-lucide="users" class="w-5 h-5"></i>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_funcionarios }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">funcionarios</span>
       </div>
-    </div>
-
-    <div class="bg-white p-5 rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm flex items-center justify-between">
-      <div>
-        <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">Funcionarios Activos</p>
-        <h3 class="text-2xl font-extrabold text-emerald-600 mt-1 font-display">{{ activos }}</h3>
-      </div>
-      <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-        <i data-lucide="user-check" class="w-5 h-5"></i>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-[#C41230]">
+        <span class="w-2 h-2 rounded-full bg-[#C41230]"></span>
+        <span>Dotación registrada</span>
       </div>
     </div>
 
-    <div class="bg-white p-5 rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm flex items-center justify-between">
-      <div>
-        <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">Delegaciones Cobertura</p>
-        <h3 class="text-2xl font-extrabold text-blue-600 mt-1 font-display">{{ total_delegaciones }}</h3>
+    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-emerald-300 shadow-sm transition-all hover:shadow group">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Funcionarios Activos</span>
+        <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="user-check" class="w-4 h-4"></i>
+        </div>
       </div>
-      <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-        <i data-lucide="building-2" class="w-5 h-5"></i>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ activos }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">activos</span>
+      </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span>Habilitados en sistema</span>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-blue-300 shadow-sm transition-all hover:shadow group">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Delegaciones Cobertura</span>
+        <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="building-2" class="w-4 h-4"></i>
+        </div>
+      </div>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_delegaciones }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">delegaciones</span>
+      </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-blue-600">
+        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+        <span>Cobertura territorial</span>
       </div>
     </div>
   </div>
@@ -117,9 +129,9 @@
         <table class="w-full text-left text-xs text-slate-700">
           <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
             <tr>
+              <th class="py-2.5 px-3 whitespace-nowrap">ID</th>
               <th class="py-2.5 px-3">Funcionario / Usuario</th>
-              <th class="py-2.5 px-3">ID Institucional</th>
-              <th class="py-2.5 px-3">Cargo</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">RUT</th>
               <th class="py-2.5 px-3">Delegación Municipal</th>
               <th class="py-2.5 px-3">Roles</th>
               <th class="py-2.5 px-3">Estado</th>
@@ -129,12 +141,12 @@
           <tbody class="divide-y divide-slate-100 font-medium">
             {% for f in funcionarios %}
             <tr class="group hover:bg-slate-50/70 transition-colors">
+            <td class="p-4 font-mono font-extrabold text-[#C41230] whitespace-nowrap">{{ f.get_codigo }}</td>
             <td class="p-4 min-w-[160px] max-w-[240px] [overflow-wrap:anywhere]">
               <div class="font-bold text-slate-900 break-words [overflow-wrap:anywhere]">{{ f|nombre_corto }}</div>
               <div class="text-[11px] text-slate-400 font-mono break-all">{{ f.user.email|default:f.user.username }}</div>
             </td>
-            <td class="p-4 font-mono font-bold text-[#C41230]">{{ f.identificador_institucional }}</td>
-            <td class="p-4 font-medium text-slate-800">{{ f.cargo.nombre_cargo }}</td>
+            <td class="p-4 font-mono font-semibold text-slate-700 whitespace-nowrap">{{ f.get_rut|default:"—" }}</td>
             <td class="p-4 whitespace-nowrap">
               {% include "gestion/includes/delegacion_cell.html" with nombre=f.delegacion.nombre fallback="Transversal / Sin asignar" %}
             </td>
@@ -169,7 +181,7 @@
               </div>
 
               <!-- Modal Editar -->
-              <dialog id="modal-edit-funcionario-{{ f.id }}" class="rounded-3xl p-6 max-w-md w-full text-left bg-white shadow-2xl backdrop:bg-slate-900/40 border border-amber-100">
+              <dialog id="modal-edit-funcionario-{{ f.id }}" class="rounded-3xl p-6 sm:p-7 max-w-5xl max-h-[92vh] overflow-y-auto w-full text-left bg-white shadow-2xl backdrop:bg-slate-900/40 border border-amber-100">
                 <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
                   <h3 class="font-display font-extrabold text-sm text-amber-800 flex items-center gap-2">
                     <i data-lucide="edit" class="w-4 h-4 text-amber-600"></i> Editar Funcionario: {{ f.user.username }}
@@ -181,14 +193,6 @@
                   <div>
                     <label class="block text-slate-700 mb-1">Identificador / RUT</label>
                     <input type="text" name="identificador_institucional" value="{{ f.identificador_institucional }}" required class="w-full p-2.5 rounded-xl border border-slate-200" />
-                  </div>
-                  <div>
-                    <label class="block text-slate-700 mb-1">Cargo</label>
-                    <select name="cargo_id" required class="w-full p-2.5 rounded-xl border border-slate-200">
-                      {% for c in cargos %}
-                        <option value="{{ c.id }}" {% if c.id == f.cargo.id %}selected{% endif %}>{{ c.nombre_cargo }}</option>
-                      {% endfor %}
-                    </select>
                   </div>
                   <div>
                     <label class="block text-slate-700 mb-1">Delegación</label>
@@ -232,7 +236,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="6" class="p-8 text-center text-slate-400">
+            <td colspan="7" class="p-8 text-center text-slate-400">
               <i data-lucide="users" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
               No hay funcionarios registrados en el sistema.
             </td>

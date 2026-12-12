@@ -204,8 +204,8 @@
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
           <option value="">Filtrar Delegación: Todas</option>
           {% for d in delegaciones_cartas %}
-            <option value="{{ d.pk }}" {% if delegacion_filtro == d.pk|stringformat:'s' %}selected{% endif %}>
-              {{ d.get_codigo }} — {{ d.nombre }}
+            <option value="{{ d.pk }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_filtro == d.pk|stringformat:'s' %}selected{% endif %}>
+              {{ d.nombre }}
             </option>
           {% endfor %}
         </select>
@@ -578,7 +578,7 @@
 {% if puede_editar_cartas %}
 <!-- Modal Nueva / Editar Carta en la misma página -->
 <div id="modal-carta" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-  <div class="bg-white rounded-3xl max-w-3xl w-full shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+  <div class="bg-white rounded-3xl max-w-5xl w-full shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
     <div class="sticky top-0 z-10 bg-white/95 backdrop-blur px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
       <div>
         <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold">Oficina de Partes / Seguimiento Documental</p>
@@ -596,7 +596,7 @@
       <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div class="text-[11px] text-slate-500 font-medium flex items-center gap-1.5">
           <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
-          <span>Creado por: <strong class="text-slate-800">{{ usuario_nombre_corto|default:request.user.username }}</strong>{% if not permisos.es_cliente %} <span class="text-slate-400 font-semibold">({% if funcionario_actual and funcionario_actual.cargo %}{{ funcionario_actual.cargo.nombre_cargo }}{% else %}{{ user_rol_name }}{% endif %})</span>{% endif %}</span>
+          <span>Creado por: <strong class="text-slate-800">{{ usuario_nombre_corto|default:request.user.username }}</strong>{% if not permisos.es_cliente %} <span class="text-slate-400 font-semibold">({{ user_rol_name }})</span>{% endif %}</span>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
           <button type="button" onclick="cerrarModalCarta()"
@@ -617,7 +617,7 @@
 
 <!-- Modal Ver Detalle Carta en la misma página -->
 <div id="modal-ver-carta" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-  <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto p-6 space-y-4">
+  <div class="bg-white rounded-3xl max-w-5xl w-full shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto p-6 sm:p-7 space-y-4">
     <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
       <div>
         <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold">Detalle documental · <span id="ver-carta-delegacion"></span></p>

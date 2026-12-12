@@ -4,7 +4,7 @@ from config.asgi import application
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-from accounts.models import Cargo, Delegacion, Funcionario, FuncionarioRol, Rol, Sector
+from accounts.models import Delegacion, Funcionario, FuncionarioRol, Rol, Sector
 from .models import ChatMessage, TechnicalSupportMessage
 from .services import (
     build_chat_id,
@@ -25,7 +25,6 @@ class PrivateChatTests(TestCase):
             delegacion=self.centro,
             estado='Activo',
         )
-        self.cargo = Cargo.objects.create(nombre_cargo='Gestor Territorial')
         self.operador = Rol.objects.create(nombre_rol='Operador', alcance='Delegación')
         self.delegado = Rol.objects.create(
             nombre_rol='Delegado Municipal',
@@ -103,8 +102,6 @@ class PrivateChatTests(TestCase):
             user=user,
             identificador_institucional=rut,
             delegacion=delegation,
-            sector=sector,
-            cargo=self.cargo,
         )
         FuncionarioRol.objects.create(funcionario=employee, rol=role)
         return user
@@ -168,7 +165,7 @@ class PrivateChatTests(TestCase):
         self.assertEqual(response.headers.get('X-Frame-Options'), 'SAMEORIGIN')
         self.assertContains(response, 'chat-widget-mode')
         self.assertNotContains(response, 'id="chat-bubble"')
-        self.assertContains(response, 'Filtrar Cargo: Todos')
+        self.assertContains(response, 'Filtrar Rol: Todos')
         self.assertContains(response, 'Filtrar Estado: Activos')
         self.assertNotContains(response, 'Filtrar Sección: Todas')
         self.assertNotContains(response, 'Filtrar Delegación: Todas')
@@ -187,7 +184,8 @@ class PrivateChatTests(TestCase):
         global_page = self.client.get(reverse('websocket:chat_index'))
         self.assertEqual(global_page.status_code, 200)
         self.assertContains(global_page, 'Filtrar Delegación: Todas')
-        self.assertContains(global_page, f'{self.centro.get_codigo()} — {self.centro.nombre}')
+        self.assertContains(global_page, self.centro.nombre)
+        self.assertContains(global_page, f'data-meta="{self.centro.get_codigo()}"')
         self.assertContains(global_page, '>En línea</span>')
 
         # Si el admin/global cambia la delegación activa, el filtro del chat se sincroniza,
@@ -270,10 +268,8 @@ class PrivateChatTests(TestCase):
                 'nombre': self.trabajador.first_name,
                 'correo': 'trabajador@example.test',
                 'identificador_contacto': employee.identificador_institucional,
-                'cargo_id': self.cargo.pk,
                 'rol_id': self.operador.pk,
                 'delegacion_id': self.centro.pk,
-                'sector_id': self.sector.pk,
                 'estado': 'Activo',
                 'tratamiento': 'femenino',
             },
@@ -281,7 +277,7 @@ class PrivateChatTests(TestCase):
 
         employee.refresh_from_db()
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, 'Tratamiento del saludo de AURA')
+        self.assertContains(page, 'Preferencia de trato')
         self.assertEqual(updated.status_code, 302)
         self.assertEqual(employee.tratamiento, 'femenino')
 
@@ -634,7 +630,7 @@ class PrivateChatTests(TestCase):
                 'rut': '2.222',
                 'nombre': 'Diego',
                 'apellido': 'Rojas',
-                'cargo': 'Gestor',
+                'cargo': 'Delegado',
                 'seccion': 'Centro',
                 'delegacion': 'Centro',
             },

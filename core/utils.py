@@ -1,10 +1,11 @@
+import calendar
 import csv
 import datetime
 import io
 import itertools
 import re
 import unicodedata
-from django.db.models import Q
+from django.db.models import F, Q
 from django.http import HttpResponse
 from django.utils import timezone
 
@@ -194,38 +195,41 @@ def validar_direccion(direccion, nombre_campo="Dirección", max_len=250):
 
 def validar_telefono_chileno(telefono):
     """
-    Valida un número telefónico en formato chileno (+56 9 XXXX XXXX o 9 dígitos).
+    Valida un número telefónico chileno fijo o móvil (+56 seguido de 9 dígitos nacionales).
     """
     if not telefono or not str(telefono).strip():
-        return True, None # Es opcional si no viene
+        return True, None  # Es opcional si no viene
     tel_limpio = re.sub(r'[\s\-\+\(\)]', '', str(telefono).strip())
-    if tel_limpio in ('', '569', '56', '9'):
-        return True, None # Solo el prefijo fijo sin dígitos adicionales
+    if tel_limpio in ('', '56'):
+        return True, None  # Solo el prefijo internacional sin dígitos adicionales
     if not tel_limpio.isdigit():
-        return False, "El teléfono debe contener únicamente números y código internacional."
-    if len(tel_limpio) < 8 or len(tel_limpio) > 12:
-        return False, "El número de teléfono debe tener entre 8 y 12 dígitos."
+        return False, "El teléfono debe contener únicamente números y código internacional (+56)."
+    nac = tel_limpio[2:] if tel_limpio.startswith('56') else tel_limpio
+    if len(nac) == 0:
+        return True, None
+    if len(nac) != 9 or nac[0] == '0':
+        return False, "El teléfono debe tener 9 dígitos tras +56 (ej: +56 9 1234 5678 para celular o +56 51 220 1234 para fijo)."
     return True, None
 
 def formatear_telefono_chileno(telefono):
     """
-    Normaliza y formatea un número telefónico chileno al estándar canónico: +56 9 1234 5678.
+    Normaliza y formatea un número telefónico chileno fijo o móvil:
+    +56 9 1234 5678, +56 2 2123 4567 o +56 51 220 1234.
     """
     if not telefono or not str(telefono).strip():
         return ""
     digits = re.sub(r'\D', '', str(telefono).strip())
-    if digits in ('', '569', '56', '9'):
+    if digits in ('', '56'):
         return ""
-    if digits.startswith('56'):
-        digits = digits[2:]
-    remaining = digits[1:] if digits.startswith('9') else digits
-    if not remaining:
+    nac = digits[2:] if digits.startswith('56') else digits
+    if not nac:
         return ""
-    if len(remaining) == 8:
-        return f"+56 9 {remaining[:4]} {remaining[4:]}"
-    elif len(digits) == 9 and digits.startswith('9'):
-        rem = digits[1:]
-        return f"+56 9 {rem[:4]} {rem[4:]}"
+    if len(nac) == 9:
+        if nac[0] in ('9', '2'):
+            return f"+56 {nac[0]} {nac[1:5]} {nac[5:]}"
+        return f"+56 {nac[:2]} {nac[2:5]} {nac[5:]}"
+    if len(nac) == 8:
+        return f"+56 9 {nac[:4]} {nac[4:]}"
     return str(telefono).strip()
 
 def validar_imagen_subida(archivo, max_mb=2):
@@ -628,11 +632,30 @@ def contar_dias_habiles_chile(inicio, termino):
 
 
 def obtener_trimestre(fecha=None):
-    """Retorna (numero_trimestre, etiqueta) ej. (4, 'T4 (Oct–Dic 2026)')."""
+    """Retorna (numero_trimestre, etiqueta) ej. (4, 'Trimestre 4 - 01-10-2026 a 31-12-2026')."""
     fecha = fecha or timezone.localdate()
     q = ((fecha.month - 1) // 3) + 1
-    rango_meses = {1: 'Ene–Mar', 2: 'Abr–Jun', 3: 'Jul–Sep', 4: 'Oct–Dic'}[q]
-    return q, f"T{q} ({rango_meses} {fecha.year})"
+    mes_inicio = (q - 1) * 3 + 1
+    mes_fin = q * 3
+    dia_fin = calendar.monthrange(fecha.year, mes_fin)[1]
+    f_ini = datetime.date(fecha.year, mes_inicio, 1)
+    f_fin = datetime.date(fecha.year, mes_fin, dia_fin)
+    return q, f"Trimestre {q} - {f_ini.strftime('%d-%m-%Y')} a {f_fin.strftime('%d-%m-%Y')}"
+
+
+def buscar_periodo_exacto_para_fecha(fecha):
+    """Retorna el Período cuyo rango [fecha_inicio, fecha_termino] contiene exactamente a `fecha` (o None)."""
+    if not fecha:
+        return None
+    from configuration.models import Periodo
+    return (
+        Periodo.objects.filter(estado__iexact='Abierto', fecha_inicio__lte=fecha, fecha_termino__gte=fecha)
+        .order_by('-fecha_inicio', '-id')
+        .first()
+        or Periodo.objects.filter(fecha_inicio__lte=fecha, fecha_termino__gte=fecha)
+        .order_by('-fecha_inicio', '-id')
+        .first()
+    )
 
 
 def buscar_periodo_para_fecha(fecha=None):
@@ -640,12 +663,201 @@ def buscar_periodo_para_fecha(fecha=None):
     from configuration.models import Periodo
     ref = fecha or timezone.localdate()
     return (
-        Periodo.objects.filter(estado__iexact='Abierto', fecha_inicio__lte=ref, fecha_termino__gte=ref)
-        .order_by('-fecha_inicio', '-id')
-        .first()
-        or Periodo.objects.filter(fecha_inicio__lte=ref, fecha_termino__gte=ref)
-        .order_by('-fecha_inicio', '-id')
-        .first()
+        buscar_periodo_exacto_para_fecha(ref)
         or Periodo.objects.filter(estado__iexact='Abierto').order_by('-fecha_inicio', '-id').first()
     )
+
+
+def sincronizar_periodos_por_fechas():
+    """
+    Reasigna automáticamente el `periodo` de Atenciones Ciudadanas, Compromisos
+    Sectoriales y Actividades según las fechas vigentes de los Períodos registrados.
+    Útil tanto al crear/modificar/eliminar un Período como al cargar vistas operativas.
+    """
+    from activities.models import Actividad, AtencionCiudadana, FelicitacionReclamo
+    from agenda.models import CompromisoAgenda
+    from configuration.models import Periodo
+
+    periodos = list(Periodo.objects.order_by('-fecha_inicio', '-id'))
+
+    def _match_periodo_id(fecha):
+        if not fecha:
+            return None
+        fallback_id = None
+        for p in periodos:
+            if p.fecha_inicio and p.fecha_termino and p.fecha_inicio <= fecha <= p.fecha_termino:
+                if (p.estado or '').strip().lower() == 'abierto':
+                    return p.id
+                if fallback_id is None:
+                    fallback_id = p.id
+        return fallback_id
+
+    def _to_local_date(val):
+        if not val:
+            return timezone.localdate()
+        if isinstance(val, datetime.datetime):
+            return timezone.localdate(val) if timezone.is_aware(val) else val.date()
+        return val
+
+    now_ts = timezone.now()
+    actualizados = 0
+
+    at_updates = {}
+    for at_id, va_tubo, f_comp, created_at, per_id in AtencionCiudadana.all_objects.values_list(
+        'id', 'va_a_tubo', 'fecha_compromiso', 'created_at', 'periodo_id'
+    ):
+        ref_fecha = f_comp if (va_tubo and f_comp) else _to_local_date(created_at)
+        target_id = _match_periodo_id(ref_fecha)
+        if per_id != target_id:
+            at_updates.setdefault(target_id, []).append(at_id)
+    for target_id, ids in at_updates.items():
+        actualizados += AtencionCiudadana.all_objects.filter(id__in=ids).update(
+            periodo_id=target_id, updated_at=now_ts
+        )
+
+    comp_updates = {}
+    for comp_id, f_comp, created_at, per_id in CompromisoAgenda.all_objects.values_list(
+        'id', 'fecha_comprometida', 'created_at', 'periodo_id'
+    ):
+        ref_fecha = f_comp or _to_local_date(created_at)
+        target_id = _match_periodo_id(ref_fecha)
+        if per_id != target_id:
+            comp_updates.setdefault(target_id, []).append(comp_id)
+    for target_id, ids in comp_updates.items():
+        actualizados += CompromisoAgenda.all_objects.filter(id__in=ids).update(
+            periodo_id=target_id, updated_at=now_ts
+        )
+
+    act_updates = {}
+    for act_id, f_act, per_id in Actividad.all_objects.values_list(
+        'id', 'fecha_actividad', 'periodo_id'
+    ):
+        target_id = _match_periodo_id(f_act)
+        if target_id is not None and per_id != target_id:
+            act_updates.setdefault(target_id, []).append(act_id)
+    for target_id, ids in act_updates.items():
+        actualizados += Actividad.all_objects.filter(id__in=ids).update(
+            periodo_id=target_id, updated_at=now_ts
+        )
+
+    fr_updates = {}
+    for fr_id, f_ev, created_at, per_id in FelicitacionReclamo.all_objects.values_list(
+        'id', 'fecha_evento', 'created_at', 'periodo_id'
+    ):
+        ref_fecha = f_ev or _to_local_date(created_at)
+        target_id = _match_periodo_id(ref_fecha)
+        if per_id != target_id:
+            fr_updates.setdefault(target_id, []).append(fr_id)
+    for target_id, ids in fr_updates.items():
+        actualizados += FelicitacionReclamo.all_objects.filter(id__in=ids).update(
+            periodo_id=target_id, updated_at=now_ts
+        )
+
+    return actualizados
+
+
+ESTADOS_ATENCION_VALIDOS = (
+    'Registrada',
+    'Pendiente',
+    'En proceso',
+    'Vencida',
+    'Resuelta',
+    'Cancelada',
+)
+ESTADOS_ATENCION_MANUALES = (
+    'Registrada',
+    'Pendiente',
+    'En proceso',
+    'Cancelada',
+)
+
+
+def determinar_estado_inicial_atencion(va_a_tubo, fecha_compromiso=None, hoy=None):
+    """
+    Determina el estado inicial según reglas del SGR:
+    - Atención regular (`va_a_tubo=False`): siempre 'Pendiente'.
+    - Enviada al Tubo (`va_a_tubo=True`):
+      * 'Pendiente' si la fecha propuesta pertenece al período/trimestre actual.
+      * 'Registrada' (Ingresada) si pertenece a otro período o trimestre.
+    """
+    if not va_a_tubo or not fecha_compromiso:
+        return 'Pendiente'
+
+    from configuration.models import Periodo
+    hoy = hoy or timezone.localdate()
+    per_hoy = (
+        Periodo.objects.filter(estado__iexact='Abierto', fecha_inicio__lte=hoy, fecha_termino__gte=hoy)
+        .order_by('-fecha_inicio', '-id')
+        .first()
+        or Periodo.objects.filter(fecha_inicio__lte=hoy, fecha_termino__gte=hoy)
+        .order_by('-fecha_inicio', '-id')
+        .first()
+    )
+    per_comp = (
+        Periodo.objects.filter(estado__iexact='Abierto', fecha_inicio__lte=fecha_compromiso, fecha_termino__gte=fecha_compromiso)
+        .order_by('-fecha_inicio', '-id')
+        .first()
+        or Periodo.objects.filter(fecha_inicio__lte=fecha_compromiso, fecha_termino__gte=fecha_compromiso)
+        .order_by('-fecha_inicio', '-id')
+        .first()
+    )
+    if per_hoy:
+        if per_comp and per_comp.id == per_hoy.id:
+            return 'Pendiente'
+        return 'Registrada'
+
+    q_hoy = (hoy.year, ((hoy.month - 1) // 3) + 1)
+    q_comp = (fecha_compromiso.year, ((fecha_compromiso.month - 1) // 3) + 1)
+    return 'Pendiente' if q_comp == q_hoy else 'Registrada'
+
+
+def actualizar_atenciones_y_tubo_vencidos(hoy=None):
+    """
+    Marca automáticamente como 'Vencida' toda Atención o Compromiso de Tubo activo
+    cuya fecha propuesta (`fecha_compromiso` / `fecha_comprometida`), período o
+    trimestre correspondiente ya haya pasado. Nunca modifica registros 'Resuelta'
+    ni 'Cancelada'.
+    """
+    from activities.models import AtencionCiudadana
+    from agenda.models import CompromisoAgenda
+
+    hoy = hoy or timezone.localdate()
+    q_start_month = (((hoy.month - 1) // 3) * 3) + 1
+    inicio_trimestre = datetime.date(hoy.year, q_start_month, 1)
+    inicio_trimestre_dt = datetime.datetime.combine(inicio_trimestre, datetime.time.min)
+    if timezone.is_naive(inicio_trimestre_dt):
+        try:
+            inicio_trimestre_dt = timezone.make_aware(inicio_trimestre_dt, timezone.get_current_timezone())
+        except Exception:
+            pass
+
+    estados_activos = ['Registrada', 'Pendiente', 'En proceso']
+    now_ts = timezone.now()
+
+    vencidas_at = AtencionCiudadana.objects.filter(
+        estado__in=estados_activos
+    ).filter(
+        Q(va_a_tubo=True, fecha_compromiso__lt=hoy)
+        | (
+            Q(va_a_tubo=True, fecha_compromiso__isnull=True)
+            & (
+                Q(periodo__fecha_termino__lt=hoy, created_at__date__lte=F('periodo__fecha_termino'))
+                | Q(created_at__lt=inicio_trimestre_dt)
+            )
+        )
+        | (
+            Q(va_a_tubo=False)
+            & (
+                Q(periodo__fecha_termino__lt=hoy, created_at__date__lte=F('periodo__fecha_termino'))
+                | Q(created_at__lt=inicio_trimestre_dt)
+            )
+        )
+    ).update(estado='Vencida', updated_at=now_ts)
+
+    vencidas_comp = CompromisoAgenda.objects.filter(
+        estado__in=estados_activos,
+        fecha_comprometida__lt=hoy,
+    ).update(estado='Vencida', updated_at=now_ts)
+
+    return vencidas_at + vencidas_comp
 

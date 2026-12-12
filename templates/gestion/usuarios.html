@@ -23,7 +23,7 @@
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-extrabold text-slate-900">Nómina de funcionarios</h2>
-        <p class="text-xs text-slate-500 font-medium">Cuentas, cargos, roles y delegaciones municipales asignadas</p>
+        <p class="text-xs text-slate-500 font-medium">Cuentas, roles y delegaciones municipales asignadas</p>
       </div>
       <a href="?q={{ q }}&estado={{ filtro_estado }}&orden={{ orden }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&export=excel"
          class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
@@ -48,8 +48,8 @@
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
           <option value="">Filtrar Delegación: Todas</option>
           {% for d in todas_delegaciones %}
-            <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
-              {{ d.get_codigo }} — {{ d.nombre }}
+            <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
+              {{ d.nombre }}
             </option>
           {% endfor %}
         </select>
@@ -71,12 +71,11 @@
         <table class="w-full text-left text-xs text-slate-700">
           <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
             <tr>
+              <th class="py-2.5 px-3 whitespace-nowrap">ID</th>
               <th class="py-2.5 px-3">Nombre</th>
-              <th class="py-2.5 px-3">RUT / ID</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">RUT</th>
               <th class="py-2.5 px-3">Usuario</th>
               <th class="py-2.5 px-3">Correo</th>
-              <th class="py-2.5 px-3">Cargo</th>
-              <th class="py-2.5 px-3">Sección</th>
               <th class="py-2.5 px-3">Rol</th>
               <th class="py-2.5 px-3">Delegación</th>
               <th class="py-2.5 px-3 text-center sticky right-0 bg-slate-50/95 backdrop-blur-sm shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">Acciones</th>
@@ -85,6 +84,7 @@
           <tbody class="divide-y divide-slate-100 font-medium">
             {% for f in funcionarios %}
             <tr class="group hover:bg-slate-50/70 transition-colors">
+            <td class="py-3.5 px-6 font-mono font-extrabold text-[#C41230] whitespace-nowrap">{{ f.get_codigo }}</td>
             <td class="py-3.5 px-6 font-bold text-slate-900 min-w-[160px] max-w-[220px] [overflow-wrap:anywhere]">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="min-w-0 break-words [overflow-wrap:anywhere]">{{ f|nombre_corto }}</span>
@@ -96,11 +96,9 @@
                 {% endif %}
               </div>
             </td>
-            <td class="py-3.5 px-6 font-mono text-slate-700 whitespace-nowrap">{{ f.identificador_institucional }}</td>
+            <td class="py-3.5 px-6 font-mono font-semibold text-slate-700 whitespace-nowrap">{{ f.get_rut|default:"—" }}</td>
             <td class="py-3.5 px-6 font-mono text-slate-700 min-w-[130px] max-w-[160px] [overflow-wrap:anywhere]">{{ f.user.username }}</td>
             <td class="py-3.5 px-6 text-slate-600 min-w-[160px] max-w-[200px] [overflow-wrap:anywhere]">{{ f.user.email|default:"—" }}</td>
-            <td class="py-3.5 px-6 text-slate-700">{{ f.cargo.nombre_cargo|default:"—" }}</td>
-            <td class="py-3.5 px-6 text-slate-700">{{ f.sector.nombre|default:"—" }}</td>
             <td class="py-3.5 px-6">
               {% with f.funcionariorol_set.first as rol_entry %}
                 {% if rol_entry and rol_entry.rol %}
@@ -119,7 +117,7 @@
               <div class="flex items-center justify-center gap-1.5">
                 <!-- Ver Detalle -->
                 <button type="button" 
-                        onclick="verDetalle('{{ f.user.first_name|default:f.user.username|escapejs }}', '{{ f.user.username|escapejs }}', '{{ f.user.email|default:''|escapejs }}', '{{ f.cargo.nombre_cargo|default:''|escapejs }}', '{{ f.funcionariorol_set.first.rol.nombre_rol|default:'Funcionario'|escapejs }}', '{{ f.delegacion.nombre|default:'Global'|escapejs }}', '{{ f.estado|escapejs }}', '{{ f.identificador_institucional|escapejs }}', '{{ f.debe_cambiar_contrasena|yesno:"1,0" }}', '{{ f.get_rut|default:''|escapejs }}', '{{ f.sector.nombre|default:''|escapejs }}')"
+                        onclick="verDetalle('{{ f.user.first_name|default:f.user.username|escapejs }}', '{{ f.user.username|escapejs }}', '{{ f.user.email|default:''|escapejs }}', '{{ f.funcionariorol_set.first.rol.nombre_rol|default:'Funcionario'|escapejs }}', '{{ f.delegacion.nombre|default:'Global'|escapejs }}', '{{ f.estado|escapejs }}', '{{ f.get_codigo|escapejs }}', '{{ f.debe_cambiar_contrasena|yesno:"1,0" }}', '{{ f.get_rut|default:''|escapejs }}')"
                         title="Ver detalle"
                         class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-all">
                   <i data-lucide="eye" class="w-4 h-4"></i>
@@ -127,7 +125,7 @@
                 <!-- Editar -->
                 {% with f.get_partes_nombre as f_partes %}
                 <button type="button" 
-                        onclick="editarRegistro('{{ f.id }}', '{{ f.user.first_name|default:f.user.username|escapejs }}', '{{ f.user.email|default:''|escapejs }}', '{{ f.funcionariorol_set.first.rol.id|default:'' }}', '{{ f.delegacion.id|default:'' }}', '{{ f.estado|escapejs }}', '{{ f.cargo_id }}', '{{ f.user.username|escapejs }}', '{{ f_partes.0|escapejs }}', '{{ f_partes.1|escapejs }}', '{{ f_partes.2|escapejs }}', '{{ f_partes.3|escapejs }}', '{{ f.get_rut|default:''|escapejs }}', '{{ f.identificador_institucional|escapejs }}', '{{ f.sector_id|default:'' }}', '{{ f.tratamiento }}')"
+                        onclick="editarRegistro('{{ f.id }}', '{{ f.user.first_name|default:f.user.username|escapejs }}', '{{ f.user.email|default:''|escapejs }}', '{{ f.funcionariorol_set.first.rol.id|default:'' }}', '{{ f.delegacion.id|default:'' }}', '{{ f.estado|escapejs }}', '{{ f.user.username|escapejs }}', '{{ f_partes.0|escapejs }}', '{{ f_partes.1|escapejs }}', '{{ f_partes.2|escapejs }}', '{{ f_partes.3|escapejs }}', '{{ f.get_rut|default:''|escapejs }}', '{{ f.tratamiento }}')"
                         title="Editar funcionario"
                         class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-all">
                   <i data-lucide="edit-3" class="w-4 h-4"></i>
@@ -145,7 +143,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="9" class="py-8 text-center text-slate-400 font-medium">
+            <td colspan="8" class="py-8 text-center text-slate-400 font-medium">
               No se encontraron usuarios para la búsqueda o filtro aplicado.
             </td>
           </tr>
@@ -208,19 +206,17 @@
 
 <!-- Modal Ver Detalle -->
 <div id="modal-ver" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-md max-h-[90vh] overflow-y-auto space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Consulta de Funcionario</h3>
       <button onclick="document.getElementById('modal-ver').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
     </div>
     <div class="space-y-3 text-xs">
-      <div><span class="font-bold text-slate-500">ID Institucional:</span> <span id="ver-id" class="font-mono font-bold text-slate-900"></span></div>
-      <div><span class="font-bold text-slate-500">Sección:</span> <span id="ver-seccion" class="text-slate-800"></span></div>
+      <div><span class="font-bold text-slate-500">ID:</span> <span id="ver-id" class="font-mono font-extrabold text-[#C41230]"></span></div>
       <div><span class="font-bold text-slate-500">Nombre Completo:</span> <span id="ver-nombre" class="font-bold text-slate-900"></span></div>
       <div><span class="font-bold text-slate-500">RUT:</span> <span id="ver-rut" class="font-mono font-bold text-slate-800"></span></div>
       <div><span class="font-bold text-slate-500">Usuario de acceso:</span> <span id="ver-usuario" class="font-mono text-slate-800"></span></div>
       <div><span class="font-bold text-slate-500">Correo Electrónico:</span> <span id="ver-correo" class="text-slate-800"></span></div>
-      <div><span class="font-bold text-slate-500">Cargo:</span> <span id="ver-cargo" class="text-slate-800"></span></div>
       <div><span class="font-bold text-slate-500">Rol:</span> <span id="ver-rol" class="font-bold text-slate-800"></span></div>
       <div><span class="font-bold text-slate-500">Delegación Asignada:</span> <span id="ver-del" class="text-slate-800"></span></div>
       <div><span class="font-bold text-slate-500">Estado:</span> <span id="ver-estado" class="font-bold"></span></div>
@@ -241,7 +237,7 @@
 
 <!-- Modal Crear Funcionario -->
 <div id="modal-crear" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Nuevo Funcionario</h3>
       <button onclick="document.getElementById('modal-crear').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
@@ -277,7 +273,7 @@
         <div class="rut-feedback"></div>
       </div>
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Tratamiento del saludo de AURA</label>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Preferencia de trato</label>
         <select name="tratamiento" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
           {% for value, label in funcionario_tratamientos %}
             <option value="{{ value }}" {% if value == 'neutral' %}selected{% endif %}>{{ label }}</option>
@@ -285,23 +281,9 @@
         </select>
       </div>
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">ID Institucional (opcional)</label>
-        <input type="text" name="identificador_contacto" maxlength="20" placeholder="Se autogenera si se deja vacío"
-               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
-      </div>
-      <div>
         <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico <span class="text-[#C41230]">*</span></label>
         <input type="email" name="correo" required placeholder="correo@dominio.cl"
                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
-      </div>
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Cargo *</label>
-        <select name="cargo_id" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
-          <option value="">Seleccionar cargo</option>
-          {% for cargo in cargos %}
-            <option value="{{ cargo.id }}">{{ cargo.nombre_cargo }}</option>
-          {% endfor %}
-        </select>
       </div>
       <div>
         <label class="block text-xs font-bold text-slate-700 mb-1">Rol *</label>
@@ -318,20 +300,11 @@
         <select id="create-del" name="delegacion_id" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
           <option value="">Sin delegación / Global</option>
           {% for d in delegaciones %}
-            <option value="{{ d.id }}">{{ d.get_codigo }} — {{ d.nombre }}</option>
+            <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}">{{ d.nombre }}</option>
           {% endfor %}
         </select>
       </div>
       {% endif %}
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Sección</label>
-        <select id="create-sector" name="sector_id" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
-          <option value="">Sin sección asignada</option>
-          {% for sector in sectores_contactos %}
-            <option value="{{ sector.id }}" data-delegacion="{{ sector.delegacion_id }}">{{ sector.delegacion.nombre }} · {{ sector.nombre }}</option>
-          {% endfor %}
-        </select>
-      </div>
       <div>
         <label class="block text-xs font-bold text-slate-700 mb-1">Estado</label>
         <select name="estado" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
@@ -351,7 +324,7 @@
 
 <!-- Modal Editar Funcionario -->
 <div id="modal-editar" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Editar Funcionario</h3>
       <button onclick="document.getElementById('modal-editar').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
@@ -392,7 +365,7 @@
         <div class="rut-feedback"></div>
       </div>
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Tratamiento del saludo de AURA</label>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Preferencia de trato</label>
         <select id="edit-tratamiento" name="tratamiento" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
           {% for value, label in funcionario_tratamientos %}
             <option value="{{ value }}">{{ label }}</option>
@@ -403,19 +376,6 @@
         <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico *</label>
         <input type="email" id="edit-correo" name="correo" required 
                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
-      </div>
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">RUT / ID institucional *</label>
-        <input type="text" id="edit-identificador" name="identificador_contacto" maxlength="20" required
-               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
-      </div>
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Cargo</label>
-        <select id="edit-cargo" name="cargo_id" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
-          {% for cargo in cargos %}
-            <option value="{{ cargo.id }}">{{ cargo.nombre_cargo }}</option>
-          {% endfor %}
-        </select>
       </div>
       <div>
         <label class="block text-xs font-bold text-slate-700 mb-1">Rol</label>
@@ -431,20 +391,11 @@
         <select id="edit-del" name="delegacion_id" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
           <option value="">Sin delegación / Global</option>
           {% for d in delegaciones %}
-            <option value="{{ d.id }}">{{ d.get_codigo }} — {{ d.nombre }}</option>
+            <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}">{{ d.nombre }}</option>
           {% endfor %}
         </select>
       </div>
       {% endif %}
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Sección</label>
-        <select id="edit-sector" name="sector_id" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
-          <option value="">Sin sección asignada</option>
-          {% for sector in sectores_contactos %}
-            <option value="{{ sector.id }}" data-delegacion="{{ sector.delegacion_id }}">{{ sector.delegacion.nombre }} · {{ sector.nombre }}</option>
-          {% endfor %}
-        </select>
-      </div>
       <div>
         <label class="block text-xs font-bold text-slate-700 mb-1">Estado</label>
         <select id="edit-estado" name="estado" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
@@ -496,16 +447,14 @@
     if (tip) tip.classList.add('hidden');
   }
 
-  function verDetalle(nombre, usuario, correo, cargo, rol, delegacion, estado, idInst, debeCambiarPw, rut, seccion) {
+  function verDetalle(nombre, usuario, correo, rol, delegacion, estado, idInst, debeCambiarPw, rut) {
     document.getElementById('ver-id').textContent = idInst || '—';
-    document.getElementById('ver-seccion').textContent = seccion || '—';
     document.getElementById('ver-nombre').textContent = nombre;
     if (document.getElementById('ver-rut')) {
       document.getElementById('ver-rut').textContent = rut || '—';
     }
     document.getElementById('ver-usuario').textContent = usuario;
     document.getElementById('ver-correo').textContent = correo;
-    document.getElementById('ver-cargo').textContent = cargo || '—';
     document.getElementById('ver-rol').textContent = rol;
     document.getElementById('ver-del').textContent = delegacion;
     document.getElementById('ver-estado').textContent = estado;
@@ -522,7 +471,7 @@
     document.getElementById('modal-ver').classList.remove('hidden');
   }
 
-  function editarRegistro(id, nombre, correo, rolId, delId, estado, cargoId, username, primerNombre, segundoNombre, apellidoPaterno, apellidoMaterno, rut, identificador, sectorId, tratamiento) {
+  function editarRegistro(id, nombre, correo, rolId, delId, estado, username, primerNombre, segundoNombre, apellidoPaterno, apellidoMaterno, rut, tratamiento) {
     document.getElementById('form-editar').action = `/gestion/usuarios/${id}/editar/`;
     if (document.getElementById('edit-username-readonly')) {
       document.getElementById('edit-username-readonly').value = username || '';
@@ -535,49 +484,19 @@
       document.getElementById('edit-func-rut').value = rut || '';
     }
     document.getElementById('edit-correo').value = correo;
-    document.getElementById('edit-identificador').value = identificador || '';
-    document.getElementById('edit-tratamiento').value = tratamiento || 'neutral';
-    if (rolId && document.getElementById('edit-rol')) {
-      document.getElementById('edit-rol').value = rolId;
-    }
-    if (document.getElementById('edit-del')) {
-      document.getElementById('edit-del').value = delId;
-    }
-    if (document.getElementById('edit-sector')) {
-      document.getElementById('edit-sector').value = sectorId || '';
-      filtrarSectoresContacto(document.getElementById('edit-sector'), delId);
-    }
-    if (cargoId && document.getElementById('edit-cargo')) {
-      document.getElementById('edit-cargo').value = cargoId;
-    }
-    document.getElementById('edit-estado').value = estado;
+
+    const setSelectSync = (elId, val) => {
+      const sel = document.getElementById(elId);
+      if (!sel) return;
+      sel.value = (val !== undefined && val !== null) ? String(val) : '';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    setSelectSync('edit-tratamiento', tratamiento || 'neutral');
+    if (rolId) setSelectSync('edit-rol', rolId);
+    setSelectSync('edit-del', delId || '');
+    setSelectSync('edit-estado', estado || 'Activo');
     document.getElementById('modal-editar').classList.remove('hidden');
-  }
-
-  function filtrarSectoresContacto(select, delegacionId) {
-    if (!select) return;
-    Array.from(select.options).forEach(function(option) {
-      if (!option.value) return;
-      const visible = !delegacionId || option.dataset.delegacion === delegacionId;
-      option.hidden = !visible;
-      if (!visible && option.selected) select.value = '';
-    });
-  }
-
-  const createDelegacion = document.getElementById('create-del');
-  const createSector = document.getElementById('create-sector');
-  if (createDelegacion && createSector) {
-    createDelegacion.addEventListener('change', function() {
-      filtrarSectoresContacto(createSector, this.value);
-    });
-    filtrarSectoresContacto(createSector, createDelegacion.value);
-  }
-  const editDelegacion = document.getElementById('edit-del');
-  const editSector = document.getElementById('edit-sector');
-  if (editDelegacion && editSector) {
-    editDelegacion.addEventListener('change', function() {
-      filtrarSectoresContacto(editSector, this.value);
-    });
   }
 </script>
 {% endblock %}

@@ -18,6 +18,21 @@ class SoftDeleteManager(models.Manager):
     def get_queryset(self):
         return SoftDeleteQuerySet(self.model, using=self._db).filter(deleted_at__isnull=True)
 
+def generar_codigo_secuencial(model_cls, prefix, pad=4, queryset=None):
+    """Genera el siguiente código secuencial único con formato `PREF-0001`."""
+    qs = queryset if queryset is not None else model_cls.all_objects.all()
+    usados = {
+        (c or '').strip().upper()
+        for c in qs.values_list('codigo', flat=True)
+    }
+    n = qs.count() + 1
+    while True:
+        cand = f"{prefix}{n:0{pad}d}"
+        if cand.upper() not in usados:
+            return cand
+        n += 1
+
+
 class BaseModel(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -34,4 +49,4 @@ class BaseModel(models.Model):
         super().delete()
 
     class Meta:
-        abstract = True
+        abstract = True

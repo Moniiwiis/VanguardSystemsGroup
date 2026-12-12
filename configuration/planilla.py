@@ -15,7 +15,7 @@ from configuration.models import ConfiguracionMeta, ItemMedicion, Periodo
 PLANILLA_ITEMS_FIJOS = [
     {
         'codigo': 'IT001',
-        'nombre': 'ATENCION DE USUARIO TELEFONO Y PRESENCIAL',
+        'nombre': 'Atención de usuario teléfono y presencial',
         'descripcion': 'Atenciones ciudadanas realizadas por vía telefónica o presencial.',
         'unidad': 'Cantidad',
         'ponderacion': 15.0,
@@ -26,7 +26,7 @@ PLANILLA_ITEMS_FIJOS = [
     },
     {
         'codigo': 'IT002',
-        'nombre': 'VISITAS, REUNIONES CON ORGANIZACIONES',
+        'nombre': 'Visitas, reuniones con organizaciones',
         'descripcion': 'Visitas en terreno y reuniones sostenidas con organizaciones comunitarias.',
         'unidad': 'Cantidad',
         'ponderacion': 15.0,
@@ -37,7 +37,7 @@ PLANILLA_ITEMS_FIJOS = [
     },
     {
         'codigo': 'IT003',
-        'nombre': 'CONFORMACION DE ORGANIZACIONES',
+        'nombre': 'Conformación de organizaciones',
         'descripcion': 'Apoyo y constitución formal de organizaciones comunitarias.',
         'unidad': 'Cantidad',
         'ponderacion': 25.0,
@@ -48,7 +48,7 @@ PLANILLA_ITEMS_FIJOS = [
     },
     {
         'codigo': 'IT004',
-        'nombre': 'GESTION DE TALLERES Y ACTIVIDADES',
+        'nombre': 'Gestión de talleres y actividades',
         'descripcion': 'Organización y ejecución de talleres y actividades territoriales.',
         'unidad': 'Cantidad',
         'ponderacion': 15.0,
@@ -59,7 +59,7 @@ PLANILLA_ITEMS_FIJOS = [
     },
     {
         'codigo': 'IT005',
-        'nombre': 'EMERGENCIA',
+        'nombre': 'Emergencia',
         'descripcion': 'Atención y respuesta oportuna ante contingencias o emergencias territoriales.',
         'unidad': 'Cantidad',
         'ponderacion': 5.0,
@@ -70,7 +70,7 @@ PLANILLA_ITEMS_FIJOS = [
     },
     {
         'codigo': 'IT006',
-        'nombre': 'SOLUCIONES AL INGRESO AL TUBO',
+        'nombre': 'Soluciones al ingreso al tubo',
         'descripcion': 'Porcentaje de requerimientos ingresados al Tubo que fueron solucionados.',
         'unidad': 'Porcentaje (%)',
         'ponderacion': 25.0,
@@ -81,18 +81,18 @@ PLANILLA_ITEMS_FIJOS = [
     },
     {
         'codigo': 'IT007',
-        'nombre': 'FELICITACIONES',
+        'nombre': 'Felicitaciones',
         'descripcion': 'Reconocimientos ciudadanos recibidos por la atención prestada (máximo 3).',
         'unidad': 'Cantidad',
         'ponderacion': 10.0,
         'meta_default': 3.0,
         'es_porcentaje': False,
         'grupo': 'bonus',
-        'subtitulo': 'MAX 3',
+        'subtitulo': 'Max 3',
     },
     {
         'codigo': 'IT008',
-        'nombre': 'RECLAMOS',
+        'nombre': 'Reclamos',
         'descripcion': 'Reclamos formales vinculados a la gestión realizada (penalización -30%).',
         'unidad': 'Cantidad',
         'ponderacion': -30.0,
@@ -220,7 +220,7 @@ def contar_felicitaciones_registradas(funcionario, periodo=None, item_obj=None, 
     """Cuenta todas las felicitaciones registradas para un funcionario en un período (sin tope)."""
     if not funcionario:
         return 0
-    from activities.models import Actividad, AtencionCiudadana
+    from activities.models import Actividad, AtencionCiudadana, FelicitacionReclamo
 
     if item_obj is None:
         item_obj = (
@@ -230,9 +230,11 @@ def contar_felicitaciones_registradas(funcionario, periodo=None, item_obj=None, 
 
     act_qs = Actividad.objects.filter(funcionario=funcionario)
     at_qs = AtencionCiudadana.objects.filter(usuario_responsable=funcionario.user, tipo_registro='felicitacion')
+    fr_qs = FelicitacionReclamo.objects.filter(funcionario=funcionario, tipo='felicitacion')
     if periodo:
         act_qs = act_qs.filter(periodo=periodo)
         at_qs = at_qs.filter(Q(periodo=periodo) | Q(periodo__isnull=True, fecha_registro__date__range=(periodo.fecha_inicio, periodo.fecha_termino)))
+        fr_qs = fr_qs.filter(Q(periodo=periodo) | Q(periodo__isnull=True, fecha_evento__range=(periodo.fecha_inicio, periodo.fecha_termino)))
     if exclude_actividad_id:
         act_qs = act_qs.exclude(id=exclude_actividad_id)
 
@@ -240,42 +242,46 @@ def contar_felicitaciones_registradas(funcionario, periodo=None, item_obj=None, 
     if item_obj is not None:
         q_act |= Q(item=item_obj)
     act_fel = act_qs.filter(q_act)
-    return act_fel.count() + at_qs.count()
+    return act_fel.count() + at_qs.count() + fr_qs.count()
 
 
 def _contar_felicitaciones(funcionario, periodo, item_obj):
-    from activities.models import Actividad, AtencionCiudadana, ValidacionEvidencia
+    from activities.models import Actividad, AtencionCiudadana, FelicitacionReclamo, ValidacionEvidencia
 
     act_qs = Actividad.objects.filter(funcionario=funcionario)
     at_qs = AtencionCiudadana.objects.filter(usuario_responsable=funcionario.user, tipo_registro='felicitacion')
+    fr_qs = FelicitacionReclamo.objects.filter(funcionario=funcionario, tipo='felicitacion')
     if periodo:
         act_qs = act_qs.filter(periodo=periodo)
         at_qs = at_qs.filter(Q(periodo=periodo) | Q(periodo__isnull=True, fecha_registro__date__range=(periodo.fecha_inicio, periodo.fecha_termino)))
+        fr_qs = fr_qs.filter(Q(periodo=periodo) | Q(periodo__isnull=True, fecha_evento__range=(periodo.fecha_inicio, periodo.fecha_termino)))
 
     act_fel = act_qs.filter(Q(tipo_registro='felicitacion') | Q(item=item_obj))
     valid_ids = ValidacionEvidencia.objects.filter(resultado__iexact='Aprobado').values_list('actividad_id', flat=True)
     if ValidacionEvidencia.objects.exists():
         act_fel = act_fel.filter(id__in=valid_ids)
 
-    return min(act_fel.count() + at_qs.count(), 3)
+    return min(act_fel.count() + at_qs.count() + fr_qs.count(), 3)
 
 
 def _contar_reclamos(funcionario, periodo, item_obj):
-    from activities.models import Actividad, AtencionCiudadana
+    from activities.models import Actividad, AtencionCiudadana, FelicitacionReclamo
 
     act_rec = Actividad.objects.filter(funcionario=funcionario, item=item_obj)
     at_rec = AtencionCiudadana.objects.filter(usuario_responsable=funcionario.user).filter(
         Q(tipo_atencion__nombre__icontains='reclamo') | Q(sub_atencion__nombre__icontains='reclamo')
     )
+    fr_rec = FelicitacionReclamo.objects.filter(funcionario=funcionario, tipo='reclamo')
     if periodo:
         act_rec = act_rec.filter(periodo=periodo)
         at_rec = at_rec.filter(Q(periodo=periodo) | Q(periodo__isnull=True, fecha_registro__date__range=(periodo.fecha_inicio, periodo.fecha_termino)))
-    return act_rec.count() + at_rec.count()
+        fr_rec = fr_rec.filter(Q(periodo=periodo) | Q(periodo__isnull=True, fecha_evento__range=(periodo.fecha_inicio, periodo.fecha_termino)))
+    return act_rec.count() + at_rec.count() + fr_rec.count()
 
 
 def _preload_planilla_batch(funcionarios, periodo, items_specs):
     """Precarga metas, ajustes, actividades, Tubo, felicitaciones y reclamos en ~7 consultas."""
-    from activities.models import Actividad, AtencionCiudadana, ValidacionEvidencia
+    from activities.models import Actividad, AtencionCiudadana, FelicitacionReclamo, ValidacionEvidencia
     from agenda.models import AjusteDesempenio, CompromisoAgenda
 
     func_ids = [f.id for f in funcionarios if f]
@@ -392,6 +398,19 @@ def _preload_planilla_batch(funcionarios, periodo, items_specs):
             at_rec = at_rec.filter(Q(periodo=periodo) | Q(periodo__isnull=True, fecha_registro__date__range=(periodo.fecha_inicio, periodo.fecha_termino)))
         for r in at_rec.values('usuario_responsable_id').annotate(c=Count('id')):
             rec_at_counts[r['usuario_responsable_id']] = r['c']
+
+    if func_ids:
+        fr_qs = FelicitacionReclamo.objects.filter(funcionario_id__in=func_ids)
+        if periodo:
+            fr_qs = fr_qs.filter(
+                Q(periodo=periodo) | Q(periodo__isnull=True, fecha_evento__range=(periodo.fecha_inicio, periodo.fecha_termino))
+            )
+        for r in fr_qs.values('funcionario_id', 'tipo').annotate(c=Count('id')):
+            fid_r = r['funcionario_id']
+            if r['tipo'] == 'felicitacion':
+                fel_act_counts[fid_r] = fel_act_counts.get(fid_r, 0) + r['c']
+            elif r['tipo'] == 'reclamo':
+                rec_act_counts[fid_r] = rec_act_counts.get(fid_r, 0) + r['c']
 
     return {
         'metas_por_func': metas_por_func,
@@ -536,11 +555,11 @@ def build_planilla_funcionario(funcionario, periodo=None, items_specs=None, batc
         'funcionario': funcionario,
         'periodo': periodo,
         'codigo_func': funcionario.identificador_institucional if funcionario else '—',
-        'nombre_func': funcionario.get_nombre_corto().upper() if funcionario else 'SIN FUNCIONARIO',
+        'nombre_func': funcionario.get_nombre_corto() if funcionario else 'Sin funcionario',
         'cargo_func': (
-            f"{funcionario.cargo.nombre_cargo.upper()}"
-            + (f" · {funcionario.delegacion.nombre.upper()}" if funcionario.delegacion else "")
-            if funcionario and funcionario.cargo else "MUNICIPALIDAD DE LA SERENA"
+            f"{funcionario.get_rol_nombre('Funcionario Municipal')}"
+            + (f" · {funcionario.delegacion.nombre}" if funcionario.delegacion else "")
+            if funcionario else "Municipalidad de La Serena"
         ),
         'umbral_minimo': int(umbral_min),
         'filas_base': filas_base,
@@ -728,12 +747,12 @@ def build_semaforo_equipo(funcionarios, periodo=None, items_specs=None):
         avance = float(planilla['total_final'])
         estado_sem = _clasificar_semaforo(avance, esperado)
 
-        area_lbl = func.cargo.nombre_cargo.upper() if func.cargo else 'SIN CARGO'
+        area_lbl = func.get_rol_nombre('Sin rol')
         filas.append({
             'funcionario_id': func.id,
             'area': area_lbl,
             'delegacion': func.delegacion.nombre if func.delegacion else 'Global',
-            'responsable': func.get_nombre_corto().upper(),
+            'responsable': func.get_nombre_corto(),
             'licencias_display': _fmt_aj(aj['licencias']),
             'vacaciones_display': _fmt_aj(aj['vacaciones']),
             'emergencias': _fmt_aj(aj['emergencias']),
@@ -746,6 +765,7 @@ def build_semaforo_equipo(funcionarios, periodo=None, items_specs=None):
             'avance': avance,
             'avance_display': f"{avance:.1f}%".replace('.', ','),
             'semaforo': estado_sem,
+            'semaforo_display': {'VERDE': 'Verde', 'AMBAR': 'Ámbar', 'ROJO': 'Rojo'}.get(estado_sem, estado_sem),
         })
 
     filas.sort(key=lambda r: (-r['avance'], r['responsable']))
@@ -768,6 +788,9 @@ def build_semaforo_equipo(funcionarios, periodo=None, items_specs=None):
             'avance': avg_avance,
             'avance_display': f"{avg_avance:.2f}%".replace('.', ','),
             'semaforo': _clasificar_semaforo(avg_avance, avg_objetivo),
+            'semaforo_display': {'VERDE': 'Verde', 'AMBAR': 'Ámbar', 'ROJO': 'Rojo'}.get(
+                _clasificar_semaforo(avg_avance, avg_objetivo), _clasificar_semaforo(avg_avance, avg_objetivo)
+            ),
         },
     }
 

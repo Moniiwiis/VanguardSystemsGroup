@@ -129,6 +129,11 @@ urlpatterns = [
     path('gestion/tubo/sector/<int:compromiso_id>/validar-evidencia/', views.gestion_tubo_sector_validar_evidencia, name='gestion_tubo_sector_validar_evidencia'),
     path('gestion/tubo/sector/<int:compromiso_id>/evidencia/', views.gestion_tubo_sector_subir_evidencia, name='gestion_tubo_sector_subir_evidencia'),
     path('gestion/tubo/sector/<int:compromiso_id>/eliminar/', views.gestion_tubo_sector_eliminar, name='gestion_tubo_sector_eliminar'),
+
+    # 16. Felicitaciones y Reclamos (Gestión Territorial conectado a Reportes)
+    path('gestion/felicitaciones-reclamos/', views.gestion_felicitaciones_reclamos, name='gestion_felicitaciones_reclamos'),
+    path('gestion/felicitaciones-reclamos/<int:reg_id>/editar/', views.gestion_felicitaciones_reclamos_editar, name='gestion_felicitaciones_reclamos_editar'),
+    path('gestion/felicitaciones-reclamos/<int:reg_id>/eliminar/', views.gestion_felicitaciones_reclamos_eliminar, name='gestion_felicitaciones_reclamos_eliminar'),
 ]
 
 from django.views.static import serve

@@ -5,7 +5,7 @@
     Mostrando {{ page_obj.start_index|default:0 }} a {{ page_obj.end_index|default:0 }} de {{ total_registros|default:page_obj.paginator.count }} registros
   </div>
   
-  <div class="flex items-center gap-1.5 flex-nowrap whitespace-nowrap overflow-x-auto max-w-full">
+  <div class="flex items-center gap-1.5 flex-wrap max-w-full">
     {% if page_obj.has_previous %}
       <a href="?{% if query_params %}{{ query_params }}&{% else %}{% if q %}q={{ q }}&{% endif %}{% if filtro_estado %}estado={{ filtro_estado }}&{% endif %}{% if orden %}orden={{ orden }}&{% endif %}{% if page_size %}page_size={{ page_size }}&{% endif %}{% endif %}page={{ page_obj.previous_page_number }}"
          class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-bold transition-all shadow-sm">

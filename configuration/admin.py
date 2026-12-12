@@ -31,8 +31,8 @@ class ConfiguracionMetaAdmin(BaseScopedModelAdmin):
 
 @admin.register(AreaApoyo)
 class AreaApoyoAdmin(BaseScopedModelAdmin):
-    list_display = ('codigo', 'nombre', 'tipo', 'estado')
-    search_fields = ('codigo', 'nombre', 'tipo')
+    list_display = ('codigo', 'nombre', 'tipo', 'telefono', 'estado')
+    search_fields = ('codigo', 'nombre', 'tipo', 'telefono')
     list_filter = ('tipo', 'estado')
 
     def get_queryset(self, request):
@@ -42,7 +42,6 @@ class AreaApoyoAdmin(BaseScopedModelAdmin):
         if hasattr(request.user, 'funcionario') and request.user.funcionario.delegacion:
             return qs.filter(
                 models.Q(funcionario__delegacion=request.user.funcionario.delegacion) |
-                models.Q(item__cargo=request.user.funcionario.cargo) |
                 models.Q(funcionario=request.user.funcionario)
             ).distinct()
         return qs

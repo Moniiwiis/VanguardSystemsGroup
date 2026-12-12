@@ -133,9 +133,7 @@ class Actividad(BaseModel):
 
     def save(self, *args, **kwargs):
         if not self.codigo_evidencia_unico:
-            fecha_str = timezone.now().strftime('%Y%m%d')
-            uid = uuid.uuid4().hex[:6].upper()
-            self.codigo_evidencia_unico = f"EVI-{fecha_str}-{uid}"
+            self.codigo_evidencia_unico = generar_codigo_unico('EVI', 'evidencia')
         self._evaluar_puntaje()
         super().save(*args, **kwargs)
 
@@ -205,9 +203,21 @@ class AtencionSocialGestion(BaseModel):
         return f"Gestión {self.numero_gestion} - Actividad {self.actividad.codigo_evidencia_unico}"
 
 class TipoGestion(BaseModel):
+    codigo = models.CharField(max_length=20, null=True, blank=True)
     nombre = models.CharField(max_length=100)
     descripcion = models.TextField(null=True, blank=True)
     estado = models.CharField(max_length=20, default='Activo')
+
+    def get_codigo(self):
+        if self.codigo:
+            return self.codigo
+        return f"TG{self.id:03d}" if self.id else "TG001"
+
+    def save(self, *args, **kwargs):
+        if not self.codigo:
+            from core.models import generar_codigo_secuencial
+            self.codigo = generar_codigo_secuencial(TipoGestion, 'TG', pad=3)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.nombre
@@ -239,6 +249,18 @@ class OrganizacionComunitaria(BaseModel):
         ('secretario', 'Secretario'),
     ]
 
+    TIPO_PREFIJO_MAP = {
+        'Junta de Vecinos': 'JJVV',
+        'Club de Adulto Mayor': 'CAM',
+        'Organización Deportiva': 'DEP',
+        'Centro de Madres': 'CMA',
+        'Comité de Vecinos/Seguridad': 'CVS',
+        'Agrupación Cultural/Juvenil': 'ACJ',
+        'Comité de Vivienda/APR': 'APR',
+        'Otra Organización Funcional': 'ORG',
+    }
+
+    codigo = models.CharField(max_length=30, unique=True, null=True, blank=True, verbose_name="Código Identificador")
     nombre = models.CharField(max_length=200)
     tipo_organizacion = models.CharField(max_length=100, choices=TIPO_CHOICES, default='Junta de Vecinos')
     domicilio_legal = models.CharField(max_length=250, null=True, blank=True)
@@ -296,7 +318,26 @@ class OrganizacionComunitaria(BaseModel):
             if not ok_sede:
                 raise ValidationError({'direccion_sede': err_sede})
 
+    def get_codigo_prefijo(self):
+        return self.TIPO_PREFIJO_MAP.get(self.tipo_organizacion, 'ORG')
+
+    def get_codigo(self):
+        if self.codigo:
+            return self.codigo
+        return f"{self.get_codigo_prefijo()}-{(self.id or 0):06d}"
+
+    def _generar_codigo_unico(self):
+        import random
+        prefijo = self.get_codigo_prefijo()
+        for _ in range(30):
+            cand = f"{prefijo}-{random.randint(0, 999999):06d}"
+            if not OrganizacionComunitaria.all_objects.filter(codigo=cand).exists():
+                return cand
+        return f"{prefijo}-{uuid.uuid4().hex[:6].upper()}"
+
     def save(self, *args, **kwargs):
+        if not self.codigo:
+            self.codigo = self._generar_codigo_unico()
         if self.sector:
             if not self.territorio:
                 self.territorio = self.sector.nombre
@@ -314,6 +355,7 @@ class OrganizacionComunitaria(BaseModel):
         ordering = ['nombre']
 
 class Vecino(BaseModel):
+    codigo = models.CharField(max_length=20, unique=True, null=True, blank=True)
     nombre = models.CharField(max_length=150)
     primer_nombre = models.CharField(max_length=50, blank=True, default='')
     segundo_nombre = models.CharField(max_length=50, blank=True, default='')
@@ -325,7 +367,6 @@ class Vecino(BaseModel):
     delegacion = models.ForeignKey("accounts.Delegacion", on_delete=models.SET_NULL, null=True, blank=True)
     sector = models.ForeignKey("accounts.Sector", on_delete=models.SET_NULL, null=True, blank=True, related_name='vecinos')
     territorio = models.CharField(max_length=100, null=True, blank=True)
-    tipo_gestion = models.ForeignKey(TipoGestion, on_delete=models.SET_NULL, null=True, blank=True)
     estado = models.CharField(max_length=20, default='Activo')
 
     def get_partes_nombre(self):
@@ -354,8 +395,16 @@ class Vecino(BaseModel):
             if not ok_dir:
                 raise ValidationError({'direccion': err_dir})
 
+    def get_codigo(self):
+        if self.codigo:
+            return self.codigo
+        return f"VEC{self.id:03d}" if self.id else "VEC001"
+
     def save(self, *args, **kwargs):
+        from core.models import generar_codigo_secuencial
         from core.utils import construir_nombre_completo, validar_rut
+        if not self.codigo:
+            self.codigo = generar_codigo_secuencial(Vecino, 'VEC', pad=3)
         if self.primer_nombre or self.apellido_paterno:
             compuesto = construir_nombre_completo(
                 self.primer_nombre,
@@ -386,6 +435,7 @@ class Vecino(BaseModel):
 
 class AtencionCiudadana(BaseModel):
     codigo_atencion = models.CharField(max_length=50, unique=True, blank=True)
+    codigo_tubo = models.CharField(max_length=50, unique=True, null=True, blank=True)
     solicitante = models.CharField(max_length=150)
     vecino = models.ForeignKey(Vecino, on_delete=models.SET_NULL, null=True, blank=True)
     organizacion = models.ForeignKey(OrganizacionComunitaria, on_delete=models.SET_NULL, null=True, blank=True, related_name='atenciones')
@@ -403,7 +453,7 @@ class AtencionCiudadana(BaseModel):
     usuario_responsable = models.ForeignKey("auth.User", on_delete=models.RESTRICT)
     creado_por = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name='atenciones_creadas', verbose_name="Creado por")
     fecha_registro = models.DateTimeField(auto_now_add=True)
-    estado = models.CharField(max_length=30, default='Registrada')
+    estado = models.CharField(max_length=30, default='Pendiente')
     actividad = models.ForeignKey(Actividad, on_delete=models.SET_NULL, null=True, blank=True, related_name='atenciones')
     # ── Tipo de registro propagado a la Actividad auto-creada ──
     tipo_registro = models.CharField(
@@ -423,10 +473,13 @@ class AtencionCiudadana(BaseModel):
     def get_evidencia_codigo(self):
         if self.actividad and self.actividad.codigo_evidencia_unico:
             return self.actividad.codigo_evidencia_unico
-        return f"EVI-{self.codigo_atencion.replace('AT-', '')}"
+        sufijo = _extraer_sufijo_codigo(self.codigo_atencion)
+        return f"EVI-{sufijo}" if sufijo else ""
 
     def get_codigo_tubo(self):
-        return f"TUB-{self.id:05d}" if self.id else "TUB-00000"
+        if self.codigo_tubo:
+            return self.codigo_tubo
+        return f"TUB-{(self.id or 0):06d}"
 
     def estado_evidencia(self):
         if self.actividad:
@@ -439,19 +492,16 @@ class AtencionCiudadana(BaseModel):
         return self.actividad.tiene_evidencias_completas()
 
     def save(self, *args, **kwargs):
-        is_new = self.id is None
         if not self.codigo_atencion:
-            year = timezone.now().year
-            last = AtencionCiudadana.all_objects.order_by('-id').first()
-            next_num = (last.id + 1) if last else 1
-            uid = uuid.uuid4().hex[:4].upper()
-            self.codigo_atencion = f"AT-{year}-{next_num:04d}-{uid}"
+            self.codigo_atencion = generar_codigo_unico('ATN', 'atencion')
+        if self.va_a_tubo and not self.codigo_tubo:
+            self.codigo_tubo = codigo_tubo_para_atencion(self)
         if not self.creado_por and self.usuario_responsable:
             self.creado_por = self.usuario_responsable
         if not self.periodo_id:
-            from core.utils import buscar_periodo_para_fecha
-            ref_fecha = self.fecha_compromiso or timezone.localdate()
-            self.periodo = buscar_periodo_para_fecha(ref_fecha)
+            from core.utils import buscar_periodo_exacto_para_fecha
+            ref_fecha = self.fecha_compromiso if (self.va_a_tubo and self.fecha_compromiso) else timezone.localdate()
+            self.periodo = buscar_periodo_exacto_para_fecha(ref_fecha)
         super().save(*args, **kwargs)
 
         if not self.actividad_id:
@@ -464,6 +514,133 @@ class AtencionCiudadana(BaseModel):
         db_table = 'activities_citizen_request'
         verbose_name = "Citizen Request"
         verbose_name_plural = "Citizen Requests"
+
+
+class FelicitacionReclamo(BaseModel):
+    """Registro territorial dedicado de Felicitaciones (IT007) y Reclamos (IT008) conectado a Reportes."""
+
+    TIPO_CHOICES = [
+        ('felicitacion', 'Felicitación'),
+        ('reclamo', 'Reclamo'),
+    ]
+    ORIGEN_CHOICES = [
+        ('EXT', 'Externo (Vecino / JJVV)'),
+        ('INT', 'Interno (Municipal)'),
+    ]
+
+    codigo = models.CharField(max_length=20, unique=True, blank=True)
+    tipo = models.CharField(max_length=20, choices=TIPO_CHOICES, default='felicitacion')
+    item = models.ForeignKey("configuration.ItemMedicion", on_delete=models.RESTRICT, related_name='felicitaciones_reclamos')
+    delegacion = models.ForeignKey("accounts.Delegacion", on_delete=models.RESTRICT, related_name='felicitaciones_reclamos')
+    periodo = models.ForeignKey("configuration.Periodo", on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos')
+    funcionario = models.ForeignKey("accounts.Funcionario", on_delete=models.RESTRICT, related_name='felicitaciones_reclamos')
+    creado_por = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos_creados')
+    solicitante = models.CharField(max_length=150)
+    vecino = models.ForeignKey(Vecino, on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos')
+    organizacion = models.ForeignKey(OrganizacionComunitaria, on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos')
+    telefono_contacto = models.CharField(max_length=30, null=True, blank=True)
+    origen = models.CharField(max_length=10, choices=ORIGEN_CHOICES, default='EXT')
+    fecha_evento = models.DateField(default=timezone.localdate)
+    descripcion = models.TextField()
+    observaciones = models.TextField(null=True, blank=True)
+    archivo_respaldo = models.FileField(upload_to='felicitaciones_reclamos/', null=True, blank=True)
+
+    def get_codigo(self):
+        if self.codigo:
+            return self.codigo
+        pref = 'FEL' if self.tipo == 'felicitacion' else 'REC'
+        return f"{pref}-{(self.id or 0):06d}"
+
+    def _generar_codigo_unico(self):
+        import random
+        pref = 'FEL' if self.tipo == 'felicitacion' else 'REC'
+        for _ in range(40):
+            cand = f"{pref}-{random.randint(100000, 999999):06d}"
+            if not FelicitacionReclamo.all_objects.filter(codigo=cand).exists():
+                return cand
+        return f"{pref}-{uuid.uuid4().hex[:6].upper()}"
+
+    def save(self, *args, **kwargs):
+        from configuration.models import ItemMedicion
+        if self.item_id:
+            cod_it = (self.item.codigo or '').strip().upper()
+            nom_it = (self.item.nombre_item or '').strip().lower()
+            if cod_it == 'IT008' or 'reclamo' in nom_it:
+                self.tipo = 'reclamo'
+            elif cod_it == 'IT007' or 'felicitacion' in nom_it:
+                self.tipo = 'felicitacion'
+        else:
+            target_cod = 'IT008' if self.tipo == 'reclamo' else 'IT007'
+            it_match = ItemMedicion.all_objects.filter(codigo__iexact=target_cod).first()
+            if it_match:
+                self.item = it_match
+
+        if not self.codigo:
+            self.codigo = self._generar_codigo_unico()
+        if not self.periodo_id:
+            from core.utils import buscar_periodo_exacto_para_fecha
+            ref_fecha = self.fecha_evento or timezone.localdate()
+            self.periodo = buscar_periodo_exacto_para_fecha(ref_fecha)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.get_codigo()} - {self.get_tipo_display()} ({self.solicitante})"
+
+    class Meta:
+        db_table = 'activities_felicitacion_reclamo'
+        verbose_name = "Felicitación o Reclamo"
+        verbose_name_plural = "Felicitaciones y Reclamos"
+        ordering = ['-fecha_evento', '-id']
+
+
+def _extraer_sufijo_codigo(codigo):
+    """Extrae los 6 dígitos aleatorios (o sufijo tras el prefijo ATN/TUB/EVI/SEC) de un código institucional."""
+    import re
+    raw = (codigo or '').strip()
+    m = re.match(r'^(?:ATN|TUB|EVI|SEC)-?(.+)$', raw, flags=re.IGNORECASE)
+    if m:
+        return m.group(1).lstrip('-')
+    if '-' in raw:
+        return raw.split('-', 1)[1]
+    return raw
+
+
+def _codigo_existe(codigo, kind):
+    """Verifica unicidad transversal de códigos institucionales."""
+    if kind == 'tubo':
+        from agenda.models import CompromisoAgenda
+        return (
+            AtencionCiudadana.all_objects.filter(codigo_tubo=codigo).exists()
+            or CompromisoAgenda.all_objects.filter(codigo_tubo=codigo).exists()
+        )
+    if kind == 'atencion':
+        sufijo = _extraer_sufijo_codigo(codigo)
+        return (
+            AtencionCiudadana.all_objects.filter(codigo_atencion=codigo).exists()
+            or Actividad.all_objects.filter(codigo_evidencia_unico=f"EVI-{sufijo}").exists()
+        )
+    return Actividad.all_objects.filter(codigo_evidencia_unico=codigo).exists()
+
+
+def generar_codigo_unico(prefijo, kind, fecha=None):
+    """Genera un identificador `PREFIJO-XXXXXX` único con 6 dígitos numéricos aleatorios."""
+    import random
+    for _ in range(40):
+        uid = f"{random.randint(100000, 999999):06d}"
+        candidato = f"{prefijo}-{uid}"
+        if not _codigo_existe(candidato, kind):
+            return candidato
+    return f"{prefijo}-{uuid.uuid4().hex[:6].upper()}"
+
+
+def codigo_tubo_para_atencion(atencion):
+    """Genera `TUB-XXXXXX` enlazado con los mismos dígitos aleatorios de `codigo_atencion`."""
+    sufijo = _extraer_sufijo_codigo(getattr(atencion, 'codigo_atencion', ''))
+    if sufijo:
+        candidato = f"TUB-{sufijo}"
+        if not _codigo_existe(candidato, 'tubo'):
+            return candidato
+    return generar_codigo_unico('TUB', 'tubo')
 
 
 def _crear_actividad_soporte(
@@ -479,12 +656,13 @@ def _crear_actividad_soporte(
     tipo_registro='accion',
     va_a_tubo=False,
     item_preferido=None,
+    codigo_evidencia_preferido=None,
 ):
     """Crea una Actividad con sus dependencias mínimas garantizadas (Funcionario, Periodo, ItemMedicion)."""
     import datetime
     from django.utils import timezone
     from configuration.models import Periodo, ItemMedicion
-    from accounts.models import Funcionario, FuncionarioRol, Delegacion, Cargo
+    from accounts.models import Funcionario, FuncionarioRol, Delegacion
     from django.contrib.auth.models import User
 
     if not func and delegacion:
@@ -494,15 +672,11 @@ def _crear_actividad_soporte(
     if not func:
         del_obj = delegacion or Delegacion.objects.first()
         if not del_obj:
-            del_obj = Delegacion.objects.create(nombre="Delegación Centro", codigo="DEL01", estado="Activa")
-        cargo_obj = Cargo.objects.first()
-        if not cargo_obj:
-            cargo_obj = Cargo.objects.create(nombre_cargo="Operador Territorial", estado="Activo")
+            del_obj = Delegacion.objects.create(nombre="Delegación Centro", codigo="DEL001", estado="Activa")
         user_obj = fallback_user or User.objects.filter(is_superuser=True).first() or User.objects.first()
         func = Funcionario.objects.create(
             user=user_obj,
             identificador_institucional=f"FUNC-{user_obj.id if user_obj else 1:04d}",
-            cargo=cargo_obj,
             delegacion=del_obj,
             estado="Activo",
         )
@@ -539,9 +713,9 @@ def _crear_actividad_soporte(
         elif hoy > periodo.fecha_termino:
             fecha_act = periodo.fecha_termino
 
-    fecha_str = timezone.now().strftime('%Y%m%d')
-    uid = uuid.uuid4().hex[:6].upper()
-    cod_evi = f"EVI-{fecha_str}-{uid}"
+    cod_evi = (codigo_evidencia_preferido or '').strip()
+    if not cod_evi or Actividad.all_objects.filter(codigo_evidencia_unico=cod_evi).exists():
+        cod_evi = generar_codigo_unico('EVI', 'evidencia')
 
     es_delegado = False
     if func:
@@ -583,6 +757,8 @@ def get_or_create_actividad_para_atencion(atencion):
         or (atencion.vecino.telefono if atencion.vecino else None)
         or (atencion.organizacion.telefono_contacto if atencion.organizacion else None)
     )
+    sufijo_at = _extraer_sufijo_codigo(atencion.codigo_atencion)
+    cod_evi_pref = f"EVI-{sufijo_at}" if sufijo_at else None
     actividad = _crear_actividad_soporte(
         func=func,
         delegacion=atencion.delegacion,
@@ -595,8 +771,19 @@ def get_or_create_actividad_para_atencion(atencion):
         tipo_registro=getattr(atencion, 'tipo_registro', 'accion') or 'accion',
         va_a_tubo=getattr(atencion, 'va_a_tubo', False),
         item_preferido=getattr(atencion, 'item', None),
+        codigo_evidencia_preferido=cod_evi_pref,
     )
-    AtencionCiudadana.all_objects.filter(id=atencion.id).update(actividad=actividad)
+    updates = {'actividad': actividad}
+    if not atencion.periodo_id and actividad.periodo_id:
+        from core.utils import buscar_periodo_exacto_para_fecha
+        ref_fecha = atencion.fecha_compromiso if (atencion.va_a_tubo and atencion.fecha_compromiso) else (
+            atencion.created_at.date() if atencion.created_at else timezone.localdate()
+        )
+        per_match = buscar_periodo_exacto_para_fecha(ref_fecha)
+        if per_match:
+            updates['periodo'] = per_match
+            atencion.periodo = per_match
+    AtencionCiudadana.all_objects.filter(id=atencion.id).update(**updates)
     atencion.actividad = actividad
     return actividad
 
@@ -612,6 +799,8 @@ def get_or_create_actividad_para_compromiso(compromiso):
     from agenda.models import CompromisoAgenda
     func = compromiso.responsable if compromiso.responsable_id else None
     del_nombre = compromiso.delegacion.nombre if compromiso.delegacion_id else 'Delegación Municipal'
+    sufijo_comp = _extraer_sufijo_codigo(compromiso.get_codigo_tubo())
+    cod_evi_pref = f"EVI-{sufijo_comp}" if sufijo_comp else None
     actividad = _crear_actividad_soporte(
         func=func,
         delegacion=compromiso.delegacion,
@@ -622,7 +811,19 @@ def get_or_create_actividad_para_compromiso(compromiso):
         contacto_telefono=None,
         tipo_registro='accion',
         va_a_tubo=True,
+        item_preferido=getattr(compromiso, 'item', None),
+        codigo_evidencia_preferido=cod_evi_pref,
     )
-    CompromisoAgenda.all_objects.filter(id=compromiso.id).update(actividad_origen=actividad)
+    updates = {'actividad_origen': actividad}
+    if not compromiso.periodo_id and actividad.periodo_id:
+        from core.utils import buscar_periodo_exacto_para_fecha
+        ref_fecha = compromiso.fecha_comprometida or (
+            compromiso.created_at.date() if compromiso.created_at else timezone.localdate()
+        )
+        per_match = buscar_periodo_exacto_para_fecha(ref_fecha)
+        if per_match:
+            updates['periodo'] = per_match
+            compromiso.periodo = per_match
+    CompromisoAgenda.all_objects.filter(id=compromiso.id).update(**updates)
     compromiso.actividad_origen = actividad
     return actividad

@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
-from accounts.models import Cargo, Delegacion, Funcionario, Sector
+from accounts.models import Delegacion, Funcionario, Rol
 from core.context_processors import global_context
 from .models import ChatContactPreference, ChatMessage
 from .services import (
@@ -40,7 +40,7 @@ def _employee_details(user_ids):
         employee.user_id: employee
         for employee in Funcionario.objects.filter(
             user_id__in=user_ids,
-        ).select_related('cargo', 'sector', 'delegacion')
+        ).select_related('delegacion').prefetch_related('funcionariorol_set__rol')
     }
 
 
@@ -173,8 +173,8 @@ def chat_room(request):
             conversation_title = display_name or _user_label(direct_contact)
             direct_employee = employee_details.get(direct_contact.pk)
             cargo = (
-                direct_employee.cargo.nombre_cargo
-                if direct_employee and direct_employee.cargo_id
+                direct_employee.get_rol_nombre('Funcionario')
+                if direct_employee
                 else 'Funcionario'
             )
             delegation = (
@@ -196,7 +196,7 @@ def chat_room(request):
             and can_contact_user(request.user, direct_contact, actor_access=access)
         )
     )
-    cargos_filtro = Cargo.objects.order_by('nombre_cargo')
+    cargos_filtro = Rol.objects.filter(estado='Activo').exclude(nombre_rol__icontains='cliente').order_by('nombre_rol')
     can_filter_delegaciones = access['es_admin'] or access['es_global']
     delegaciones_filtro = Delegacion.objects.filter(estado='Activa').order_by('id') if can_filter_delegaciones else []
     delegacion_seleccionada_chat = None
@@ -457,12 +457,10 @@ def contacts_feed(request):
             'rut': contact.identificador_institucional,
             'nombre': contact.user.first_name,
             'apellido': contact.user.last_name,
-            'cargo': contact.cargo.nombre_cargo if contact.cargo_id else '',
-            'seccion': contact.sector.nombre if contact.sector_id else '',
+            'cargo': contact.get_rol_nombre('Funcionario'),
+            'seccion': '',
             'delegacion': contact.delegacion.nombre if contact.delegacion_id else 'Global',
-            'rol': contact.funcionariorol_set.first().rol.nombre_rol
-            if contact.funcionariorol_set.exists()
-            else 'Funcionario',
+            'rol': contact.get_rol_nombre('Funcionario'),
             'puede_contactar': can_contact_user(
                 request.user,
                 contact,

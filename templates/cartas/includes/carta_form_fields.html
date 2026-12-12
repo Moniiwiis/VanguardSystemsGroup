@@ -2,7 +2,9 @@
   <div class="rounded-xl bg-red-50 border border-red-200 p-3 text-xs font-bold text-red-700">{{ form_carta.non_field_errors }}</div>
 {% endif %}
 
-{% if not carta and not delegacion_activa and permisos.es_admin %}
+{% if delegacion_activa or carta.delegacion %}
+  {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" delegacion=carta.delegacion delegacion_alt=delegacion_activa %}
+{% elif not carta and not delegacion_activa and permisos.es_admin %}
   <div class="space-y-1">
     <label for="id_delegacion_carta_modal" class="block text-xs font-extrabold text-slate-700">
       Delegación <span class="text-[#C41230]">*</span>
@@ -11,8 +13,8 @@
             class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
       <option value="">Selecciona una delegación...</option>
       {% for d in delegaciones_form_cartas|default:delegaciones_cartas %}
-        <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
-          {{ d.get_codigo }} — {{ d.nombre }}
+        <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
+          {{ d.nombre }}
         </option>
       {% endfor %}
     </select>

@@ -100,7 +100,7 @@
           <tbody class="divide-y divide-slate-100 font-medium">
           {% for it in items %}
           <tr class="hover:bg-slate-50/70 transition-colors">
-            <td class="py-3.5 px-6 font-mono font-bold text-slate-900">{{ it.get_codigo }}</td>
+            <td class="py-3.5 px-6 font-mono font-extrabold text-[#C41230] whitespace-nowrap">{{ it.get_codigo }}</td>
             <td class="py-3.5 px-6 font-bold text-slate-900">{{ it.nombre_item }}</td>
             <td class="py-3.5 px-6 text-slate-600">{{ it.descripcion|default:"Sin descripción" }}</td>
             <td class="py-3.5 px-6">
@@ -191,10 +191,9 @@
         <select name="trimestre" onchange="this.form.submit()"
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
           <option value="">Trimestre: Todos</option>
-          <option value="1" {% if trimestre_per == '1' %}selected{% endif %}>T1 (Ene–Mar)</option>
-          <option value="2" {% if trimestre_per == '2' %}selected{% endif %}>T2 (Abr–Jun)</option>
-          <option value="3" {% if trimestre_per == '3' %}selected{% endif %}>T3 (Jul–Sep)</option>
-          <option value="4" {% if trimestre_per == '4' %}selected{% endif %}>T4 (Oct–Dic)</option>
+          {% for val_q, lbl_q in trimestre_opciones %}
+            <option value="{{ val_q }}" {% if trimestre_per == val_q %}selected{% endif %}>{{ lbl_q }}</option>
+          {% endfor %}
         </select>
 
         <label class="flex items-center gap-2 text-xs font-semibold text-slate-600">
@@ -225,6 +224,7 @@
         <table class="w-full text-left text-xs text-slate-700">
           <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
             <tr>
+              <th class="py-2.5 px-4 whitespace-nowrap">Código</th>
               <th class="py-2.5 px-4">Período</th>
               <th class="py-2.5 px-4">Trimestre</th>
               <th class="py-2.5 px-4">Fecha de Inicio</th>
@@ -237,6 +237,7 @@
           <tbody class="divide-y divide-slate-100 font-medium">
           {% for p in periodos %}
           <tr class="hover:bg-slate-50/70 transition-colors">
+            <td class="py-3 px-6 font-mono font-extrabold text-[#C41230] whitespace-nowrap">{{ p.get_codigo }}</td>
             <td class="py-3 px-6 font-bold text-slate-900">{{ p }}</td>
             <td class="py-3 px-6">
               <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-50 text-[#C41230] border border-red-200/80">{{ p.get_trimestre_label }}</span>
@@ -272,7 +273,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="7" class="py-6 text-center text-slate-400">No hay fechas de medición registradas para los filtros aplicados.</td>
+            <td colspan="8" class="py-6 text-center text-slate-400">No hay fechas de medición registradas para los filtros aplicados.</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -331,7 +332,7 @@
 
 <!-- Modal Crear Fecha / Período de Medición -->
 <div id="modal-crear-periodo" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 w-full max-w-md max-h-[92vh] overflow-y-auto space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <div>
         <h3 class="text-base font-extrabold text-slate-900">Nueva Fecha / Período de Medición</h3>
@@ -400,7 +401,7 @@
 
 <!-- Modal Editar Fecha / Período de Medición -->
 <div id="modal-editar-periodo" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 w-full max-w-md max-h-[92vh] overflow-y-auto space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <div>
         <h3 class="text-base font-extrabold text-slate-900">Editar Fecha / Período de Medición</h3>
@@ -470,7 +471,7 @@
 
 <!-- Modal Ver Detalle -->
 <div id="modal-ver" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-md space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Consulta de Ítem</h3>
       <button onclick="document.getElementById('modal-ver').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
@@ -490,7 +491,7 @@
 
 <!-- Modal Crear Ítem -->
 <div id="modal-crear" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-md space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Nuevo Ítem de Medición</h3>
       <button onclick="document.getElementById('modal-crear').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
@@ -526,7 +527,7 @@
 
 <!-- Modal Editar Ítem -->
 <div id="modal-editar" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-md space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Editar Ítem de Medición</h3>
       <button onclick="document.getElementById('modal-editar').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
@@ -568,6 +569,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ periodos_rangos_existentes|json_script:"periodos-rangos-existentes" }}
 <script>
   function verDetalle(codigo, nombre, desc, estado) {
     document.getElementById('ver-codigo').textContent = codigo;
@@ -645,7 +647,7 @@
       const corridos = (p1 && p2) ? (Math.round((Date.UTC(p2.y, p2.m - 1, p2.d) - Date.UTC(p1.y, p1.m - 1, p1.d)) / 86400000) + 1) : 0;
       const habiles = (window.SGR_CALENDAR && window.SGR_CALENDAR.contarDiasHabiles) ? window.SGR_CALENDAR.contarDiasHabiles(f1, f2) : corridos;
       const qLabel = (window.SGR_CALENDAR && window.SGR_CALENDAR.getTrimestre) ? window.SGR_CALENDAR.getTrimestre(f1).label : '';
-      box.textContent = `Período: ${formatDmy(f1)} a ${formatDmy(f2)} · ${habiles} hábiles (${corridos} corridos)${qLabel ? ' · ' + qLabel : ''}`;
+      box.textContent = `${formatDmy(f1)} a ${formatDmy(f2)} · ${habiles} hábiles (${corridos} corridos)${qLabel ? ' · ' + qLabel : ''}`;
     } else if (f1) {
       const qLabel = (window.SGR_CALENDAR && window.SGR_CALENDAR.getTrimestre) ? window.SGR_CALENDAR.getTrimestre(f1).label : '';
       box.textContent = `Inicio: ${formatDmy(f1)}${qLabel ? ' · ' + qLabel : ''} · Ahora elige la fecha de término`;
@@ -743,8 +745,6 @@
       }
     }
   }
-
-  {{ periodos_rangos_existentes|json_script:"periodos-rangos-existentes" }}
 
   function seleccionarDiaMiniCal(mode, iso) {
     if (mode === 'new' && iso < HOY_ISO) return;

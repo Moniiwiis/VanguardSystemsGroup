@@ -24,11 +24,8 @@
            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white font-mono font-bold focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
   </div>
 
-  <div class="space-y-1">
-    <label class="block text-xs font-bold text-slate-700">Delegación</label>
-    <input type="text" readonly
-           value="{% if delegacion_activa %}{{ delegacion_activa.nombre }}{% else %}Sin delegación activa{% endif %}"
-           class="w-full px-4 py-2 rounded-full border border-slate-200 bg-slate-100 text-slate-800 text-xs font-bold focus:outline-none select-none" />
+  <div>
+    {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" delegacion=delegacion_activa fallback="Sin delegación activa" %}
     {% if incluir_delegacion_hidden %}
       <input type="hidden" name="delegacion_id" value="{% if delegacion_activa %}{{ delegacion_activa.id }}{% endif %}" />
     {% endif %}

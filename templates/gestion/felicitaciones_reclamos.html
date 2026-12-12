@@ -1,0 +1,548 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Felicitaciones y Reclamos — Sistema Municipal La Serena{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <!-- Encabezado de Página -->
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
+      <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <span>Gestión Territorial</span>
+        <span class="text-slate-300">/</span>
+        <span class="text-[#C41230]">Felicitaciones y Reclamos</span>
+      </div>
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">
+        Registro de Felicitaciones y Reclamos
+      </h1>
+      <p class="text-xs text-slate-500 max-w-2xl">
+        Módulo territorial exclusivo para los ítems <strong>Felicitaciones</strong> (+10% c/u, máx. 3) y <strong>Reclamos</strong> (-30% c/u), conectado automáticamente con la planilla de Reportes por funcionario y período.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0">
+      {% if delegacion_activa %}
+        <div class="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-red-50 text-[#C41230] border border-red-200/90 text-xs font-bold">
+          <i data-lucide="map-pin" class="w-4 h-4 text-[#C41230]"></i>
+          <span>Delegación: <strong>{{ delegacion_activa.nombre }}</strong></span>
+        </div>
+      {% else %}
+        <div class="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">
+          <i data-lucide="alert-circle" class="w-4 h-4 text-amber-600"></i>
+          <span>Selecciona una delegación activa para registrar</span>
+        </div>
+      {% endif %}
+
+      {% if not permisos.es_consultor and delegacion_activa %}
+        <button type="button" onclick="abrirModalCrearFR()"
+                class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2 cursor-pointer">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>Nuevo Registro</span>
+        </button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Tarjetas Resumen -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Registros</span>
+        <span class="text-2xl font-extrabold text-slate-900 mt-1 block font-mono">{{ total_registros }}</span>
+        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">En el período y alcance activo</span>
+      </div>
+      <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+        <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Felicitaciones (+10% c/u)</span>
+        <span class="text-2xl font-extrabold text-emerald-700 mt-1 block font-mono">{{ total_felicitaciones }}</span>
+        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">Máximo 3 computables por período</span>
+      </div>
+      <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+        <i data-lucide="award" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-red-200 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <span class="text-[11px] font-bold text-[#C41230] uppercase tracking-wider block">Reclamos (-30% c/u)</span>
+        <span class="text-2xl font-extrabold text-[#C41230] mt-1 block font-mono">{{ total_reclamos }}</span>
+        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">Descuento directo en Reportes</span>
+      </div>
+      <div class="w-11 h-11 rounded-2xl bg-red-50 text-[#C41230] flex items-center justify-center shrink-0">
+        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- Listado y Filtros -->
+  <div class="space-y-4">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-900">Historial de Felicitaciones y Reclamos</h2>
+        <p class="text-xs text-slate-500 font-medium">Vinculado por funcionario y fecha al cálculo de cumplimiento en Reportes</p>
+      </div>
+      <a href="?q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&periodo={% if periodo_seleccionado %}{{ periodo_seleccionado.id }}{% else %}all{% endif %}{% if delegacion_seleccionada %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&orden={{ orden|urlencode }}&export=excel"
+         class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
+        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+        <span>Exportar a Excel</span>
+      </a>
+    </div>
+
+    <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+      <form method="GET" action="{% url 'gestion_felicitaciones_reclamos' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
+        <div class="relative flex-1 min-w-[220px]">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </div>
+          <input type="text" name="q" value="{{ q }}" placeholder="Buscar por código, solicitante, funcionario o descripción..."
+                 class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C41230]" />
+        </div>
+
+        {% if permisos.es_admin %}
+        <select name="delegacion" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+          <option value="" {% if not delegacion_seleccionada %}selected{% endif %}>Delegación: Todas</option>
+          {% for d in todas_delegaciones %}
+            <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>{{ d.nombre }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+
+        <select name="periodo" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+          <option value="all" {% if not periodo_seleccionado %}selected{% endif %}>Período: Todos</option>
+          {% for p in periodos_disponibles %}
+            <option value="{{ p.id }}" {% if periodo_seleccionado and periodo_seleccionado.id == p.id %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+
+        <select name="tipo" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+          <option value="" {% if not filtro_tipo %}selected{% endif %}>Tipo: Todos</option>
+          <option value="felicitacion" {% if filtro_tipo == 'felicitacion' %}selected{% endif %}>Felicitaciones</option>
+          <option value="reclamo" {% if filtro_tipo == 'reclamo' %}selected{% endif %}>Reclamos</option>
+        </select>
+
+        {% include "gestion/includes/ordering_control.html" %}
+      </form>
+    </div>
+
+    <!-- Tabla Principal -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-700">
+          <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
+            <tr>
+              <th class="py-2.5 px-3 whitespace-nowrap">Código</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Tipo / Ítem</th>
+              <th class="py-2.5 px-3">Solicitante</th>
+              <th class="py-2.5 px-3 leading-tight w-[145px]">Funcionario<br>Asociado</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Delegación</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Descripción</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Observaciones</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Fecha</th>
+              <th class="py-2.5 px-3 text-center whitespace-nowrap">Respaldo</th>
+              <th class="py-2.5 px-3 text-center whitespace-nowrap w-24 sticky right-0 bg-slate-50/95 backdrop-blur-sm shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">Acciones</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 font-medium">
+            {% for r in registros %}
+            <tr class="group hover:bg-slate-50/70 transition-colors">
+              <td class="py-3 px-3 font-mono font-extrabold text-[#C41230] whitespace-nowrap">
+                {{ r.get_codigo }}
+              </td>
+              <td class="py-3 px-3 whitespace-nowrap">
+                {% if r.tipo == 'felicitacion' %}
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Felicitación (+10%)
+                  </span>
+                {% else %}
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-[#C41230] border border-red-200">
+                    Reclamo (-30%)
+                  </span>
+                {% endif %}
+                <span class="block text-[10px] font-mono font-extrabold text-[#C41230] mt-0.5">{{ r.item.get_codigo }}</span>
+              </td>
+              <td class="py-3 px-3 min-w-[150px] max-w-[200px] [overflow-wrap:anywhere]">
+                <span class="font-bold text-slate-900 block leading-tight">{{ r.solicitante }}</span>
+                <span class="text-[10px] text-slate-400 font-mono block mt-0.5">
+                  {{ r.origen }}{% if r.telefono_contacto %} · {{ r.telefono_contacto }}{% endif %}
+                </span>
+              </td>
+              <td class="py-3 px-3 min-w-[140px] max-w-[180px] [overflow-wrap:anywhere]">
+                <span class="font-bold text-slate-900 block leading-tight">{{ r.funcionario.get_nombre_corto }}</span>
+                <span class="text-[10px] font-mono font-extrabold text-[#C41230] block mt-0.5">{{ r.funcionario.get_codigo }}</span>
+              </td>
+              <td class="py-3 px-3 whitespace-nowrap">
+                {% include "gestion/includes/delegacion_cell.html" with nombre=r.delegacion.nombre fallback="Sin delegación" %}
+              </td>
+              <td class="py-3 px-3 min-w-[190px] max-w-[250px]">
+                <div class="desc-roll text-slate-700 text-[11px]">{{ r.descripcion }}</div>
+              </td>
+              <td class="py-3 px-3 min-w-[170px] max-w-[230px]">
+                <div class="desc-roll text-slate-600 text-[11px]">{{ r.observaciones|default:"—" }}</div>
+              </td>
+              <td class="py-3 px-3 font-mono text-[11px] whitespace-nowrap">
+                {{ r.fecha_evento|date:"d/m/Y" }}
+              </td>
+              <td class="py-3 px-3 text-center whitespace-nowrap">
+                {% if r.archivo_respaldo %}
+                  <a href="{{ r.archivo_respaldo.url }}" target="_blank" rel="noopener"
+                     class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-red-50 text-[#C41230] font-bold text-[10px]">
+                    <i data-lucide="paperclip" class="w-3 h-3"></i>
+                    <span>Ver</span>
+                  </a>
+                {% else %}
+                  <span class="text-slate-400 text-[11px]">—</span>
+                {% endif %}
+              </td>
+              <td class="py-3 px-3 text-center sticky right-0 bg-white group-hover:bg-slate-50/95 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
+                <div class="flex items-center justify-center gap-1">
+                  <button type="button"
+                          onclick="verDetalleFR('{{ r.get_codigo|escapejs }}', '{{ r.get_tipo_display|escapejs }}', '{{ r.item.nombre_item|escapejs }}', '{{ r.delegacion.nombre|escapejs }}', '{{ r.funcionario.get_nombre_corto|escapejs }}', '{{ r.solicitante|escapejs }}', '{{ r.telefono_contacto|default:''|escapejs }}', '{{ r.origen|escapejs }}', '{{ r.fecha_evento|date:'d/m/Y' }}', '{{ r.descripcion|escapejs }}', '{{ r.observaciones|default:''|escapejs }}')"
+                          title="Ver detalle"
+                          class="p-1.5 rounded-lg text-slate-500 hover:text-[#C41230] hover:bg-red-50 transition-all">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                  {% if not permisos.es_consultor %}
+                  <button type="button"
+                          onclick="abrirEditarFR('{{ r.id }}', '{{ r.get_codigo|escapejs }}', '{{ r.item_id }}', '{{ r.funcionario_id }}', '{{ r.solicitante|escapejs }}', '{{ r.telefono_contacto|default:''|escapejs }}', '{{ r.origen|escapejs }}', '{{ r.fecha_evento|date:'Y-m-d' }}', '{{ r.descripcion|escapejs }}', '{{ r.observaciones|default:''|escapejs }}')"
+                          title="Editar registro"
+                          class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-all">
+                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                  </button>
+                  {% endif %}
+                  {% if permisos.puede_eliminar %}
+                  <form method="POST" action="{% url 'gestion_felicitaciones_reclamos_eliminar' r.id %}"
+                        onsubmit="return confirmDelete(this, '{{ r.get_codigo|escapejs }}');" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" title="Eliminar registro" class="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 transition-all">
+                      <i data-lucide="trash-2" class="w-4 h-4 text-red-500"></i>
+                    </button>
+                  </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="10" class="py-10 text-center text-slate-400 font-medium">
+                No hay felicitaciones ni reclamos registrados para los filtros seleccionados.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% include "gestion/includes/paginator.html" with page_obj=page_obj %}
+    </div>
+  </div>
+</div>
+
+<!-- Modal Crear Felicitación o Reclamo -->
+<div id="modal-crear-fr" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div>
+        <h3 class="text-base font-extrabold text-slate-900">Registrar Felicitación o Reclamo</h3>
+        <p class="text-[11px] text-slate-400">Impacta directamente los ítems Felicitaciones (+10%, máx. 3) y Reclamos (-30%) en Reportes</p>
+      </div>
+      <button type="button" onclick="document.getElementById('modal-crear-fr').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+    </div>
+
+    <form method="POST" action="{% url 'gestion_felicitaciones_reclamos' %}" enctype="multipart/form-data" class="space-y-4 text-xs">
+      {% csrf_token %}
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div>
+          {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" delegacion=delegacion_activa fallback="Sin delegación activa" %}
+        </div>
+
+        <div class="space-y-1">
+          <label for="fr-item-id" class="block font-bold text-slate-700">Ítem (Felicitaciones / Reclamos) <span class="text-[#C41230]">*</span></label>
+          <select id="fr-item-id" name="item_id" required
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+            <option value="">Seleccione Felicitaciones o Reclamos...</option>
+            {% for it in items_fr %}
+              <option value="{{ it.id }}" data-meta="{{ it.get_codigo }}" data-search="{{ it.get_codigo }} {{ it.nombre_item }}">{{ it.nombre_item }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label for="fr-funcionario-id" class="block font-bold text-slate-700">Funcionario Asociado <span class="text-[#C41230]">*</span></label>
+          <select id="fr-funcionario-id" name="funcionario_id" required data-search-select="true" data-search-placeholder="Buscar funcionario..."
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+            <option value="">Seleccione funcionario...</option>
+            {% for fn in funcionarios_modal %}
+              <option value="{{ fn.id }}" data-meta="{{ fn.get_codigo }}" data-search="{{ fn.get_codigo }} {{ fn.get_nombre_completo }} {{ fn.get_rut }}">{{ fn.get_nombre_completo }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label for="fr-fecha" class="block font-bold text-slate-700">Fecha <span class="text-[#C41230]">*</span></label>
+            <input type="date" id="fr-fecha" name="fecha_evento" value="{{ hoy_iso }}" required
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-medium bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label for="fr-origen" class="block font-bold text-slate-700">Origen</label>
+            <select id="fr-origen" name="origen"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="EXT">Externo (EXT)</option>
+              <option value="INT">Interno (INT)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <label for="fr-vecino-id" class="block font-bold text-slate-700">Vecino registrado (Opcional)</label>
+          <select id="fr-vecino-id" name="vecino_id" data-search-select="true" onchange="autocompletarSolicitanteFR(this)"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+            <option value="">Seleccionar vecino existente o ingresar manual abajo...</option>
+            {% for v in vecinos_modal %}
+              <option value="{{ v.id }}" data-nombre="{{ v.nombre }}" data-tel="{{ v.telefono|default:'' }}" data-meta="{{ v.rut }}" data-search="{{ v.get_codigo }} {{ v.nombre }} {{ v.rut }}">{{ v.nombre }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label for="fr-org-id" class="block font-bold text-slate-700">JJVV / Organización (Opcional)</label>
+          <select id="fr-org-id" name="organizacion_id" data-search-select="true" onchange="autocompletarSolicitanteFR(this)"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+            <option value="">Seleccionar organización existente (opcional)...</option>
+            {% for o in organizaciones_modal %}
+              <option value="{{ o.id }}" data-nombre="{{ o.nombre }}" data-tel="{{ o.telefono_contacto|default:'' }}" data-meta="{{ o.get_codigo }}" data-search="{{ o.get_codigo }} {{ o.nombre }} {{ o.rut }}">{{ o.nombre }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label for="fr-solicitante" class="block font-bold text-slate-700">Solicitante / Remitente <span class="text-[#C41230]">*</span></label>
+          <input type="text" id="fr-solicitante" name="solicitante" required maxlength="150" placeholder="Nombre del vecino, organización o remitente"
+                 class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+        </div>
+
+        <div class="space-y-1">
+          <label for="fr-telefono" class="block font-bold text-slate-700">Teléfono de Contacto</label>
+          <input type="text" id="fr-telefono" name="telefono_contacto" maxlength="16" placeholder="+56 9 8765 4321"
+                 class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          <div class="tel-feedback"></div>
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <label for="fr-descripcion" class="block font-bold text-slate-700">Descripción <span class="text-[#C41230]">*</span></label>
+        <textarea id="fr-descripcion" name="descripcion" required rows="3" maxlength="1000"
+                  placeholder="Detalle de la felicitación o del reclamo recibido (máximo 1000 caracteres)..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
+      </div>
+
+      <div class="space-y-1">
+        <label for="fr-observaciones" class="block font-bold text-slate-700">Observaciones o Seguimiento</label>
+        <textarea id="fr-observaciones" name="observaciones" rows="2" maxlength="1000"
+                  placeholder="Comentarios adicionales o resolución..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
+      </div>
+
+      <div class="space-y-1">
+        <label for="fr-archivo" class="block font-bold text-slate-700">Archivo de Respaldo (Opcional)</label>
+        <input type="file" id="fr-archivo" name="archivo_respaldo"
+               class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-slate-50" />
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('modal-crear-fr').classList.add('hidden')"
+                class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">Cancelar</button>
+        <button type="submit"
+                class="px-5 py-2 bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold rounded-xl shadow-md">Guardar Registro</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Ver Detalle -->
+<div id="modal-ver-fr" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div>
+        <span id="ver-fr-codigo" class="font-mono font-extrabold text-[#C41230] text-xs block"></span>
+        <h3 class="text-base font-extrabold text-slate-900">Detalle de Felicitación / Reclamo</h3>
+      </div>
+      <button type="button" onclick="document.getElementById('modal-ver-fr').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
+      <div><span class="font-bold text-slate-500 block">Tipo:</span> <span id="ver-fr-tipo" class="font-extrabold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Ítem:</span> <span id="ver-fr-item" class="font-bold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Funcionario Asociado:</span> <span id="ver-fr-func" class="font-bold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Delegación:</span> <span id="ver-fr-del" class="font-bold text-[#C41230]"></span></div>
+      <div><span class="font-bold text-slate-500 block">Solicitante:</span> <span id="ver-fr-sol" class="font-bold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Teléfono / Origen / Fecha:</span> <span id="ver-fr-meta" class="font-mono text-slate-700"></span></div>
+    </div>
+    <div class="space-y-1 text-xs">
+      <span class="font-bold text-slate-500 block">Descripción:</span>
+      <p id="ver-fr-desc" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 whitespace-pre-line"></p>
+    </div>
+    <div class="space-y-1 text-xs">
+      <span class="font-bold text-slate-500 block">Observaciones:</span>
+      <p id="ver-fr-obs" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 whitespace-pre-line"></p>
+    </div>
+    <div class="flex justify-end pt-2 border-t border-slate-100">
+      <button type="button" onclick="document.getElementById('modal-ver-fr').classList.add('hidden')"
+              class="px-4 py-2 bg-slate-800 text-white text-xs font-bold rounded-xl">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Editar Felicitación o Reclamo -->
+<div id="modal-editar-fr" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div>
+        <span id="edit-fr-codigo" class="font-mono font-extrabold text-[#C41230] text-xs block"></span>
+        <h3 class="text-base font-extrabold text-slate-900">Editar Felicitación / Reclamo</h3>
+      </div>
+      <button type="button" onclick="document.getElementById('modal-editar-fr').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+    </div>
+
+    <form id="form-editar-fr" method="POST" action="" enctype="multipart/form-data" class="space-y-4 text-xs">
+      {% csrf_token %}
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div class="space-y-1">
+          <label for="edit-fr-item" class="block font-bold text-slate-700">Ítem (Felicitaciones / Reclamos) <span class="text-[#C41230]">*</span></label>
+          <select id="edit-fr-item" name="item_id" required
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+            {% for it in items_fr %}
+              <option value="{{ it.id }}" data-meta="{{ it.get_codigo }}" data-search="{{ it.get_codigo }} {{ it.nombre_item }}">{{ it.nombre_item }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label for="edit-fr-func" class="block font-bold text-slate-700">Funcionario Asociado <span class="text-[#C41230]">*</span></label>
+          <select id="edit-fr-func" name="funcionario_id" required data-search-select="true"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+            {% for fn in funcionarios_modal %}
+              <option value="{{ fn.id }}" data-meta="{{ fn.get_codigo }}" data-search="{{ fn.get_codigo }} {{ fn.get_nombre_completo }}">{{ fn.get_nombre_completo }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label for="edit-fr-solicitante" class="block font-bold text-slate-700">Solicitante / Remitente <span class="text-[#C41230]">*</span></label>
+          <input type="text" id="edit-fr-solicitante" name="solicitante" required maxlength="150"
+                 class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+        </div>
+
+        <div class="space-y-1">
+          <label for="edit-fr-telefono" class="block font-bold text-slate-700">Teléfono de Contacto</label>
+          <input type="text" id="edit-fr-telefono" name="telefono_contacto" maxlength="16" placeholder="+56 9 8765 4321"
+                 class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          <div class="tel-feedback"></div>
+        </div>
+
+        <div class="space-y-1">
+          <label for="edit-fr-fecha" class="block font-bold text-slate-700">Fecha <span class="text-[#C41230]">*</span></label>
+          <input type="date" id="edit-fr-fecha" name="fecha_evento" required
+                 class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+        </div>
+
+        <div class="space-y-1">
+          <label for="edit-fr-origen" class="block font-bold text-slate-700">Origen</label>
+          <select id="edit-fr-origen" name="origen"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+            <option value="EXT">Externo (EXT)</option>
+            <option value="INT">Interno (INT)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <label for="edit-fr-desc" class="block font-bold text-slate-700">Descripción <span class="text-[#C41230]">*</span></label>
+        <textarea id="edit-fr-desc" name="descripcion" required rows="3" maxlength="1000"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
+      </div>
+
+      <div class="space-y-1">
+        <label for="edit-fr-obs" class="block font-bold text-slate-700">Observaciones</label>
+        <textarea id="edit-fr-obs" name="observaciones" rows="2" maxlength="1000"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
+      </div>
+
+      <div class="space-y-1">
+        <label for="edit-fr-archivo" class="block font-bold text-slate-700">Reemplazar Archivo de Respaldo (Opcional)</label>
+        <input type="file" id="edit-fr-archivo" name="archivo_respaldo"
+               class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-slate-50" />
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('modal-editar-fr').classList.add('hidden')"
+                class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">Cancelar</button>
+        <button type="submit"
+                class="px-5 py-2 bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold rounded-xl shadow-md">Guardar Cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function abrirModalCrearFR() {
+    document.getElementById('modal-crear-fr').classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function autocompletarSolicitanteFR(sel) {
+    if (!sel) return;
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt || !opt.value) return;
+    const solInp = document.getElementById('fr-solicitante');
+    const telInp = document.getElementById('fr-telefono');
+    if (solInp && opt.dataset.nombre) solInp.value = opt.dataset.nombre;
+    if (telInp && opt.dataset.tel && !telInp.value) telInp.value = opt.dataset.tel;
+  }
+
+  function verDetalleFR(codigo, tipo, item, delNom, funcNom, sol, tel, orig, fecha, desc, obs) {
+    document.getElementById('ver-fr-codigo').textContent = codigo;
+    document.getElementById('ver-fr-tipo').textContent = tipo;
+    document.getElementById('ver-fr-item').textContent = item;
+    document.getElementById('ver-fr-del').textContent = delNom;
+    document.getElementById('ver-fr-func').textContent = funcNom;
+    document.getElementById('ver-fr-sol').textContent = sol;
+    document.getElementById('ver-fr-meta').textContent = `${tel || 'Sin fono'} · ${orig} · ${fecha}`;
+    document.getElementById('ver-fr-desc').textContent = desc || '—';
+    document.getElementById('ver-fr-obs').textContent = obs || 'Sin observaciones';
+    document.getElementById('modal-ver-fr').classList.remove('hidden');
+  }
+
+  function abrirEditarFR(id, codigo, itemId, funcId, sol, tel, orig, fechaIso, desc, obs) {
+    const form = document.getElementById('form-editar-fr');
+    form.action = `/gestion/felicitaciones-reclamos/${id}/editar/`;
+    document.getElementById('edit-fr-codigo').textContent = codigo;
+    document.getElementById('edit-fr-solicitante').value = sol || '';
+    document.getElementById('edit-fr-telefono').value = tel || '';
+    document.getElementById('edit-fr-fecha').value = fechaIso || '';
+    document.getElementById('edit-fr-desc').value = desc || '';
+    document.getElementById('edit-fr-obs').value = obs || '';
+    const syncSel = (elId, val) => {
+      const s = document.getElementById(elId);
+      if (!s) return;
+      s.value = val || '';
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    syncSel('edit-fr-item', itemId);
+    syncSel('edit-fr-func', funcId);
+    syncSel('edit-fr-origen', orig || 'EXT');
+    document.getElementById('modal-editar-fr').classList.remove('hidden');
+  }
+</script>
+{% endblock %}

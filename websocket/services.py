@@ -264,7 +264,7 @@ def get_chat_contacts(user, filters=None):
     filters = filters or {}
     estado_filtro = filters.get('estado', '').strip().casefold()
     contacts = Funcionario.objects.select_related(
-        'user', 'cargo', 'sector', 'delegacion',
+        'user', 'delegacion',
     ).prefetch_related(
         'funcionariorol_set__rol',
     ).exclude(
@@ -319,8 +319,7 @@ def get_chat_contacts(user, filters=None):
             | Q(apellido_materno__icontains=query)
             | Q(user__first_name__icontains=query)
             | Q(user__last_name__icontains=query)
-            | Q(cargo__nombre_cargo__icontains=query)
-            | Q(sector__nombre__icontains=query)
+            | Q(funcionariorol__rol__nombre_rol__icontains=query)
             | Q(delegacion__nombre__icontains=query)
         )
     if nombre:
@@ -334,9 +333,9 @@ def get_chat_contacts(user, filters=None):
             | Q(user__first_name__icontains=apellido)
         )
     if cargo:
-        contacts = contacts.filter(cargo__nombre_cargo__icontains=cargo)
+        contacts = contacts.filter(funcionariorol__rol__nombre_rol__icontains=cargo)
     if seccion:
-        contacts = contacts.filter(sector__nombre__icontains=seccion)
+        contacts = contacts.filter(delegacion__nombre__icontains=seccion)
     if delegacion and (access['es_admin'] or access['es_global']):
         if delegacion.isdigit():
             contacts = contacts.filter(delegacion_id=int(delegacion))
@@ -372,7 +371,7 @@ def get_active_conversations(filters=None):
         funcionario.user_id: funcionario
         for funcionario in Funcionario.objects.filter(
             user_id__in=participant_ids,
-        ).select_related('delegacion')
+        ).select_related('delegacion').prefetch_related('funcionariorol_set__rol')
     }
     conversations = []
     for first_id, second_id in participant_pairs:
@@ -413,17 +412,10 @@ def get_active_conversations(filters=None):
             'nombre': ' '.join((first_user.first_name, second_user.first_name)),
             'apellido': ' '.join((first_user.last_name, second_user.last_name)),
             'cargo': ' '.join((
-                first_funcionario.cargo.nombre_cargo
-                if first_funcionario and first_funcionario.cargo_id else '',
-                second_funcionario.cargo.nombre_cargo
-                if second_funcionario and second_funcionario.cargo_id else '',
+                first_funcionario.get_rol_nombre('') if first_funcionario else '',
+                second_funcionario.get_rol_nombre('') if second_funcionario else '',
             )),
-            'seccion': ' '.join((
-                first_funcionario.sector.nombre
-                if first_funcionario and first_funcionario.sector_id else '',
-                second_funcionario.sector.nombre
-                if second_funcionario and second_funcionario.sector_id else '',
-            )),
+            'seccion': ' '.join((first_delegation, second_delegation)),
             'delegacion': ' '.join((first_delegation, second_delegation)),
         }
         if any(

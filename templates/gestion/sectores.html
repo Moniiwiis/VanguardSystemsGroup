@@ -73,8 +73,8 @@
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
           <option value="" {% if not delegacion_seleccionada %}selected{% endif %}>Filtrar Delegación: Todas</option>
           {% for d in todas_delegaciones %}
-            <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
-              {{ d.get_codigo }} — {{ d.nombre }}
+            <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
+              {{ d.nombre }}
             </option>
           {% endfor %}
         </select>
@@ -179,7 +179,7 @@
 
 <!-- Modal Crear Sector -->
 <div id="modal-crear-sector" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-lg space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <div>
         <h3 class="text-base font-extrabold text-slate-900">Registrar Sector / Territorio</h3>
@@ -193,14 +193,13 @@
 
       <!-- Delegación Asignada (Bloqueada a la delegación activa) -->
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">
-          Delegación Territorial <span class="text-[#C41230]">*</span>
-        </label>
         {% if delegacion_activa %}
-          <input type="text" readonly value="{{ delegacion_activa.nombre }}" 
-                 class="w-full px-4 py-2 rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-800 focus:outline-none select-none" />
+          {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" value=delegacion_activa.nombre %}
           <input type="hidden" name="delegacion_id" value="{{ delegacion_activa.id }}">
         {% elif es_admin %}
+          <label class="block text-xs font-bold text-slate-700 mb-1">
+            Delegación Municipal <span class="text-[#C41230]">*</span>
+          </label>
           <select name="delegacion_id" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-bold">
             {% for d in todas_delegaciones %}
               <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>{{ d.nombre }}</option>
@@ -240,7 +239,7 @@
 
 <!-- Modal Editar Sector -->
 <div id="modal-editar-sector" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-lg space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <div>
         <h3 class="text-base font-extrabold text-slate-900">Editar Sector / Territorio</h3>
@@ -253,9 +252,7 @@
       {% csrf_token %}
 
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Delegación Territorial</label>
-        <input type="text" id="edit-sector-del" readonly 
-               class="w-full px-4 py-2 rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-800 focus:outline-none select-none" />
+        {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" span_id="edit-sector-del" value="Sin delegación" %}
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -301,7 +298,8 @@
 
     document.getElementById('edit-sector-codigo').value = codigo;
     document.getElementById('edit-sector-nombre').value = nombre;
-    document.getElementById('edit-sector-del').value = delNombre;
+    const editSectorDel = document.getElementById('edit-sector-del');
+    if (editSectorDel) editSectorDel.textContent = delNombre || 'Sin delegación';
     document.getElementById('edit-sector-desc').value = desc;
     document.getElementById('edit-sector-estado').value = estado;
 
