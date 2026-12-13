@@ -88,95 +88,154 @@
   </div>
 
   <!-- Tarjetas de Reporte y Métricas de Auditoría -->
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-
-    <!-- Tarjeta 1: Semáforos -->
-    <div class="bg-white p-6 rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm space-y-4">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-2xl bg-red-50 text-[#C41230] flex items-center justify-center font-bold">
-          <i data-lucide="award" class="w-5 h-5"></i>
-        </div>
-        <div>
-          <h3 class="font-extrabold text-slate-900 text-sm">Resumen de Semáforos</h3>
-          <p class="text-[11px] text-slate-500">Estado por funcionario respecto al objetivo al día</p>
-        </div>
+  <div class="space-y-3">
+    {% if puede_ver_varios %}
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex items-center gap-2 text-xs">
+        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-[#C41230]"></i>
+        <span class="font-extrabold text-slate-800">Resumen de tarjetas:</span>
+        {% if resumen_func %}
+          <span class="px-2.5 py-0.5 rounded-full bg-red-50 text-[#C41230] border border-red-200/80 text-[11px] font-bold">
+            {{ resumen_func.get_nombre_corto }}
+          </span>
+        {% else %}
+          <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold">
+            Vista General ({{ delegacion_seleccionada.nombre|default:"Todo el ámbito" }})
+          </span>
+        {% endif %}
       </div>
-      <div class="grid grid-cols-3 gap-2.5 pt-2 text-center font-bold">
-        <div class="bg-emerald-50 p-3 rounded-2xl border border-emerald-100">
-          <span class="block text-2xl text-emerald-700 font-extrabold font-mono">{{ verdes }}</span>
-          <span class="text-[10px] text-emerald-800 uppercase tracking-wider font-extrabold">Verde</span>
-        </div>
-        <div class="bg-amber-50 p-3 rounded-2xl border border-amber-100">
-          <span class="block text-2xl text-amber-700 font-extrabold font-mono">{{ ambares }}</span>
-          <span class="text-[10px] text-amber-800 uppercase tracking-wider font-extrabold">Ámbar</span>
-        </div>
-        <div class="bg-red-50 p-3 rounded-2xl border border-red-100">
-          <span class="block text-2xl text-red-700 font-extrabold font-mono">{{ rojos }}</span>
-          <span class="text-[10px] text-red-800 uppercase tracking-wider font-extrabold">Rojo</span>
-        </div>
-      </div>
+      <form method="GET" action="{% url 'gestion_reportes' %}" class="flex flex-wrap items-center gap-2">
+        {% if delegacion_seleccionada %}<input type="hidden" name="delegacion" value="{{ delegacion_seleccionada.id }}">{% endif %}
+        {% if periodo_planilla %}<input type="hidden" name="periodo_id" value="{{ periodo_planilla.id }}">{% endif %}
+        {% if funcionario_planilla %}<input type="hidden" name="func_id" value="{{ funcionario_planilla.id }}">{% endif %}
+        <select name="resumen_func" onchange="this.form.submit()" aria-label="Filtrar tarjetas por funcionario o general"
+                class="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+          <option value="" {% if not resumen_func %}selected{% endif %}>Vista General (todos los funcionarios)</option>
+          {% for f in funcionarios_planilla %}
+            <option value="{{ f.id }}" data-meta="{{ f.get_codigo }}" data-search="{{ f.get_codigo }} {{ f.rut|default:'' }} {{ f.get_nombre_corto }} {{ f.get_rol_nombre }}"
+                    {% if resumen_func and resumen_func.id == f.id %}selected{% endif %}>
+              {{ f.get_nombre_corto }} ({{ f.get_rol_nombre }})
+            </option>
+          {% endfor %}
+        </select>
+      </form>
     </div>
+    {% endif %}
 
-    <!-- Tarjeta 2: Evidencias y Auditoría -->
-    <div class="bg-white p-6 rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm space-y-4">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-          <i data-lucide="file-check" class="w-5 h-5"></i>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+      <!-- Tarjeta 1: Semáforos -->
+      <div class="bg-white p-6 rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm space-y-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-red-50 text-[#C41230] flex items-center justify-center font-bold">
+            <i data-lucide="award" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-slate-900 text-sm">Resumen de Semáforos</h3>
+            <p class="text-[11px] text-slate-500">
+              {% if solo_propio %}
+                Estado personal por ítem de atención respecto al objetivo al día
+              {% elif resumen_func %}
+                Estado por ítem de atención de {{ resumen_func.get_nombre_corto }} respecto al objetivo al día
+              {% else %}
+                Estado por funcionario respecto al objetivo al día
+              {% endif %}
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 class="font-extrabold text-slate-900 text-sm">Audibilidad y Evidencias</h3>
-          <p class="text-[11px] text-slate-500">{{ total_val }} evidencias auditadas</p>
+        <div class="grid grid-cols-3 gap-2.5 pt-2 text-center font-bold">
+          <div class="bg-emerald-50 p-3 rounded-2xl border border-emerald-100">
+            <span class="block text-2xl text-emerald-700 font-extrabold font-mono">{{ verdes }}</span>
+            <span class="text-[10px] text-emerald-800 uppercase tracking-wider font-extrabold">Verde</span>
+          </div>
+          <div class="bg-amber-50 p-3 rounded-2xl border border-amber-100">
+            <span class="block text-2xl text-amber-700 font-extrabold font-mono">{{ ambares }}</span>
+            <span class="text-[10px] text-amber-800 uppercase tracking-wider font-extrabold">Ámbar</span>
+          </div>
+          <div class="bg-red-50 p-3 rounded-2xl border border-red-100">
+            <span class="block text-2xl text-red-700 font-extrabold font-mono">{{ rojos }}</span>
+            <span class="text-[10px] text-red-800 uppercase tracking-wider font-extrabold">Rojo</span>
+          </div>
         </div>
       </div>
-      <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-2.5 text-xs">
-        <div class="flex justify-between items-center">
-          <span class="text-slate-700 font-bold">Validaciones Aprobadas</span>
-          <span class="font-extrabold text-emerald-600 font-mono">{{ pct_aprobadas }}%</span>
+
+      <!-- Tarjeta 2: Evidencias y Auditoría -->
+      <div class="bg-white p-6 rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm space-y-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+            <i data-lucide="file-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-slate-900 text-sm">Audibilidad y Evidencias</h3>
+            <p class="text-[11px] text-slate-500">
+              {% if solo_propio %}
+                {{ total_val }} evidencias personales auditadas
+              {% elif resumen_func %}
+                {{ total_val }} evidencias de {{ resumen_func.get_nombre_corto }}
+              {% else %}
+                {{ total_val }} evidencias auditadas
+              {% endif %}
+            </p>
+          </div>
         </div>
-        <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-          <div class="bg-emerald-500 h-full rounded-full transition-all" style="width: {{ pct_aprobadas }}%;"></div>
-        </div>
-        <div class="flex justify-between items-center pt-1 text-[11px]">
-          <span class="text-slate-600 font-semibold">Pendientes de Revisión</span>
-          <span class="font-extrabold text-amber-600 font-mono">{{ pct_pendientes }}%</span>
+        <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-2.5 text-xs">
+          <div class="flex justify-between items-center">
+            <span class="text-slate-700 font-bold">Validaciones Aprobadas</span>
+            <span class="font-extrabold text-emerald-600 font-mono">{{ pct_aprobadas }}%</span>
+          </div>
+          <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+            <div class="bg-emerald-500 h-full rounded-full transition-all" style="width: {{ pct_aprobadas }}%;"></div>
+          </div>
+          <div class="flex justify-between items-center pt-1 text-[11px]">
+            <span class="text-slate-600 font-semibold">Pendientes de Revisión</span>
+            <span class="font-extrabold text-amber-600 font-mono">{{ pct_pendientes }}%</span>
+          </div>
         </div>
       </div>
+
+      <!-- Tarjeta 3: Atenciones Ciudadanas Territoriales (interactiva) -->
+      <div class="bg-white p-6 rounded-3xl border border-[rgba(196,18,48,0.18)] hover:border-indigo-300 hover:shadow-md transition-all shadow-sm space-y-4">
+        <a href="{% url 'gestion_atenciones' %}{% if delegacion_seleccionada and es_admin %}?delegacion={{ delegacion_seleccionada.id }}{% endif %}" class="flex items-center gap-3 group">
+          <div class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
+            <i data-lucide="clipboard-list" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-slate-900 group-hover:text-indigo-700 text-sm transition-colors">Atenciones Ciudadanas</h3>
+            <p class="text-[11px] text-slate-500">
+              {% if solo_propio %}
+                {{ total_atenciones }} requerimientos personales
+              {% elif resumen_func %}
+                {{ total_atenciones }} requerimientos de {{ resumen_func.get_nombre_corto }}
+              {% else %}
+                {{ total_atenciones }} requerimientos en el ámbito
+              {% endif %}
+            </p>
+          </div>
+        </a>
+        <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-2.5 text-xs">
+          <div class="flex justify-between items-center">
+            <span class="text-slate-700 font-bold">Tasa de Resolución</span>
+            <span class="font-extrabold text-indigo-600 font-mono">{{ pct_resueltas }}%</span>
+          </div>
+          <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+            <div class="bg-indigo-500 h-full rounded-full transition-all" style="width: {{ pct_resueltas }}%;"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+            <a href="{% url 'gestion_atenciones' %}?estado=Resuelta{% if delegacion_seleccionada and es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
+               class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold flex items-center justify-between transition-colors">
+              <span>Resueltas</span>
+              <span class="font-mono font-black">{{ atenciones_resueltas }}</span>
+            </a>
+            <a href="{% url 'gestion_atenciones' %}?estado=En+proceso{% if delegacion_seleccionada and es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
+               class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold flex items-center justify-between transition-colors">
+              <span>En Proceso</span>
+              <span class="font-mono font-black">{{ atenciones_proceso }}</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
     </div>
-
-    <!-- Tarjeta 3: Atenciones Ciudadanas Territoriales (interactiva) -->
-    <div class="bg-white p-6 rounded-3xl border border-[rgba(196,18,48,0.18)] hover:border-indigo-300 hover:shadow-md transition-all shadow-sm space-y-4">
-      <a href="{% url 'gestion_atenciones' %}{% if delegacion_seleccionada and es_admin %}?delegacion={{ delegacion_seleccionada.id }}{% endif %}" class="flex items-center gap-3 group">
-        <div class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
-          <i data-lucide="clipboard-list" class="w-5 h-5"></i>
-        </div>
-        <div>
-          <h3 class="font-extrabold text-slate-900 group-hover:text-indigo-700 text-sm transition-colors">Atenciones Ciudadanas</h3>
-          <p class="text-[11px] text-slate-500">{{ total_atenciones }} requerimientos en el ámbito</p>
-        </div>
-      </a>
-      <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-2.5 text-xs">
-        <div class="flex justify-between items-center">
-          <span class="text-slate-700 font-bold">Tasa de Resolución</span>
-          <span class="font-extrabold text-indigo-600 font-mono">{{ pct_resueltas }}%</span>
-        </div>
-        <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-          <div class="bg-indigo-500 h-full rounded-full transition-all" style="width: {{ pct_resueltas }}%;"></div>
-        </div>
-        <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-          <a href="{% url 'gestion_atenciones' %}?estado=Resuelta{% if delegacion_seleccionada and es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
-             class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold flex items-center justify-between transition-colors">
-            <span>Resueltas</span>
-            <span class="font-mono font-black">{{ atenciones_resueltas }}</span>
-          </a>
-          <a href="{% url 'gestion_atenciones' %}?estado=En+proceso{% if delegacion_seleccionada and es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
-             class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold flex items-center justify-between transition-colors">
-            <span>En Proceso</span>
-            <span class="font-mono font-black">{{ atenciones_proceso }}</span>
-          </a>
-        </div>
-      </div>
-    </div>
-
   </div>
 
   {% if puede_ver_varios and semaforo_equipo %}
@@ -199,6 +258,7 @@
 
       <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
         <form method="GET" action="{% url 'gestion_reportes' %}" class="flex flex-wrap items-center gap-2">
+          {% if resumen_func %}<input type="hidden" name="resumen_func" value="{{ resumen_func.id }}">{% endif %}
           {% if es_coordinador %}
           <select id="delegacion-filtro" name="delegacion" onchange="this.form.submit()" aria-label="Filtrar Delegación"
                   class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
@@ -233,20 +293,33 @@
 
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
       <div class="overflow-x-auto">
-        <table id="tabla-semaforo-general" class="w-full text-xs border-collapse">
+        <table id="tabla-semaforo-general" class="w-full min-w-[940px] table-fixed text-xs border-collapse">
+          <colgroup>
+            <col style="width: 12%;">
+            <col style="width: 16%;">
+            <col style="width: 7.5%;">
+            <col style="width: 7.5%;">
+            <col style="width: 8.5%;">
+            <col style="width: 13%;">
+            <col style="width: 7.5%;">
+            <col style="width: 9%;">
+            <col style="width: 6.5%;">
+            <col style="width: 6.5%;">
+            <col style="width: 6%;">
+          </colgroup>
           <thead>
             <tr class="bg-[#991B1B] text-white font-bold tracking-wider text-[11px] border-b border-red-950">
               <th class="py-2.5 px-3 text-left">Área</th>
               <th class="py-2.5 px-3 text-center">Responsable</th>
-              <th class="py-2.5 px-2.5 text-center">Licencias</th>
-              <th class="py-2.5 px-2.5 text-center">Vacaciones</th>
-              <th class="py-2.5 px-2.5 text-center">Emergencias</th>
-              <th class="py-2.5 px-2.5 text-center">Compensatorios Administrativos</th>
-              <th class="py-2.5 px-2.5 text-center">Días Totales</th>
-              <th class="py-2.5 px-2.5 text-center">Objetivo al Día de Hoy</th>
-              <th class="py-2.5 px-2.5 text-center">60%</th>
-              <th class="py-2.5 px-2.5 text-center">Avance</th>
-              <th class="py-2.5 px-3 text-center" title="Semáforo">
+              <th class="py-2.5 px-2 text-center">Licencias</th>
+              <th class="py-2.5 px-2 text-center">Vacaciones</th>
+              <th class="py-2.5 px-2 text-center">Emergencias</th>
+              <th class="py-2.5 px-2 text-center">Compensatorios Administrativos</th>
+              <th class="py-2.5 px-2 text-center">Días Totales</th>
+              <th class="py-2.5 px-2 text-center">Objetivo al Día de Hoy</th>
+              <th class="py-2.5 px-2 text-center">60%</th>
+              <th class="py-2.5 px-2 text-center">Avance</th>
+              <th class="py-2.5 px-2 text-center" title="Semáforo">
                 <span class="sr-only">Semáforo</span>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 border border-white/25">
                   <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
@@ -272,7 +345,7 @@
               <td class="py-2 px-2.5 text-center font-mono font-bold text-slate-900">{{ row.emergencias }}</td>
               <td class="py-2 px-2.5 text-center font-mono font-bold text-slate-900">{{ row.compensatorios_display }}</td>
               <td class="py-2 px-2.5 text-center font-mono font-bold text-slate-900">{{ row.dias_totales }}</td>
-              <td class="py-2 px-2.5 text-center font-mono font-bold text-slate-900">{{ row.objetivo_hoy_display }}</td>
+              <td class="py-2 px-2 text-center font-mono font-bold text-slate-900">{{ row.objetivo_hoy_display }}</td>
               <td class="py-2 px-2.5 text-center font-mono font-bold text-slate-900">{{ row.umbral_60_display }}</td>
               <td class="py-2 px-2.5 text-center font-mono font-extrabold text-slate-950">{{ row.avance_display }}</td>
               <td class="py-2 px-3 text-center font-extrabold text-[11px] tracking-wide
@@ -315,6 +388,11 @@
       <div>
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-lg font-extrabold text-slate-900">Planilla de Cumplimiento Individual</h2>
+          {% if planilla_actual.tiene_ajuste %}
+            <span class="text-[11px] font-extrabold text-blue-800 bg-blue-50 px-2.5 py-0.5 rounded-xl border border-blue-200">
+              Ajuste aplicado: -{{ planilla_actual.ajuste_total_display }}
+            </span>
+          {% endif %}
           {% if solo_propio %}
             {% if periodo_planilla and periodo_planilla.get_trimestre_label %}
             <span class="text-[11px] font-extrabold text-[#C41230] bg-red-50 px-2.5 py-0.5 rounded-xl border border-red-200/80">{{ periodo_planilla.get_trimestre_label }}</span>
@@ -335,6 +413,7 @@
       <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
         {% if solo_propio %}
         <form method="GET" action="{% url 'gestion_reportes' %}" class="flex flex-wrap items-center gap-2">
+          {% if resumen_func %}<input type="hidden" name="resumen_func" value="{{ resumen_func.id }}">{% endif %}
           <span class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
             Vista personal: {{ planilla_actual.nombre_func }}
           </span>
@@ -349,6 +428,14 @@
         </form>
         {% endif %}
 
+        {% if puede_gestionar_metas and funcionario_planilla %}
+        <button type="button" onclick="editarMetasPlanillaIndividual('{{ funcionario_planilla.id }}', '{% if periodo_planilla %}{{ periodo_planilla.id }}{% endif %}')"
+                class="px-4 py-2 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
+          <i data-lucide="edit-3" class="w-4 h-4"></i>
+          <span>Editar metas</span>
+        </button>
+        {% endif %}
+
         <a href="?export=excel_planilla{% if funcionario_planilla %}&func_id={{ funcionario_planilla.id }}{% endif %}{% if periodo_planilla %}&periodo_id={{ periodo_planilla.id }}{% endif %}{% if delegacion_seleccionada %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
            class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
           <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
@@ -359,7 +446,15 @@
 
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
       <div class="overflow-x-auto">
-        <table id="tabla-planilla-fija" class="w-full text-xs border-collapse">
+        <table id="tabla-planilla-fija" class="w-full min-w-[780px] table-fixed text-xs border-collapse">
+          <colgroup>
+            <col style="width: 30%;">
+            <col style="width: 12%;">
+            <col style="width: 14%;">
+            <col style="width: 14%;">
+            <col style="width: 14%;">
+            <col style="width: 16%;">
+          </colgroup>
           <thead>
             <tr class="bg-[#991B1B] text-white font-extrabold border-b border-red-900">
               <th class="py-2.5 px-3 text-left whitespace-nowrap">
@@ -842,6 +937,15 @@
       inp.value = entry ? entry.ponderacion : (inp.getAttribute('data-default-pond') || '0');
     });
     recalcularSumaPonderadores();
+  }
+
+  function editarMetasPlanillaIndividual(funcId, periodoId) {
+    const funcSel = document.getElementById('modal-meta-func');
+    const perSel = document.getElementById('modal-meta-periodo');
+    if (funcSel && funcId) funcSel.value = String(funcId);
+    if (perSel && periodoId) perSel.value = String(periodoId);
+    cargarMetasEnModal();
+    abrirModalMetasPlanilla();
   }
 
   function abrirModalMetasPlanilla() {

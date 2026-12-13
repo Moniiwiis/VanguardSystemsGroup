@@ -3,20 +3,26 @@
 {% block title %}Áreas y Cuadrillas de Apoyo — Sistema Municipal La Serena{% endblock %}
 
 {% block content %}
-<div class="space-y-5">
+<div class="space-y-6">
 
   <!-- Migas de pan y Encabezado -->
-  <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-    <div>
-      <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Gestión municipal / Áreas y Cuadrillas de Apoyo</p>
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
+      <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <span>Gestión Municipal</span>
+        <span class="text-slate-300">/</span>
+        <span class="text-[#C41230]">Áreas y Cuadrillas de Apoyo</span>
+      </div>
       <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Áreas, Personas y Cuadrillas de Apoyo</h1>
-      <p class="text-xs text-slate-500 mt-0.5">Lista maestra reutilizable en Atenciones Ciudadanas y Tubo de Compromiso.</p>
+      <p class="text-xs text-slate-500 max-w-xl">Lista maestra reutilizable en Atenciones Ciudadanas y Tubo de Compromiso.</p>
     </div>
-    <button onclick="document.getElementById('modal-crear').classList.remove('hidden')"
-            class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2">
-      <i data-lucide="plus" class="w-4 h-4"></i>
-      <span>Nuevo registro</span>
-    </button>
+    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0">
+      <button onclick="document.getElementById('modal-crear').classList.remove('hidden')"
+              class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2 shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>Nuevo registro</span>
+      </button>
+    </div>
   </div>
 
   <!-- Listado de Áreas, Personas y Cuadrillas de Apoyo (Unificado) -->

@@ -5,12 +5,17 @@
 {% block content %}
 <div class="space-y-6">
   <!-- Header de Módulo -->
-  <div class="bg-white p-6 rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-    <div>
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
+      <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <span>Gestión Territorial</span>
+        <span class="text-slate-300">/</span>
+        <span class="text-[#C41230]">Agenda y Compromisos</span>
+      </div>
       <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Agenda y Compromisos Territoriales</h1>
-      <p class="text-xs text-slate-500 mt-1">Seguimiento de compromisos adquiridos en terreno por los funcionarios.</p>
+      <p class="text-xs text-slate-500 max-w-xl">Seguimiento de compromisos adquiridos en terreno por los funcionarios.</p>
     </div>
-    <button onclick="document.getElementById('modal-compromiso').showModal()" class="px-5 py-2.5 rounded-full text-xs font-extrabold bg-[#C41230] text-white hover:bg-[#8B1D19] active:bg-[#700F17] shadow-md transition-all flex items-center gap-2 cursor-pointer">
+    <button onclick="document.getElementById('modal-compromiso').showModal()" class="px-5 py-2.5 rounded-full text-xs font-extrabold bg-[#C41230] text-white hover:bg-[#8B1D19] active:bg-[#700F17] shadow-md transition-all flex items-center gap-2 cursor-pointer shrink-0">
       <i data-lucide="plus-circle" class="w-4 h-4"></i>
       <span>Nuevo Compromiso</span>
     </button>

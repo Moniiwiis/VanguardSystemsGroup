@@ -1,0 +1,25 @@
+{% if estado == 'Resuelta' or estado == 'Realizado' %}
+  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> REALIZADO
+  </span>
+{% elif estado == 'En proceso' %}
+  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
+    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> EN PROCESO
+  </span>
+{% elif estado == 'Pendiente' %}
+  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-orange-50 text-orange-700 border border-orange-200">
+    <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span> PENDIENTE
+  </span>
+{% elif estado == 'Vencida' %}
+  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
+    <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span> VENCIDA
+  </span>
+{% elif estado == 'Cancelada' %}
+  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
+    <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> CANCELADA
+  </span>
+{% else %}
+  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
+    <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> INGRESADO
+  </span>
+{% endif %}

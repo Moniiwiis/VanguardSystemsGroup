@@ -315,22 +315,27 @@ class ConfiguracionMeta(BaseModel):
         avance = self.calcular_avance()
         return round((avance / obj) * 100.0, 2)
 
+    def _es_item_sin_tope_120(self):
+        cod = (getattr(self.item, 'codigo', '') or '').strip().upper() if self.item_id else ''
+        nom = (getattr(self.item, 'nombre_item', '') or '').strip().lower() if self.item_id else ''
+        return cod in ('IT007', 'IT008') or 'felicitacion' in nom or 'reclamo' in nom
+
     def porcentaje_cumplimiento_tope_120(self):
         """
-        Tope máximo computable del 120%.
-        Retorna el porcentaje real sin tope (para visualización), pero
-        cumplimiento_ponderado() usa el tope.
+        Tope máximo computable del 120% para ítems base.
+        Felicitaciones y Reclamos (zona inferior) no tienen tope de 120%.
         """
-        return min(self.porcentaje_cumplimiento(), 120.0)
+        pct = self.porcentaje_cumplimiento()
+        if self._es_item_sin_tope_120():
+            return pct
+        return min(pct, 120.0)
 
     def cumplimiento_ponderado(self):
         """
-        Tope máximo computable es 120% del objetivo.
-        El score se detiene en 120% para equilibrar los ítems de gestión.
+        Tope máximo computable es 120% del objetivo para ítems base.
+        Felicitaciones y Reclamos no usan tope de 120%.
         """
-        pct = self.porcentaje_cumplimiento()
-        # Aplicar tope fijo 120% (el campo maximo_computable puede ser mayor pero el tubo lo fija en 120)
-        pct_tope = min(pct, 120.0)
+        pct_tope = self.porcentaje_cumplimiento_tope_120()
         pond = float(self.ponderacion) if self.ponderacion else 0.0
         res = (pond * pct_tope) / 100.0
         return round(res, 2)

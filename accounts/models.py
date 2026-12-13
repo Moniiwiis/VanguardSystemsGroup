@@ -76,8 +76,6 @@ ROLE_CODE_PREFIX_MAP = {
     'operador': 'OPE',
     'consultor': 'CON',
     'cliente': 'CLI',
-    'delegación global': 'DGL',
-    'delegacion global': 'DGL',
 }
 
 

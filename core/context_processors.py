@@ -38,7 +38,7 @@ def global_context(request):
     # Determinar alcance de delegaciones: Coordinador tiene las mismas capacidades que Administrador
     es_coordinador_rol = ('coordinador' in rol_name.lower())
     es_admin = (
-        rol_name.lower() in ['administrador', 'superadministrador', 'delegación global', 'delegacion global']
+        rol_name.lower() in ['administrador', 'superadministrador']
         or es_coordinador_rol
         or request.user.is_superuser
     )
@@ -100,7 +100,6 @@ def global_context(request):
         'ver_area_apoyo': es_admin or es_coordinador,
         'ver_atenciones': not es_cliente,
         'ver_organizaciones': not es_cliente,
-        'ver_tipo_gestion': es_admin or es_coordinador,
         'ver_vecinos': not es_cliente,
         'ver_sectores': not es_cliente,
         'ver_reportes': not es_cliente,

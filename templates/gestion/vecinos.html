@@ -39,9 +39,7 @@
             <span>Nuevo Vecino</span>
           </button>
         {% else %}
-          <span class="max-w-xs text-right text-xs font-semibold text-slate-500">
-            Selecciona una delegación activa en la cabecera para registrar un vecino.
-          </span>
+          {% include "gestion/includes/alerta_delegacion_requerida.html" %}
         {% endif %}
       {% endif %}
     </div>

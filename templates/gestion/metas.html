@@ -3,23 +3,27 @@
 {% block title %}Ítems y Períodos — Sistema Municipal La Serena{% endblock %}
 
 {% block content %}
-<div class="space-y-5">
+<div class="space-y-6">
 
-  <!-- Migas de pan y Encabezado (Wireframe C4 - Diseño 8) -->
-  <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-    <div>
-      <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Gestión municipal / Ítems y Períodos</p>
+  <!-- Migas de pan y Encabezado -->
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
+      <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <span>Gestión Municipal</span>
+        <span class="text-slate-300">/</span>
+        <span class="text-[#C41230]">Ítems y Períodos</span>
+      </div>
       <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Ítems y Períodos</h1>
-      <p class="text-xs text-slate-500 mt-0.5">Catálogo de ítems de medición y fechas de período para metas.</p>
+      <p class="text-xs text-slate-500 max-w-xl">Catálogo de ítems de medición y fechas de período para metas.</p>
     </div>
-    <div class="flex flex-wrap items-center gap-2.5">
+    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0">
       <button type="button" onclick="document.getElementById('modal-crear').classList.remove('hidden')" 
-              class="px-5 py-2.5 bg-white hover:bg-red-50 text-[#C41230] border border-[#C41230]/40 text-xs font-extrabold rounded-full shadow-sm transition-all flex items-center gap-2 cursor-pointer">
+              class="px-5 py-2.5 bg-white hover:bg-red-50 text-[#C41230] border border-[#C41230]/40 text-xs font-extrabold rounded-full shadow-sm transition-all flex items-center gap-2 cursor-pointer shrink-0">
         <i data-lucide="plus" class="w-4 h-4"></i>
         <span>Nuevo Ítem</span>
       </button>
       <button type="button" onclick="abrirModalCrearPeriodo()"
-              class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2 cursor-pointer">
+              class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2 cursor-pointer shrink-0">
         <i data-lucide="calendar-plus" class="w-4 h-4"></i>
         <span>Nueva Fecha de Medición</span>
       </button>
@@ -160,7 +164,7 @@
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-extrabold text-slate-900">Fechas / Períodos de Medición</h2>
-        <p class="text-xs text-slate-500 font-medium">Calendario de períodos trimestrales y días computables de evaluación</p>
+        <p class="text-xs text-slate-500 font-medium">Calendario de períodos trimestrales, días totales y días hábiles de evaluación</p>
       </div>
       <a href="?tab=periodos&q_per={{ q_per|urlencode }}&estado_per={{ filtro_estado_per|urlencode }}&trimestre={{ trimestre_per|urlencode }}&orden_per={{ orden_per|urlencode }}&export=excel"
          class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
@@ -229,7 +233,8 @@
               <th class="py-2.5 px-4">Trimestre</th>
               <th class="py-2.5 px-4">Fecha de Inicio</th>
               <th class="py-2.5 px-4">Fecha de Término</th>
-              <th class="py-2.5 px-4">Días Computables</th>
+              <th class="py-2.5 px-4">Días Totales</th>
+              <th class="py-2.5 px-4">Días Hábiles</th>
               <th class="py-2.5 px-4">Estado</th>
               <th class="py-2.5 px-4 text-center sticky right-0 bg-slate-50/95 backdrop-blur-sm shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">Acciones</th>
             </tr>
@@ -244,7 +249,8 @@
             </td>
             <td class="py-3 px-6 font-mono">{{ p.fecha_inicio|date:"d-m-Y" }}</td>
             <td class="py-3 px-6 font-mono">{{ p.fecha_termino|date:"d-m-Y" }}</td>
-            <td class="py-3 px-6 font-mono font-bold">{{ p.dias_computables }} días</td>
+            <td class="py-3 px-6 font-mono font-bold text-slate-900 whitespace-nowrap">{{ p.dias_computables }} días</td>
+            <td class="py-3 px-6 font-mono text-slate-600 whitespace-nowrap">{{ p.dias_habiles }} días</td>
             <td class="py-3 px-6">
               {% if p.estado == 'Abierto' %}
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Abierto</span>
@@ -273,7 +279,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="8" class="py-6 text-center text-slate-400">No hay fechas de medición registradas para los filtros aplicados.</td>
+            <td colspan="9" class="py-6 text-center text-slate-400">No hay fechas de medición registradas para los filtros aplicados.</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -377,8 +383,8 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Días Computables *</label>
-          <input type="number" id="per-new-dias" name="dias_computables" min="1" required placeholder="Ej: 30"
+          <label class="block text-xs font-bold text-slate-700 mb-1">Días Totales (Completos) *</label>
+          <input type="number" id="per-new-dias" name="dias_computables" min="1" required placeholder="Ej: 91"
                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-mono" />
         </div>
         <div>
@@ -447,7 +453,7 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Días Computables *</label>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Días Totales (Completos) *</label>
           <input type="number" id="per-edit-dias" name="dias_computables" min="1" required
                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none font-mono" />
         </div>
@@ -622,16 +628,11 @@
     const p1 = parseIsoParts(f1);
     const p2 = parseIsoParts(f2);
     if (p1 && p2) {
-      let habiles = 0;
-      if (window.SGR_CALENDAR && typeof window.SGR_CALENDAR.contarDiasHabiles === 'function') {
-        habiles = window.SGR_CALENDAR.contarDiasHabiles(f1, f2);
-      } else {
-        const d1 = Date.UTC(p1.y, p1.m - 1, p1.d);
-        const d2 = Date.UTC(p2.y, p2.m - 1, p2.d);
-        habiles = Math.round((d2 - d1) / 86400000) + 1;
-      }
-      if (habiles > 0) {
-        document.getElementById(idDias).value = habiles;
+      const d1 = Date.UTC(p1.y, p1.m - 1, p1.d);
+      const d2 = Date.UTC(p2.y, p2.m - 1, p2.d);
+      const diff = Math.round((d2 - d1) / 86400000);
+      if (diff >= 0) {
+        document.getElementById(idDias).value = Math.max(1, diff);
       }
     }
   }
@@ -644,10 +645,10 @@
     if (f1 && f2) {
       const p1 = parseIsoParts(f1);
       const p2 = parseIsoParts(f2);
-      const corridos = (p1 && p2) ? (Math.round((Date.UTC(p2.y, p2.m - 1, p2.d) - Date.UTC(p1.y, p1.m - 1, p1.d)) / 86400000) + 1) : 0;
-      const habiles = (window.SGR_CALENDAR && window.SGR_CALENDAR.contarDiasHabiles) ? window.SGR_CALENDAR.contarDiasHabiles(f1, f2) : corridos;
+      const totales = (p1 && p2) ? Math.max(1, Math.round((Date.UTC(p2.y, p2.m - 1, p2.d) - Date.UTC(p1.y, p1.m - 1, p1.d)) / 86400000)) : 0;
+      const habiles = (window.SGR_CALENDAR && window.SGR_CALENDAR.contarDiasHabiles) ? window.SGR_CALENDAR.contarDiasHabiles(f1, f2) : totales;
       const qLabel = (window.SGR_CALENDAR && window.SGR_CALENDAR.getTrimestre) ? window.SGR_CALENDAR.getTrimestre(f1).label : '';
-      box.textContent = `${formatDmy(f1)} a ${formatDmy(f2)} · ${habiles} hábiles (${corridos} corridos)${qLabel ? ' · ' + qLabel : ''}`;
+      box.textContent = `${formatDmy(f1)} a ${formatDmy(f2)} · ${totales} días totales · ${habiles} hábiles${qLabel ? ' · ' + qLabel : ''}`;
     } else if (f1) {
       const qLabel = (window.SGR_CALENDAR && window.SGR_CALENDAR.getTrimestre) ? window.SGR_CALENDAR.getTrimestre(f1).label : '';
       box.textContent = `Inicio: ${formatDmy(f1)}${qLabel ? ' · ' + qLabel : ''} · Ahora elige la fecha de término`;

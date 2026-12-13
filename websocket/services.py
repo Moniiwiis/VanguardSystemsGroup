@@ -33,25 +33,37 @@ def _role_names(funcionario):
     ]
 
 
-def get_chat_access(user):
+CHAT_AUDIT_SESSION_KEY = 'chat_audit_mode'
+
+
+def get_chat_access(user, session=None):
     funcionario = Funcionario.objects.filter(user=user).select_related(
         'delegacion',
     ).first()
     roles = _role_names(funcionario) if funcionario else []
+    es_coordinador = any('coordinador' in name for name in roles)
     es_admin = bool(
         user.is_superuser
         or any(name in {'administrador', 'superadministrador'} for name in roles)
+        or es_coordinador
     )
-    alcance_global = 'delegacion global' in roles
-    es_admin = es_admin or alcance_global
+    can_audit = es_admin
+    audit_enabled = bool(
+        can_audit
+        and session is not None
+        and session.get(CHAT_AUDIT_SESSION_KEY, False)
+    )
     es_delegado = any('delegad' in name for name in roles)
     es_cliente = any('cliente' in name for name in roles)
 
     return {
         'funcionario': funcionario,
         'es_admin': es_admin,
+        'es_coordinador': es_coordinador,
+        'can_audit': can_audit,
+        'audit_enabled': audit_enabled,
         'es_delegado': es_delegado,
-        'es_global': alcance_global,
+        'es_global': audit_enabled,
         'es_cliente': es_cliente,
     }
 
@@ -75,8 +87,8 @@ def _support_delegation_label(user):
     delegation = (
         funcionario.delegacion.nombre
         if funcionario and funcionario.delegacion_id
-        else 'Global' if access['es_global'] else 'Administración'
-        if user.is_superuser else 'Sin delegación'
+        else 'Administración'
+        if (access['es_admin'] or user.is_superuser) else 'Sin delegación'
     )
     return (
         delegation
@@ -176,7 +188,7 @@ def parse_direct_room_id(room_id):
     return first_id, second_id
 
 
-def can_contact_user(user, contact, actor_access=None):
+def can_contact_user(user, contact, actor_access=None, session=None):
     if not contact:
         return False
 
@@ -189,7 +201,8 @@ def can_contact_user(user, contact, actor_access=None):
         contact_is_admin = bool(
             contact_user.is_superuser
             or any(
-                name in {'administrador', 'superadministrador', 'delegacion global'}
+                name in {'administrador', 'superadministrador'}
+                or 'coordinador' in name
                 for name in contact_role_names
             )
         )
@@ -207,7 +220,8 @@ def can_contact_user(user, contact, actor_access=None):
         contact_is_admin = bool(
             contact_user.is_superuser
             or any(
-                name in {'administrador', 'superadministrador', 'delegacion global'}
+                name in {'administrador', 'superadministrador'}
+                or 'coordinador' in name
                 for name in contact_role_names
             )
         )
@@ -215,7 +229,7 @@ def can_contact_user(user, contact, actor_access=None):
 
     if user.pk == contact_user.pk:
         return False
-    access = actor_access or get_chat_access(user)
+    access = actor_access or get_chat_access(user, session=session)
     if access['es_cliente']:
         return False
     if contact_is_cliente or not contact_user.is_active:
@@ -238,8 +252,8 @@ def can_contact_user(user, contact, actor_access=None):
     return False
 
 
-def resolve_chat_room(user, room_id=None):
-    access = get_chat_access(user)
+def resolve_chat_room(user, room_id=None, session=None, actor_access=None):
+    access = actor_access or get_chat_access(user, session=session)
     participants = parse_direct_room_id(room_id)
     if not participants:
         return None
@@ -256,8 +270,8 @@ def resolve_chat_room(user, room_id=None):
     return room_id if can_contact_user(user, contact, actor_access=access) else None
 
 
-def get_chat_contacts(user, filters=None):
-    access = get_chat_access(user)
+def get_chat_contacts(user, filters=None, session=None, actor_access=None):
+    access = actor_access or get_chat_access(user, session=session)
     if access['es_cliente']:
         return []
 
@@ -281,8 +295,7 @@ def get_chat_contacts(user, filters=None):
 
     admin_contact = (
         Q(user__is_superuser=True)
-        | Q(funcionariorol__rol__nombre_rol__iregex=r'administrador|superadministrador')
-        | Q(funcionariorol__rol__nombre_rol__iexact='Delegación Global')
+        | Q(funcionariorol__rol__nombre_rol__iregex=r'administrador|superadministrador|coordinador')
     )
     if not access['es_global']:
         funcionario = access['funcionario']
@@ -448,9 +461,9 @@ def get_active_conversations(filters=None):
     )
 
 
-def get_recent_chat_messages(chat_id, user):
+def get_recent_chat_messages(chat_id, user, session=None, actor_access=None):
     participants = parse_direct_room_id(chat_id)
-    if not participants or not resolve_chat_room(user, chat_id):
+    if not participants or not resolve_chat_room(user, chat_id, session=session, actor_access=actor_access):
         return []
     messages = ChatMessage.objects.filter(chat_id=chat_id)
     result = []
@@ -476,9 +489,9 @@ def get_recent_chat_messages(chat_id, user):
     return result
 
 
-def mark_chat_messages_read(user, chat_id):
+def mark_chat_messages_read(user, chat_id, session=None, actor_access=None):
     participants = parse_direct_room_id(chat_id)
-    if not participants or user.pk not in participants or not resolve_chat_room(user, chat_id):
+    if not participants or user.pk not in participants or not resolve_chat_room(user, chat_id, session=session, actor_access=actor_access):
         return 0
     other_id = participants[1] if participants[0] == user.pk else participants[0]
     return ChatMessage.objects.filter(
@@ -575,7 +588,6 @@ def register_realtime_crud_signals():
         "ConfiguracionMeta": ("configuracion", lambda inst: str(inst.funcionario.delegacion_id) if getattr(inst, "funcionario_id", None) and getattr(inst.funcionario, "delegacion_id", None) else "global"),
         "TipoAtencion": ("tipo_atencion", lambda inst: "global"),
         "SubAtencion": ("sub_atencion", lambda inst: "global"),
-        "TipoGestion": ("tipo_gestion", lambda inst: "global"),
         "Vecino": ("vecinos", lambda inst: str(inst.delegacion_id) if getattr(inst, "delegacion_id", None) else "global"),
         "OrganizacionComunitaria": ("organizaciones", lambda inst: str(inst.delegacion_id) if getattr(inst, "delegacion_id", None) else "global"),
         "AtencionCiudadana": ("atenciones", lambda inst: str(inst.delegacion_id) if getattr(inst, "delegacion_id", None) else "global"),
@@ -631,14 +643,15 @@ def register_realtime_crud_signals():
     post_save.connect(_on_post_save, dispatch_uid="sgr_realtime_post_save")
     post_delete.connect(_on_post_delete, dispatch_uid="sgr_realtime_post_delete")
 
-def publish_chat_message(user, chat_id, message):
+def publish_chat_message(user, chat_id, message, session=None, actor_access=None):
+    access = actor_access or get_chat_access(user, session=session)
     participants = parse_direct_room_id(chat_id)
-    if not participants or user.pk not in participants or not resolve_chat_room(user, chat_id):
+    if not participants or user.pk not in participants or not resolve_chat_room(user, chat_id, session=session, actor_access=access):
         raise PermissionError('No tienes permiso para enviar mensajes en esta conversación.')
 
     recipient_id = participants[1] if participants[0] == user.pk else participants[0]
     recipient = get_user_model().objects.filter(pk=recipient_id, is_active=True).first()
-    if not can_contact_user(user, recipient):
+    if not can_contact_user(user, recipient, actor_access=access):
         raise PermissionError('No tienes permiso para contactar a este usuario.')
     chat_message = ChatMessage.objects.create(
         chat_id=chat_id,
@@ -711,12 +724,12 @@ def publish_chat_message(user, chat_id, message):
     return msg_payload
 
 
-def update_chat_message(user, chat_id, message_id, new_text):
+def update_chat_message(user, chat_id, message_id, new_text, session=None, actor_access=None):
     participants = parse_direct_room_id(chat_id)
     if (
         not participants
         or user.pk not in participants
-        or not resolve_chat_room(user, chat_id)
+        or not resolve_chat_room(user, chat_id, session=session, actor_access=actor_access)
     ):
         raise PermissionError('No tienes permiso para modificar esta conversación.')
 
@@ -738,12 +751,12 @@ def update_chat_message(user, chat_id, message_id, new_text):
     return publish_chat_message_update(chat_message, 'updated')
 
 
-def delete_chat_message(user, chat_id, message_id, scope):
+def delete_chat_message(user, chat_id, message_id, scope, session=None, actor_access=None):
     participants = parse_direct_room_id(chat_id)
     if (
         not participants
         or user.pk not in participants
-        or not resolve_chat_room(user, chat_id)
+        or not resolve_chat_room(user, chat_id, session=session, actor_access=actor_access)
     ):
         raise PermissionError('No tienes permiso para modificar esta conversación.')
     if scope not in {'everyone', 'me'}:

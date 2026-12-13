@@ -4,7 +4,7 @@ from core.admin import BaseScopedModelAdmin
 from .models import (
     Actividad, Evidencia, ValidacionEvidencia,
     AtencionSocialGestion, AtencionCiudadana,
-    Vecino, TipoGestion
+    Vecino,
 )
 
 class EvidenciaInline(admin.TabularInline):
@@ -161,10 +161,3 @@ class VecinoAdmin(BaseScopedModelAdmin):
         if hasattr(request.user, 'funcionario') and request.user.funcionario.delegacion:
             return qs.filter(delegacion=request.user.funcionario.delegacion)
         return qs
-
-@admin.register(TipoGestion)
-class TipoGestionAdmin(BaseScopedModelAdmin):
-    list_display = ('nombre', 'estado', 'created_at')
-    search_fields = ('nombre', 'descripcion')
-    list_filter = ('estado', 'created_at')
-    readonly_fields = ('created_at', 'updated_at')

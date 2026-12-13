@@ -30,13 +30,13 @@ class PrivateChatTests(TestCase):
             nombre_rol='Delegado Municipal',
             alcance='Delegación',
         )
-        self.global_role = Rol.objects.create(
-            nombre_rol='Delegación Global',
-            alcance='Global',
+        self.coordinator_role = Rol.objects.create(
+            nombre_rol='Coordinador',
+            alcance='Autorizado',
         )
         self.admin_role = Rol.objects.create(
             nombre_rol='Administrador',
-            alcance='Global',
+            alcance='Autorizado',
         )
         self.trabajador = self.create_employee(
             'trabajador',
@@ -173,22 +173,23 @@ class PrivateChatTests(TestCase):
         self.assertNotContains(response, 'name="nombre"')
         self.assertNotContains(response, 'name="apellido"')
 
-        global_user = self.create_employee(
-            'global_filter_user',
+        coord_user = self.create_employee(
+            'coord_filter_user',
             '8.888.888-8',
             None,
-            self.global_role,
-            first_name='Global',
+            self.coordinator_role,
+            first_name='Coordinador',
         )
-        self.client.force_login(global_user)
-        global_page = self.client.get(reverse('websocket:chat_index'))
-        self.assertEqual(global_page.status_code, 200)
-        self.assertContains(global_page, 'Filtrar Delegación: Todas')
-        self.assertContains(global_page, self.centro.nombre)
-        self.assertContains(global_page, f'data-meta="{self.centro.get_codigo()}"')
-        self.assertContains(global_page, '>En línea</span>')
+        self.client.force_login(coord_user)
+        coord_page = self.client.get(reverse('websocket:chat_index'))
+        self.assertEqual(coord_page.status_code, 200)
+        self.assertContains(coord_page, 'id="btn-audit-mode"')
+        self.assertContains(coord_page, 'Filtrar Delegación: Todas')
+        self.assertContains(coord_page, self.centro.nombre)
+        self.assertContains(coord_page, f'data-meta="{self.centro.get_codigo()}"')
+        self.assertContains(coord_page, '>En línea</span>')
 
-        # Si el admin/global cambia la delegación activa, el filtro del chat se sincroniza,
+        # Si el admin/coordinador cambia la delegación activa, el filtro del chat se sincroniza,
         # y puede cambiarse independientemente por URL/selector
         session = self.client.session
         session['delegacion_activa_id'] = self.norte.pk
@@ -482,57 +483,108 @@ class PrivateChatTests(TestCase):
         self.assertEqual(updated_contact['unread_count'], 0)
         self.assertEqual(self.client.get(reverse('websocket:unread')).json()['unread'], 0)
 
-    def test_global_can_review_all_active_conversations_without_marking_them_read(self):
-        global_user = self.create_employee(
-            'global',
-            '6.666.666-6',
-            None,
-            self.global_role,
-            first_name='Global',
-        )
-        conversation_id = build_direct_room_id(self.norte_a.pk, self.norte_b.pk)
-        message = self.make_message(self.norte_a, self.norte_b, 'Solo para la revisión global')
-        self.client.force_login(global_user)
+    def test_admin_and_coordinator_can_toggle_audit_supervision_without_marking_read(self):
+        for role_obj, uname, rut in (
+            (self.admin_role, 'admin_audit', '6.666.666-6'),
+            (self.coordinator_role, 'coord_audit', '6.666.666-7'),
+        ):
+            with self.subTest(rol=role_obj.nombre_rol):
+                auditor = self.create_employee(
+                    uname,
+                    rut,
+                    None,
+                    role_obj,
+                    first_name=role_obj.nombre_rol,
+                )
+                conversation_id = build_direct_room_id(self.norte_a.pk, self.norte_b.pk)
+                message = self.make_message(
+                    self.norte_a,
+                    self.norte_b,
+                    f'Solo para auditoría ({uname})',
+                )
+                self.client.force_login(auditor)
 
-        conversations = self.client.get(reverse('websocket:contacts')).json()['conversations']
-        self.assertTrue(any(item['conversation_id'] == conversation_id for item in conversations))
-        page = self.client.get(
-            reverse('websocket:chat_index'),
-            {'chat_id': conversation_id},
-        )
-        feed = self.client.get(
-            reverse('websocket:messages'),
-            {'chat_id': conversation_id},
-        )
-        cannot_mark = self.client.post(
-            reverse('websocket:mark_read'),
-            {'chat_id': conversation_id},
-        )
-        cannot_write_as_third_party = self.client.post(
-            reverse('websocket:send'),
-            {'chat_id': conversation_id, 'message': 'No intervenir en el chat ajeno'},
-        )
+                # Por defecto está desactivada
+                default_contacts = self.client.get(reverse('websocket:contacts')).json()
+                self.assertFalse(default_contacts['audit_enabled'])
+                self.assertEqual(default_contacts['conversations'], [])
+                self.assertEqual(
+                    self.client.get(
+                        reverse('websocket:messages'),
+                        {'chat_id': conversation_id},
+                    ).status_code,
+                    403,
+                )
 
-        self.assertEqual(page.status_code, 200)
-        self.assertContains(page, 'Vista Global de solo lectura')
-        self.assertNotContains(page, 'id="chat-form"')
-        self.assertEqual(feed.status_code, 200)
-        self.assertEqual(feed.json()['messages'][0]['message'], message.message)
-        self.assertEqual(cannot_mark.status_code, 403)
-        self.assertEqual(cannot_write_as_third_party.status_code, 403)
-        message.refresh_from_db()
-        self.assertFalse(message.leido)
+                # Activar supervisión en el chat
+                toggle_on = self.client.post(
+                    reverse('websocket:audit_mode'),
+                    {'enabled': 'true'},
+                )
+                self.assertEqual(toggle_on.status_code, 200)
+                self.assertTrue(toggle_on.json()['audit_enabled'])
 
-    def test_global_can_start_a_separate_private_conversation_with_any_user(self):
-        global_user = self.create_employee(
-            'global_sender',
+                contacts_payload = self.client.get(reverse('websocket:contacts')).json()
+                self.assertTrue(contacts_payload['audit_enabled'])
+                self.assertTrue(
+                    any(
+                        item['conversation_id'] == conversation_id
+                        for item in contacts_payload['conversations']
+                    )
+                )
+                page = self.client.get(
+                    reverse('websocket:chat_index'),
+                    {'chat_id': conversation_id},
+                )
+                feed = self.client.get(
+                    reverse('websocket:messages'),
+                    {'chat_id': conversation_id},
+                )
+                cannot_mark = self.client.post(
+                    reverse('websocket:mark_read'),
+                    {'chat_id': conversation_id},
+                )
+                cannot_write_as_third_party = self.client.post(
+                    reverse('websocket:send'),
+                    {'chat_id': conversation_id, 'message': 'No intervenir en el chat ajeno'},
+                )
+
+                self.assertEqual(page.status_code, 200)
+                self.assertContains(page, 'Supervisión / Auditoría · Solo lectura')
+                self.assertNotContains(page, 'id="chat-form"')
+                self.assertEqual(feed.status_code, 200)
+                self.assertTrue(any(m['message'] == message.message for m in feed.json()['messages']))
+                self.assertEqual(cannot_mark.status_code, 403)
+                self.assertEqual(cannot_write_as_third_party.status_code, 403)
+                message.refresh_from_db()
+                self.assertFalse(message.leido)
+
+                # Desactivar supervisión en el chat revoca el acceso inmediatamente
+                toggle_off = self.client.post(
+                    reverse('websocket:audit_mode'),
+                    {'enabled': 'false'},
+                )
+                self.assertEqual(toggle_off.status_code, 200)
+                self.assertFalse(toggle_off.json()['audit_enabled'])
+                self.assertEqual(
+                    self.client.get(
+                        reverse('websocket:messages'),
+                        {'chat_id': conversation_id},
+                    ).status_code,
+                    403,
+                )
+
+    def test_coordinator_with_audit_enabled_can_contact_any_user(self):
+        coord_user = self.create_employee(
+            'coord_sender',
             '7.777.777-7',
             None,
-            self.global_role,
-            first_name='Global',
+            self.coordinator_role,
+            first_name='Coordinador',
         )
-        self.client.force_login(global_user)
-        conversation_id = build_direct_room_id(global_user.pk, self.sur_worker.pk)
+        self.client.force_login(coord_user)
+        self.client.post(reverse('websocket:audit_mode'), {'enabled': 'true'})
+        conversation_id = build_direct_room_id(coord_user.pk, self.sur_worker.pk)
         response = self.client.post(
             reverse('websocket:send'),
             {'chat_id': conversation_id, 'message': 'Consulta privada'},
@@ -542,19 +594,20 @@ class PrivateChatTests(TestCase):
         message = ChatMessage.objects.get()
         self.assertEqual(message.recipient_id, self.sur_worker.pk)
 
-    def test_global_can_filter_contacts_and_active_conversations_by_delegation(self):
-        global_user = self.create_employee(
-            'global_filter',
+    def test_audit_enabled_filters_contacts_and_active_conversations_by_delegation(self):
+        admin_user = self.create_employee(
+            'admin_filter',
             '7.777.777-8',
             None,
-            self.global_role,
-            first_name='Global',
+            self.admin_role,
+            first_name='Administrador',
         )
         north_conversation = build_direct_room_id(self.norte_a.pk, self.norte_b.pk)
         south_conversation = build_direct_room_id(self.trabajador.pk, self.sur_worker.pk)
         self.make_message(self.norte_a, self.norte_b, 'Chat Norte')
         self.make_message(self.trabajador, self.sur_worker, 'Chat Sur')
-        self.client.force_login(global_user)
+        self.client.force_login(admin_user)
+        self.client.post(reverse('websocket:audit_mode'), {'enabled': 'true'})
 
         response = self.client.get(
             reverse('websocket:contacts'),
@@ -842,15 +895,16 @@ class PrivateChatTests(TestCase):
 
         self.assertTrue(async_to_sync(verify_no_notification)())
 
-    def test_global_gets_realtime_activity_from_another_pair(self):
-        global_user = self.create_employee(
-            'global_live',
+    def test_audit_enabled_auditor_gets_realtime_activity_from_another_pair(self):
+        coord_user = self.create_employee(
+            'coord_live',
             '7.777.777-9',
             None,
-            self.global_role,
-            first_name='Global',
+            self.coordinator_role,
+            first_name='Coordinador',
         )
-        self.client.force_login(global_user)
+        self.client.force_login(coord_user)
+        self.client.post(reverse('websocket:audit_mode'), {'enabled': 'true'})
         session_cookie = self.client.cookies['sessionid'].value
         conversation_id = build_direct_room_id(self.norte_a.pk, self.norte_b.pk)
 
@@ -868,7 +922,7 @@ class PrivateChatTests(TestCase):
             await sync_to_async(publish_chat_message, thread_sensitive=True)(
                 self.norte_a,
                 conversation_id,
-                'Actividad para Global',
+                'Actividad para Supervisión',
             )
             notification = await communicator.receive_json_from(timeout=2)
             await communicator.disconnect()
@@ -877,7 +931,7 @@ class PrivateChatTests(TestCase):
         notification = async_to_sync(receive_global_activity)()
 
         self.assertEqual(notification['conversation_id'], conversation_id)
-        self.assertEqual(notification['message'], 'Actividad para Global')
+        self.assertEqual(notification['message'], 'Actividad para Supervisión')
 
     def test_nonparticipant_cannot_subscribe_to_another_private_chat(self):
         self.client.force_login(self.trabajador)
@@ -900,12 +954,12 @@ class PrivateChatTests(TestCase):
 
         self.assertFalse(async_to_sync(attempt_connection)())
 
-    def test_global_access_requires_the_named_global_role(self):
+    def test_audit_mode_requires_admin_or_coordinator_and_delegacion_global_is_removed(self):
         legacy_global_scope_role = Rol.objects.create(
             nombre_rol='Delegado Municipal',
             alcance='Global',
         )
-        not_global = self.create_employee(
+        not_audit = self.create_employee(
             'legacy_global_scope',
             '9.999.999-9',
             self.centro,
@@ -913,8 +967,13 @@ class PrivateChatTests(TestCase):
             first_name='Delegado',
         )
         conversation_id = build_direct_room_id(self.norte_a.pk, self.norte_b.pk)
-        self.make_message(self.norte_a, self.norte_b, 'No es un rol global especial')
-        self.client.force_login(not_global)
+        self.make_message(self.norte_a, self.norte_b, 'No es un rol de supervisión')
+        self.client.force_login(not_audit)
+
+        page = self.client.get(reverse('websocket:chat_index'))
+        self.assertNotContains(page, 'id="btn-audit-mode"')
+        toggle_denied = self.client.post(reverse('websocket:audit_mode'), {'enabled': 'true'})
+        self.assertEqual(toggle_denied.status_code, 403)
 
         response = self.client.get(
             reverse('websocket:messages'),
@@ -922,3 +981,4 @@ class PrivateChatTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 403)
+        self.assertFalse(Rol.all_objects.filter(nombre_rol__iexact='Delegación Global').exists())

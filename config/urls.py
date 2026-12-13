@@ -29,6 +29,7 @@ urlpatterns = [
     path('gestion/cambiar-delegacion/<int:del_id>/', views.cambiar_delegacion_view, name='cambiar_delegacion'),
     path('gestion/api/subatenciones/<int:tipo_id>/', views.api_subatenciones, name='api_subatenciones'),
     path('gestion/api/sectores/<int:delegacion_id>/', views.api_sectores_por_delegacion, name='api_sectores'),
+    path('gestion/api/vecino-por-rut/', views.api_buscar_vecino_por_rut, name='api_buscar_vecino_por_rut'),
 
     # Inicio
     path('', views.gestion_inicio, name='gestion_inicio'),
@@ -81,12 +82,7 @@ urlpatterns = [
     path('gestion/evidencias/<int:actividad_id>/validar/', views.gestion_evidencias_validar, name='gestion_evidencias_validar'),
     path('gestion/metas/<int:meta_id>/simular-evidencia/', views.gestion_metas_simular_evidencia, name='gestion_metas_simular_evidencia'),
 
-    # 8. Tipo de Gestión
-    path('gestion/tipo-gestion/', views.gestion_tipo_gestion, name='gestion_tipo_gestion'),
-    path('gestion/tipo-gestion/<int:tg_id>/editar/', views.gestion_tipo_gestion_editar, name='gestion_tipo_gestion_editar'),
-    path('gestion/tipo-gestion/<int:tg_id>/eliminar/', views.gestion_tipo_gestion_eliminar, name='gestion_tipo_gestion_eliminar'),
-
-    # 9. Vecinos CRUD
+    # 8. Vecinos CRUD
     path('gestion/vecinos/', views.gestion_vecinos, name='gestion_vecinos'),
     path('gestion/vecinos/<int:vecino_id>/editar/', views.gestion_vecinos_editar, name='gestion_vecinos_editar'),
     path('gestion/vecinos/<int:vecino_id>/eliminar/', views.gestion_vecinos_eliminar, name='gestion_vecinos_eliminar'),
@@ -150,4 +146,8 @@ handler404 = 'core.views.error_404'
 handler500 = 'core.views.error_500'
 
 # Módulo independiente Tubo de Cartas / Oficina de Partes.
-urlpatterns += [path('gestion/tubo-cartas/', include('cartas.urls'))]
+urlpatterns += [
+    path('gestion/tubo-cartas/', include('cartas.urls')),
+    # API REST JSON v1 para la app móvil Android SGR
+    path('api/v1/', include('core.api_urls')),
+]

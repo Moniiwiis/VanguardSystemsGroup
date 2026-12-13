@@ -202,31 +202,6 @@ class AtencionSocialGestion(BaseModel):
     def __str__(self):
         return f"Gestión {self.numero_gestion} - Actividad {self.actividad.codigo_evidencia_unico}"
 
-class TipoGestion(BaseModel):
-    codigo = models.CharField(max_length=20, null=True, blank=True)
-    nombre = models.CharField(max_length=100)
-    descripcion = models.TextField(null=True, blank=True)
-    estado = models.CharField(max_length=20, default='Activo')
-
-    def get_codigo(self):
-        if self.codigo:
-            return self.codigo
-        return f"TG{self.id:03d}" if self.id else "TG001"
-
-    def save(self, *args, **kwargs):
-        if not self.codigo:
-            from core.models import generar_codigo_secuencial
-            self.codigo = generar_codigo_secuencial(TipoGestion, 'TG', pad=3)
-        super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.nombre
-
-    class Meta:
-        db_table = 'activities_management_type'
-        verbose_name = "Management Type"
-        verbose_name_plural = "Management Types"
-
 class OrganizacionComunitaria(BaseModel):
     """
     Organizaciones Comunitarias y Juntas de Vecinos de la comuna de La Serena.
@@ -517,52 +492,90 @@ class AtencionCiudadana(BaseModel):
 
 
 class FelicitacionReclamo(BaseModel):
-    """Registro territorial dedicado de Felicitaciones (IT007) y Reclamos (IT008) conectado a Reportes."""
+    """Registro territorial dedicado de Felicitaciones (IT007), Reclamos (IT008) y Sugerencias conectado a Reportes."""
 
     TIPO_CHOICES = [
         ('felicitacion', 'Felicitación'),
         ('reclamo', 'Reclamo'),
+        ('sugerencia', 'Sugerencia'),
     ]
     ORIGEN_CHOICES = [
         ('EXT', 'Externo (Vecino / JJVV)'),
         ('INT', 'Interno (Municipal)'),
     ]
+    MEDIO_RESPUESTA_CHOICES = [
+        ('correo', 'Correo electrónico'),
+        ('postal', 'Correo postal'),
+        ('presencial', 'Presencial'),
+    ]
 
     codigo = models.CharField(max_length=20, unique=True, blank=True)
     tipo = models.CharField(max_length=20, choices=TIPO_CHOICES, default='felicitacion')
-    item = models.ForeignKey("configuration.ItemMedicion", on_delete=models.RESTRICT, related_name='felicitaciones_reclamos')
+    item = models.ForeignKey("configuration.ItemMedicion", on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos')
     delegacion = models.ForeignKey("accounts.Delegacion", on_delete=models.RESTRICT, related_name='felicitaciones_reclamos')
     periodo = models.ForeignKey("configuration.Periodo", on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos')
-    funcionario = models.ForeignKey("accounts.Funcionario", on_delete=models.RESTRICT, related_name='felicitaciones_reclamos')
+    funcionario = models.ForeignKey("accounts.Funcionario", on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos')
     creado_por = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos_creados')
+
+    # Solicitante
+    es_persona_externa = models.BooleanField(default=False)
     solicitante = models.CharField(max_length=150)
+    solicitante_rut = models.CharField(max_length=20, blank=True, default='')
+    domicilio_calle = models.CharField(max_length=150, blank=True, default='')
+    domicilio_numero = models.CharField(max_length=30, blank=True, default='')
+    domicilio_comuna = models.CharField(max_length=100, blank=True, default='')
     vecino = models.ForeignKey(Vecino, on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos')
     organizacion = models.ForeignKey(OrganizacionComunitaria, on_delete=models.SET_NULL, null=True, blank=True, related_name='felicitaciones_reclamos')
     telefono_contacto = models.CharField(max_length=30, null=True, blank=True)
+    correo_electronico = models.EmailField(max_length=150, blank=True, default='')
     origen = models.CharField(max_length=10, choices=ORIGEN_CHOICES, default='EXT')
+
+    # Asunto
+    dirigido_a = models.CharField(max_length=150, blank=True, default='')
     fecha_evento = models.DateField(default=timezone.localdate)
+    lugar_incidencia = models.CharField(max_length=200, blank=True, default='')
     descripcion = models.TextField()
     observaciones = models.TextField(null=True, blank=True)
+
+    # Adjuntos
     archivo_respaldo = models.FileField(upload_to='felicitaciones_reclamos/', null=True, blank=True)
+
+    # Cierre y opcionales
+    medio_respuesta = models.CharField(max_length=20, choices=MEDIO_RESPUESTA_CHOICES, default='correo')
+    declaracion_veracidad = models.BooleanField(default=False)
+    firma = models.CharField(max_length=150, blank=True, default='')
+    lugar_presentacion = models.CharField(max_length=150, blank=True, default='')
+    fecha_presentacion = models.DateField(default=timezone.localdate)
+    reserva_identidad = models.BooleanField(default=False)
+
+    def _prefijo_codigo(self):
+        return {'felicitacion': 'FEL', 'reclamo': 'REC', 'sugerencia': 'SUG'}.get(self.tipo, 'FEL')
 
     def get_codigo(self):
         if self.codigo:
             return self.codigo
-        pref = 'FEL' if self.tipo == 'felicitacion' else 'REC'
-        return f"{pref}-{(self.id or 0):06d}"
+        return f"{self._prefijo_codigo()}-{(self.id or 0):06d}"
 
     def _generar_codigo_unico(self):
         import random
-        pref = 'FEL' if self.tipo == 'felicitacion' else 'REC'
+        pref = self._prefijo_codigo()
         for _ in range(40):
             cand = f"{pref}-{random.randint(100000, 999999):06d}"
             if not FelicitacionReclamo.all_objects.filter(codigo=cand).exists():
                 return cand
         return f"{pref}-{uuid.uuid4().hex[:6].upper()}"
 
+    def get_domicilio_completo(self):
+        calle_num = ' '.join(p for p in (self.domicilio_calle, self.domicilio_numero) if p).strip()
+        if calle_num and self.domicilio_comuna:
+            return f"{calle_num}, {self.domicilio_comuna}"
+        return calle_num or self.domicilio_comuna or ''
+
     def save(self, *args, **kwargs):
         from configuration.models import ItemMedicion
-        if self.item_id:
+        if self.tipo == 'sugerencia':
+            self.item = None
+        elif self.item_id:
             cod_it = (self.item.codigo or '').strip().upper()
             nom_it = (self.item.nombre_item or '').strip().lower()
             if cod_it == 'IT008' or 'reclamo' in nom_it:
@@ -588,9 +601,22 @@ class FelicitacionReclamo(BaseModel):
 
     class Meta:
         db_table = 'activities_felicitacion_reclamo'
-        verbose_name = "Felicitación o Reclamo"
-        verbose_name_plural = "Felicitaciones y Reclamos"
+        verbose_name = "Felicitación, Reclamo o Sugerencia"
+        verbose_name_plural = "Felicitaciones, Reclamos y Sugerencias"
         ordering = ['-fecha_evento', '-id']
+
+
+class FelicitacionReclamoAdjunto(BaseModel):
+    """Adjuntos adicionales (documentos, fotos u otros antecedentes) de Felicitaciones, Reclamos y Sugerencias."""
+    registro = models.ForeignKey(FelicitacionReclamo, on_delete=models.CASCADE, related_name='adjuntos')
+    archivo = models.FileField(upload_to='felicitaciones_reclamos/adjuntos/')
+    nombre_original = models.CharField(max_length=255, blank=True, default='')
+
+    class Meta:
+        db_table = 'activities_felicitacion_reclamo_adjunto'
+        verbose_name = "Adjunto de Felicitación o Reclamo"
+        verbose_name_plural = "Adjuntos de Felicitaciones y Reclamos"
+        ordering = ['id']
 
 
 def _extraer_sufijo_codigo(codigo):

@@ -6,39 +6,41 @@
 <div class="space-y-6">
 
   <!-- Encabezado y Contexto Territorial del Usuario -->
-  <div class="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
-    <div class="space-y-2">
-      <div class="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-        <span>Gestión municipal</span>
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
+      <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <span>Gestión Municipal</span>
         <span class="text-slate-300">/</span>
         <span class="text-[#C41230]">Panel de Control</span>
       </div>
-      <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">
         Panel de Gestión Territorial
       </h1>
-      <p class="text-sm text-slate-600 max-w-2xl leading-relaxed">
+      <p class="text-xs text-slate-500 max-w-xl">
         Plataforma oficial de seguimiento de atenciones ciudadanas, mantenedores de gestión y administración de delegaciones de la Ilustre Municipalidad de La Serena.
       </p>
     </div>
 
     <!-- Acciones Rápidas y Contexto Activo -->
-    <div class="flex flex-wrap items-center gap-3">
+    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0">
       {% if delegacion_activa %}
-      <div class="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-2">
-        <i data-lucide="map-pin" class="w-4 h-4 text-[#C41230]"></i>
-        <span>{{ delegacion_activa.codigo }} · {{ delegacion_activa.nombre }}</span>
+      <div class="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-red-50 text-[#C41230] border border-red-200/90 text-xs font-bold">
+        <i data-lucide="map-pin" class="w-4 h-4"></i>
+        <span>{{ delegacion_activa.nombre }}</span>
       </div>
       {% elif es_admin_global %}
-      <div class="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-2">
-        <i data-lucide="globe-2" class="w-4 h-4 text-[#C41230]"></i>
+      <div class="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold">
+        <i data-lucide="globe-2" class="w-4 h-4"></i>
         <span>Todas las delegaciones</span>
       </div>
       {% endif %}
 
-      <a href="{% url 'gestion_atenciones' %}" class="px-4 py-2.5 rounded-xl text-xs font-extrabold bg-[#C41230] text-white hover:bg-[#8B1D19] shadow-sm transition-all flex items-center gap-2">
+      {% if permisos.puede_ingresar_atencion %}
+      <a href="{% url 'gestion_atenciones' %}" class="px-5 py-2.5 rounded-full text-xs font-extrabold bg-[#C41230] text-white hover:bg-[#8B1D19] active:bg-[#700F17] shadow-md transition-all flex items-center gap-2 shrink-0">
         <i data-lucide="plus-circle" class="w-4 h-4"></i>
         <span>Nueva Atención</span>
       </a>
+      {% endif %}
     </div>
   </div>
 
@@ -61,11 +63,15 @@
         </span>
       {% elif es_admin %}
         <span class="text-[11px] font-semibold text-slate-400">
-          (Administrador: puedes cambiar de delegación en la cabecera para ver las métricas de otro territorio)
+          ({{ user_rol_name }}: puedes cambiar de delegación en la cabecera para ver las métricas de otro territorio)
+        </span>
+      {% elif permisos.es_delegado %}
+        <span class="text-[11px] font-semibold text-slate-400">
+          Supervisión territorial y avance del equipo de tu delegación activa.
         </span>
       {% else %}
         <span class="text-[11px] font-semibold text-slate-400">
-          Métricas territoriales de tu delegación activa.
+          Resumen operativo de tu delegación activa y tu cumplimiento personal en el período.
         </span>
       {% endif %}
     </div>
@@ -117,6 +123,25 @@
       {% else %}
       <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm transition-all group">
       {% endif %}
+        {% if not es_admin and not permisos.es_delegado %}
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Mi Cumplimiento</span>
+          <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+            <i data-lucide="award" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ mi_avance_pct }}%</span>
+          <span class="text-[10px] text-slate-400 font-semibold">avance individual</span>
+        </div>
+        <div class="mt-1 flex items-center gap-2 text-[11px] font-bold">
+          <span class="inline-flex items-center gap-1 {% if mi_semaforo == 'VERDE' %}text-emerald-600{% elif mi_semaforo == 'AMBAR' %}text-amber-600{% else %}text-red-600{% endif %}">
+            <span class="w-2 h-2 rounded-full {% if mi_semaforo == 'VERDE' %}bg-emerald-500{% elif mi_semaforo == 'AMBAR' %}bg-amber-500{% else %}bg-red-500{% endif %}"></span>
+            {{ mi_semaforo_display }}
+          </span>
+          <span class="text-slate-400 font-semibold">· Equipo: {{ promedio_meta_del }}%</span>
+        </div>
+        {% else %}
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Metas y Cumplimiento</span>
           <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-110 transition-transform">
@@ -133,9 +158,29 @@
           <span class="text-red-600 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span>{{ rojos_del }}</span>
           <span class="text-slate-400 font-semibold">({{ total_metas_del }} func.)</span>
         </div>
+        {% endif %}
       {% if permisos.ver_reportes or permisos.ver_metas or permisos.ver_atenciones %}</a>{% else %}</div>{% endif %}
 
-      <!-- 3. Dotación Territorial (Delegación Activa) -->
+      <!-- 3. Dotación Territorial (Admin/Coord/Delegado) o Tubo de Compromiso (Operador/Consultor) -->
+      {% if not es_admin and not permisos.es_delegado %}
+      <a href="{% url 'gestion_tubo' %}"
+         class="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-[#C41230]/40 shadow-sm transition-all hover:shadow group block">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Tubo de Compromiso</span>
+          <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center group-hover:scale-110 transition-transform">
+            <i data-lucide="git-pull-request" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_tubo_del }}</span>
+          <span class="text-[10px] text-slate-400 font-semibold">compromisos</span>
+        </div>
+        <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-amber-600">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span>{{ total_tubo_pendientes_del }} pendientes / en curso</span>
+        </div>
+      </a>
+      {% else %}
       {% if permisos.ver_usuarios or permisos.ver_reportes %}
       <a href="{% if permisos.ver_usuarios %}{% url 'gestion_usuarios' %}{% else %}{% url 'gestion_reportes' %}{% endif %}"
          class="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-slate-300 shadow-sm transition-all hover:shadow group block">
@@ -159,6 +204,7 @@
           <span>Funcionarios asignados</span>
         </div>
       {% if permisos.ver_usuarios or permisos.ver_reportes %}</a>{% else %}</div>{% endif %}
+      {% endif %}
 
       <!-- 4. Auditoría y Evidencias (Delegación Activa) -->
       {% if permisos.ver_reportes or permisos.ver_atenciones %}
@@ -186,12 +232,12 @@
     </div>
   </div>
 
-  <!-- Consolidado Global Comunal (Exclusivo para el Administrador) -->
+  <!-- Consolidado por Perfil (Administrador / Coordinador / Delegado) -->
   {% if es_admin %}
   <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
     <div class="flex items-center gap-2 shrink-0">
       <span class="px-2.5 py-1 rounded-lg bg-red-50 text-[#C41230] font-extrabold text-[10px] uppercase tracking-wider border border-red-100">
-        Vista Administrador
+        Vista {{ user_rol_name }}
       </span>
       <span class="font-extrabold text-slate-800">Consolidado General Comunal (Toda La Serena):</span>
     </div>
@@ -212,6 +258,29 @@
         <i data-lucide="tag" class="w-4 h-4 text-slate-400"></i>
         <span>{{ total_tipos_atencion }} Tipos / {{ total_subatenciones }} Subatenciones</span>
       </div>
+    </div>
+  </div>
+  {% elif permisos.es_delegado %}
+  <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
+    <div class="flex items-center gap-2 shrink-0">
+      <span class="px-2.5 py-1 rounded-lg bg-red-50 text-[#C41230] font-extrabold text-[10px] uppercase tracking-wider border border-red-100">
+        Vista {{ user_rol_name }}
+      </span>
+      <span class="font-extrabold text-slate-800">Resumen Territorial ({{ delegacion_activa.nombre }}):</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-4 sm:gap-6 font-bold text-slate-600">
+      <a href="{% url 'gestion_tubo' %}" class="flex items-center gap-1.5 hover:text-[#C41230] transition-colors">
+        <i data-lucide="git-pull-request" class="w-4 h-4 text-slate-400"></i>
+        <span>{{ total_tubo_del }} en Tubo ({{ total_tubo_pendientes_del }} pendientes)</span>
+      </a>
+      <a href="{% url 'gestion_felicitaciones_reclamos' %}" class="flex items-center gap-1.5 hover:text-[#C41230] transition-colors">
+        <i data-lucide="award" class="w-4 h-4 text-slate-400"></i>
+        <span>{{ total_felicitaciones_reclamos_del }} Felicitaciones / Reclamos</span>
+      </a>
+      <a href="{% url 'gestion_reportes' %}" class="flex items-center gap-1.5 hover:text-[#C41230] transition-colors">
+        <i data-lucide="bar-chart-3" class="w-4 h-4 text-slate-400"></i>
+        <span>Semáforo: {{ verdes_del }}V · {{ ambares_del }}A · {{ rojos_del }}R</span>
+      </a>
     </div>
   </div>
   {% endif %}
@@ -256,7 +325,7 @@
             <div class="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-red-50 text-slate-700 group-hover:text-[#C41230] flex items-center justify-center transition-colors">
               <i data-lucide="git-pull-request" class="w-5 h-5"></i>
             </div>
-            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">Tabla &amp; Canvas</span>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">{{ total_tubo_del }} en tubo</span>
           </div>
           <h4 class="font-extrabold text-slate-900 text-sm mt-3 group-hover:text-[#C41230] transition-colors">Tubo de Compromiso</h4>
           <p class="text-xs text-slate-500 mt-1 leading-relaxed">Tablero y matriz de compromisos derivados y compromisos sectoriales.</p>
@@ -276,13 +345,26 @@
         </a>
         {% endif %}
 
+        {% if permisos.ver_atenciones or permisos.es_admin %}
+        <a href="{% url 'gestion_felicitaciones_reclamos' %}" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-[#C41230]/40 hover:shadow-md transition-all group">
+          <div class="flex items-start justify-between">
+            <div class="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-red-50 text-slate-700 group-hover:text-[#C41230] flex items-center justify-center transition-colors">
+              <i data-lucide="award" class="w-5 h-5"></i>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">{{ total_felicitaciones_reclamos_del }} registros</span>
+          </div>
+          <h4 class="font-extrabold text-slate-900 text-sm mt-3 group-hover:text-[#C41230] transition-colors">Felicitaciones, Reclamos y Sugerencias</h4>
+          <p class="text-xs text-slate-500 mt-1 leading-relaxed">Registro de felicitaciones formales, reclamos y sugerencias ciudadanas conectadas a metas.</p>
+        </a>
+        {% endif %}
+
         {% if permisos.ver_reportes %}
         <a href="{% url 'gestion_reportes' %}" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-[#C41230]/40 hover:shadow-md transition-all group">
           <div class="flex items-start justify-between">
             <div class="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-red-50 text-slate-700 group-hover:text-[#C41230] flex items-center justify-center transition-colors">
               <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
             </div>
-            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">{{ total_metas_del }} metas</span>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">{{ total_metas_del }} evaluados</span>
           </div>
           <h4 class="font-extrabold text-slate-900 text-sm mt-3 group-hover:text-[#C41230] transition-colors">Reportes e Indicadores</h4>
           <p class="text-xs text-slate-500 mt-1 leading-relaxed">Semáforos de cumplimiento, validaciones de evidencia y avance territorial.</p>
@@ -454,7 +536,7 @@
             <div class="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-red-50 text-slate-700 group-hover:text-[#C41230] flex items-center justify-center transition-colors">
               <i data-lucide="users" class="w-5 h-5"></i>
             </div>
-            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">{{ total_usuarios }} registros</span>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">{{ total_funcionarios_modulo }} registros</span>
           </div>
           <h4 class="font-extrabold text-slate-900 text-sm mt-3 group-hover:text-[#C41230] transition-colors">CRUD Funcionarios</h4>
           <p class="text-xs text-slate-500 mt-1 leading-relaxed">Cuentas institucionales, asignación de rol, delegación autorizada y estado.</p>
@@ -529,7 +611,7 @@
       </p>
       {% if permisos.puede_ingresar_atencion %}
       <a href="{% url 'gestion_atenciones' %}" class="inline-block mt-2 px-4 py-2 text-xs font-bold bg-[#C41230] text-white rounded-xl hover:bg-[#8B1D19]">
-        {% if es_admin_global %}Seleccionar delegación para ingresar atención{% else %}
+        {% if es_admin_global %}Ir a Atenciones Ciudadanas{% else %}
         Registrar primera atención en esta delegación
         {% endif %}
       </a>

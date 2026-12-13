@@ -1,15 +1,20 @@
 """
 Comando de población de datos para el Sistema Municipal - Municipalidad de La Serena.
-Evaluación 3 - Proyecto Integrado 4to Semestre INACAP.
+Sistema de Gestión y Reportabilidad Territorial (SGR La Serena).
 
-Genera:
+Genera de forma idempotente:
   - Delegaciones, Sectores, Roles, Cargos
   - 6 cuentas de evaluación (admin_a, editor_a, lector_a, lector_b, cliente_1, cliente_2)
-  - Cuentas de operación adicionales
-  - >2.000 OrganizacionComunitaria desde fixtures/base_datos_JJVV.xlsx
-  - Atenciones ciudadanas desde fixtures/matriz_sgr.xlsx
+  - Cuentas de operación (admin_sgr, coordinador_sgr, delegados, operador, consultor)
+  - Períodos trimestrales completos, 8 ítems fijos (IT001–IT008) y ConfiguracionMeta por funcionario
+  - Áreas y cuadrillas de apoyo con teléfono, Tipos de Atención, Sub-Atenciones y Tipos de Gestión
+  - OrganizacionComunitaria desde fixtures/base_datos_JJVV.xlsx + JJVV con directiva
+  - Vecinos con RUTs válidos Módulo 11 y cuentas ciudadanas VEC-
+  - Atenciones ciudadanas (con ítem, Tubo de Compromiso, evidencias y validaciones aprobadas)
+  - Compromisos sectoriales (CompromisoAgenda)
+  - Felicitaciones, Reclamos y Sugerencias (FelicitacionReclamo)
+  - Ajustes de desempeño (AjusteDesempenio)
   - Cartas (Tubo de Cartas) desde fixtures/matriz_sgr.xlsx + registros demostrativos por delegación
-  - Vecinos con RUTs válidos Módulo 11
 """
 
 import os
@@ -22,14 +27,19 @@ import openpyxl
 from django.core.management.base import BaseCommand
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User, Permission
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import Delegacion, Cargo, Funcionario, Rol, FuncionarioRol, Sector
 from activities.models import (
-    Actividad, Vecino, AtencionCiudadana, OrganizacionComunitaria, TipoGestion,
+    Actividad, Vecino, AtencionCiudadana, OrganizacionComunitaria,
+    Evidencia, ValidacionEvidencia, FelicitacionReclamo,
 )
-from agenda.models import CompromisoAgenda
-from core.utils import separar_nombre_completo, separar_nombre_usuario, contar_dias_habiles_chile
+from agenda.models import CompromisoAgenda, AjusteDesempenio
+from core.utils import (
+    separar_nombre_completo, separar_nombre_usuario, contar_dias_habiles_chile,
+    buscar_periodo_exacto_para_fecha, actualizar_atenciones_y_tubo_vencidos,
+)
 
 try:
     from configuration.models import (
@@ -99,7 +109,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.stdout.write(self.style.MIGRATE_HEADING(
-            "=== Iniciando seed de datos municipales (Evaluación 3) ==="))
+            "=== Iniciando seed de datos municipales (SGR La Serena) ==="))
 
         # Pre-cargar números base de RUT ya usados para garantizar idempotencia
         for r_ex in list(Vecino.all_objects.values_list('rut', flat=True)) + list(
@@ -208,7 +218,6 @@ class Command(BaseCommand):
         rol_coord    = mk_rol("Coordinador",       "ROL004", "Autorizado", "Supervisión de metas y reportes territoriales.")
         rol_delegado = mk_rol("Delegado Municipal","ROL005", "Delegación", "Gestión directiva de su delegación.")
         rol_cliente  = mk_rol("Cliente",           "ROL006", "Personal",   "Vecino ciudadano con acceso al portal.")
-        rol_global   = mk_rol("Delegación Global", "ROL007", "Global",     "Acceso global a las conversaciones privadas.")
 
         # ------------------------------------------------------------------
         # 4. CARGOS
@@ -285,45 +294,37 @@ class Command(BaseCommand):
         sa_default = subatenciones_map.get('AYUDA SOCIAL')
 
         # ------------------------------------------------------------------
-        # 5b. ÁREAS / PERSONAS / CUADRILLAS DE APOYO
+        # 5b. ÁREAS / PERSONAS / CUADRILLAS DE APOYO (con teléfono chileno)
         # ------------------------------------------------------------------
         if AreaApoyo:
             areas_apoyo_seed = [
-                ("AA001", "Obras Municipales", "Área Municipal", "Dirección de Obras Municipales y bacheo."),
-                ("AA002", "Parques y Jardines", "Área Municipal", "Mantención de áreas verdes y arbolado."),
-                ("AA003", "DISERCO", "Área Municipal", "Dirección de Desarrollo Comunitario."),
-                ("AA004", "OROC", "Área Municipal", "Organizaciones Comunitarias."),
-                ("AA005", "Dirección de Tránsito", "Área Municipal", "Señalética y seguridad vial."),
-                ("AA006", "Alumbrado Público", "Área Municipal", "Reposición y mantención de luminarias."),
-                ("AA007", "Aseo y Ornato", "Área Municipal", "Retiro de microbasurales y limpieza."),
-                ("AA008", "Cuadrilla Territorial Centro", "Cuadrilla", "Cuadrilla operativa Delegación Centro."),
-                ("AA009", "Cuadrilla Territorial Norte", "Cuadrilla", "Cuadrilla operativa Las Compañías."),
-                ("AA010", "Inspector de Turno", "Persona", "Apoyo en terreno para fiscalización."),
+                ("AA001", "Obras Municipales", "Área Municipal", "+56 51 220 6601", "Dirección de Obras Municipales y bacheo."),
+                ("AA002", "Parques y Jardines", "Área Municipal", "+56 51 220 6602", "Mantención de áreas verdes y arbolado."),
+                ("AA003", "DISERCO", "Área Municipal", "+56 51 220 6603", "Dirección de Desarrollo Comunitario."),
+                ("AA004", "OROC", "Área Municipal", "+56 51 220 6604", "Organizaciones Comunitarias."),
+                ("AA005", "Dirección de Tránsito", "Área Municipal", "+56 51 220 6605", "Señalética y seguridad vial."),
+                ("AA006", "Alumbrado Público", "Área Municipal", "+56 51 220 6606", "Reposición y mantención de luminarias."),
+                ("AA007", "Aseo y Ornato", "Área Municipal", "+56 51 220 6607", "Retiro de microbasurales y limpieza."),
+                ("AA008", "Cuadrilla Territorial Centro", "Cuadrilla", "+56 9 5200 0008", "Cuadrilla operativa Delegación Centro."),
+                ("AA009", "Cuadrilla Territorial Norte", "Cuadrilla", "+56 9 5200 0009", "Cuadrilla operativa Las Compañías."),
+                ("AA010", "Inspector de Turno", "Persona", "+56 9 5200 0010", "Apoyo en terreno para fiscalización."),
             ]
-            for cod_aa, nom_aa, tipo_aa, desc_aa in areas_apoyo_seed:
+            for cod_aa, nom_aa, tipo_aa, tel_aa, desc_aa in areas_apoyo_seed:
                 aa, _ = AreaApoyo.all_objects.get_or_create(
                     nombre=nom_aa,
-                    defaults={'codigo': cod_aa, 'tipo': tipo_aa, 'descripcion': desc_aa, 'estado': 'Activo'}
+                    defaults={'codigo': cod_aa, 'tipo': tipo_aa, 'telefono': tel_aa, 'descripcion': desc_aa, 'estado': 'Activo'}
                 )
                 aa.codigo = cod_aa
                 aa.tipo = tipo_aa
+                if not aa.telefono:
+                    aa.telefono = tel_aa
                 aa.descripcion = desc_aa
                 aa.estado = 'Activo'
                 aa.deleted_at = None
                 aa.save()
 
         # ------------------------------------------------------------------
-        # 6. TIPO DE GESTIÓN (para vecinos)
-        # ------------------------------------------------------------------
-        tg_sol, _ = TipoGestion.all_objects.get_or_create(
-            nombre="Solicitud", defaults={'descripcion': 'Solicitud general', 'estado': 'Activo'}
-        )
-        tg_rec, _ = TipoGestion.all_objects.get_or_create(
-            nombre="Reclamo", defaults={'descripcion': 'Reclamos vecinales', 'estado': 'Activo'}
-        )
-
-        # ------------------------------------------------------------------
-        # 7. USUARIOS - CUENTAS DE EVALUACIÓN (6 exactas requeridas)
+        # 6. USUARIOS - CUENTAS DE EVALUACIÓN (6 exactas requeridas)
         # ------------------------------------------------------------------
         self.stdout.write("▶ Creando 6 cuentas de evaluación...")
         all_perms = Permission.objects.filter(
@@ -493,17 +494,25 @@ class Command(BaseCommand):
         v_cliente2.primer_nombre = 'Pedro'; v_cliente2.apellido_paterno = 'Rojas'; v_cliente2.apellido_materno = 'Soto'
         v_cliente2.deleted_at = None; v_cliente2.save()
 
-        # Cuentas de operación adicionales (superadmin y operadores de sistema)
+        # Cuentas de operación adicionales (administrador, coordinador, delegados y operadores)
         self.stdout.write("▶ Creando cuentas adicionales de operación...")
-        mk_user_funcionario(
+        u_admin_sgr, f_admin_sgr = mk_user_funcionario(
             username='admin_sgr', password='Admin1234!',
             first_name='Administrador', last_name='General',
             email='admin@laserena.cl', identificador='ADM-001',
-            delegacion=None, cargo=cargo_coord, rol=rol_global,
+            delegacion=None, cargo=cargo_coord, rol=rol_admin,
             is_staff=True, is_superuser=True,
             rut=formatear_rut(14111005), telefono='+56 9 5100 0005'
         )
-        mk_user_funcionario(
+        u_coord_sgr, f_coord_sgr = mk_user_funcionario(
+            username='coordinador_sgr', password='User1234!',
+            first_name='Patricia', last_name='Morales Tapia',
+            email='patricia.morales@laserena.cl', identificador='COO-001',
+            delegacion=None, cargo=cargo_coord, rol=rol_coord,
+            is_staff=True, perms=all_perms,
+            rut=formatear_rut(14111012), telefono='+56 9 5100 0012'
+        )
+        u_del_centro, f_del_centro = mk_user_funcionario(
             username='delegado_centro', password='User1234!',
             first_name='Carlos', last_name='Mendoza Silva',
             email='delegado.centro@laserena.cl', identificador='DEL-001',
@@ -511,7 +520,7 @@ class Command(BaseCommand):
             is_staff=True, perms=all_perms,
             rut=formatear_rut(14111006), telefono='+56 9 5100 0006'
         )
-        mk_user_funcionario(
+        u_del_norte, f_del_norte = mk_user_funcionario(
             username='delegado_companias', password='User1234!',
             first_name='María', last_name='Rojas Barraza',
             email='delegado.companias@laserena.cl', identificador='DEL-002',
@@ -519,7 +528,7 @@ class Command(BaseCommand):
             is_staff=True, perms=all_perms,
             rut=formatear_rut(14111007), telefono='+56 9 5100 0007'
         )
-        mk_user_funcionario(
+        u_del_sur, f_del_sur = mk_user_funcionario(
             username='delegado_sur', password='User1234!',
             first_name='Gonzalo', last_name='Herrera Vega',
             email='delegado.sur@laserena.cl', identificador='DEL-003',
@@ -527,7 +536,7 @@ class Command(BaseCommand):
             is_staff=True, perms=all_perms,
             rut=formatear_rut(14111008), telefono='+56 9 5100 0008'
         )
-        mk_user_funcionario(
+        u_del_rural, f_del_rural = mk_user_funcionario(
             username='delegado_rural', password='User1234!',
             first_name='Patricia', last_name='Vega Moreno',
             email='delegado.rural@laserena.cl', identificador='DEL-004',
@@ -535,7 +544,7 @@ class Command(BaseCommand):
             is_staff=True, perms=all_perms,
             rut=formatear_rut(14111009), telefono='+56 9 5100 0009'
         )
-        mk_user_funcionario(
+        u_juan, f_juan = mk_user_funcionario(
             username='funcionario_juan', password='User1234!',
             first_name='Juan', last_name='Pérez López',
             email='juan.perez@laserena.cl', identificador='FUN-101',
@@ -551,39 +560,71 @@ class Command(BaseCommand):
             rut=formatear_rut(14111011), telefono='+56 9 5100 0011'
         )
 
-        # Referencia al usuario editor para las atenciones
+        # Referencias de responsables por delegación para distribuir carga real
         u_editor = User.objects.filter(username='editor_a').first()
         u_admin_sys = User.objects.filter(username='admin_sgr').first() or u_editor
+        resp_por_del = {
+            del_centro.id: [u_editor_a, u_juan, u_del_centro],
+            del_norte.id: [u_del_norte],
+            del_sur.id: [u_del_sur],
+            del_rural.id: [u_del_rural],
+        }
+        func_del_map = {
+            del_centro.id: f_del_centro,
+            del_norte.id: f_del_norte,
+            del_sur.id: f_del_sur,
+            del_rural.id: f_del_rural,
+        }
+        func_por_user_id = {
+            f_obj.user_id: f_obj
+            for f_obj in (f_admin_a, f_editor_a, f_admin_sgr, f_coord_sgr, f_del_centro, f_del_norte, f_del_sur, f_del_rural, f_juan)
+        }
 
         # ------------------------------------------------------------------
-        # 7b. ÍTEMS FIJOS DE PLANILLA, PERÍODO Y METAS POR FUNCIONARIO
+        # 7b. ÍTEMS FIJOS DE PLANILLA, PERÍODOS TRIMESTRALES Y METAS
         # ------------------------------------------------------------------
+        hoy = timezone.localdate()
+        periodo_seed = None
+        periodo_futuro = None
+        items_planilla = []
+        items_by_cod = {}
+        items_atencion = []
         if Periodo and ensure_fixed_items and ConfiguracionMeta:
-            self.stdout.write("▶ Sembrando ítems fijos, período activo y metas de planilla...")
+            self.stdout.write("▶ Sembrando ítems fijos, períodos del año y metas de planilla...")
             items_planilla = ensure_fixed_items()
-            hoy = timezone.localdate()
-            periodo_seed = Periodo.objects.filter(
-                fecha_inicio__lte=hoy,
-                fecha_termino__gte=hoy,
-            ).first()
-            if not periodo_seed:
-                q_idx = (hoy.month - 1) // 3
-                start_m = q_idx * 3 + 1
+            items_by_cod = {(it.codigo or '').strip().upper(): it for _spec, it in items_planilla}
+            items_atencion = [it for _spec, it in items_planilla if (it.codigo or '').strip().upper() not in ('IT007', 'IT008')]
+
+            for q_num in (1, 2, 3, 4):
+                start_m = (q_num - 1) * 3 + 1
                 end_m = start_m + 2
                 f_ini = datetime.date(hoy.year, start_m, 1)
                 if end_m == 12:
                     f_fin = datetime.date(hoy.year, 12, 31)
                 else:
                     f_fin = datetime.date(hoy.year, end_m + 1, 1) - datetime.timedelta(days=1)
-                periodo_seed = Periodo.objects.create(
-                    fecha_inicio=f_ini,
-                    fecha_termino=f_fin,
-                    dias_computables=max(contar_dias_habiles_chile(f_ini, f_fin), 1),
-                    estado='Abierto',
-                )
-            elif periodo_seed.estado != 'Abierto':
+                dias_totales = (f_fin - f_ini).days + 1
+                solapado = Periodo.objects.filter(
+                    fecha_inicio__lte=f_fin,
+                    fecha_termino__gte=f_ini,
+                ).first()
+                if not solapado:
+                    est_p = 'Cerrado' if f_fin < hoy else 'Abierto'
+                    Periodo.objects.create(
+                        fecha_inicio=f_ini,
+                        fecha_termino=f_fin,
+                        dias_computables=dias_totales,
+                        estado=est_p,
+                    )
+
+            periodo_seed = buscar_periodo_exacto_para_fecha(hoy) or Periodo.objects.filter(
+                fecha_inicio__lte=hoy,
+                fecha_termino__gte=hoy,
+            ).first()
+            if periodo_seed and periodo_seed.estado != 'Abierto':
                 periodo_seed.estado = 'Abierto'
                 periodo_seed.save(update_fields=['estado'])
+            periodo_futuro = Periodo.objects.filter(fecha_inicio__gt=hoy).order_by('fecha_inicio').first()
 
             funcionarios_seed = (
                 Funcionario.objects.select_related('user')
@@ -591,22 +632,24 @@ class Command(BaseCommand):
                 .exclude(funcionariorol__rol__nombre_rol__iexact='Cliente')
                 .distinct()
             )
+            periodos_meta = [p for p in (periodo_seed, periodo_futuro) if p]
             metas_creadas = 0
-            for func_s in funcionarios_seed:
-                for spec, item_obj in items_planilla:
-                    _, created_meta = ConfiguracionMeta.objects.get_or_create(
-                        periodo=periodo_seed,
-                        item=item_obj,
-                        funcionario=func_s,
-                        defaults={
-                            'valor_objetivo': spec['meta_default'],
-                            'ponderacion': spec['ponderacion'],
-                        },
-                    )
-                    if created_meta:
-                        metas_creadas += 1
+            for per_m in periodos_meta:
+                for func_s in funcionarios_seed:
+                    for spec, item_obj in items_planilla:
+                        _, created_meta = ConfiguracionMeta.objects.get_or_create(
+                            periodo=per_m,
+                            item=item_obj,
+                            funcionario=func_s,
+                            defaults={
+                                'valor_objetivo': spec['meta_default'],
+                                'ponderacion': spec['ponderacion'],
+                            },
+                        )
+                        if created_meta:
+                            metas_creadas += 1
             self.stdout.write(
-                f"   ✓ {len(items_planilla)} ítems fijos listos · Período {periodo_seed} · {metas_creadas} metas creadas"
+                f"   ✓ {len(items_planilla)} ítems fijos listos · Período activo {periodo_seed} · {metas_creadas} metas creadas"
             )
 
         # ------------------------------------------------------------------
@@ -1004,36 +1047,69 @@ class Command(BaseCommand):
                 FuncionarioRol.objects.get_or_create(funcionario=func_org, rol=rol_cliente)
 
             if not AtencionCiudadana.all_objects.filter(organizacion=org_demo).exists():
+                resp_u_demo = (resp_por_del.get(del_o.id) or [u_editor or u_admin_sys])[0]
+                it_demo_at = items_by_cod.get('IT003') if idx_o % 2 == 1 else items_by_cod.get('IT002')
+                if not it_demo_at and items_atencion:
+                    it_demo_at = items_atencion[0]
+                fecha_comp_demo = min(
+                    hoy + datetime.timedelta(days=15),
+                    periodo_seed.fecha_termino if periodo_seed and periodo_seed.fecha_termino > hoy else hoy + datetime.timedelta(days=15),
+                )
                 AtencionCiudadana.all_objects.create(
                     solicitante=f"{org_demo.nombre} ({org_demo.tipo_organizacion})"[:150],
                     organizacion=org_demo,
                     delegacion=del_o,
+                    periodo=periodo_seed,
+                    item=it_demo_at,
                     tipo_atencion=ta_default,
                     sub_atencion=sa_default,
                     descripcion=f"Mejoramiento de sede social y luminarias para {org_demo.nombre}.",
                     avance_observaciones='En evaluación técnica por equipo territorial.',
-                    area_apoyo='SECPLAN / Obras',
+                    area_apoyo='Obras Municipales',
                     origen='EXT',
-                    fecha_compromiso=hoy + datetime.timedelta(days=15),
+                    fecha_compromiso=fecha_comp_demo,
                     va_a_tubo=True,
-                    usuario_responsable=u_editor or u_admin_sys,
-                    creado_por=u_editor or u_admin_sys,
+                    usuario_responsable=resp_u_demo,
+                    creado_por=resp_u_demo,
                     estado='En proceso',
                 )
-            if not CompromisoAgenda.objects.filter(organizacion=org_demo).exists():
+        # Limpiar compromisos sectoriales antiguos vinculados erróneamente a JJVV/Organizaciones por semillas previas
+        CompromisoAgenda.all_objects.filter(
+            organizacion__isnull=False,
+            observacion__startswith="Operativo de mantención comunitaria junto a ",
+        ).delete()
+
+        # Compromisos Sectoriales municipales (solo delegación y sector, sin vecino ni JJVV)
+        compromisos_sector_seed = [
+            (del_centro, sectores_dict.get('SEC-CEN02'), f_juan, 'IT005', 'Cuadrilla Territorial Centro', 'Pendiente', hoy + datetime.timedelta(days=8),
+             "Despeje preventivo de sumideros de aguas lluvias en eje Balmaceda."),
+            (del_norte, sectores_dict.get('SEC-NOR02'), f_del_norte, 'IT006', 'Alumbrado Público', 'En proceso', hoy + datetime.timedelta(days=10),
+             "Reposición de luminarias LED en sector Compañía Baja."),
+            (del_sur, sectores_dict.get('SEC-SUR01'), f_del_sur, 'IT004', 'Parques y Jardines', 'Resuelta', hoy - datetime.timedelta(days=2),
+             "Jornada territorial de arborización y taller comunitario en San Joaquín."),
+            (del_rural, sectores_dict.get('SEC-RUR02'), f_del_rural, 'IT002', 'Obras Municipales',
+             'Registrada' if periodo_futuro else 'Pendiente',
+             (periodo_futuro.fecha_inicio + datetime.timedelta(days=15)) if periodo_futuro else (hoy + datetime.timedelta(days=14)),
+             "Planificación de mejoramiento de acceso vecinal en Altovalsol."),
+        ]
+        for del_cs, sec_cs, func_cs, it_cod_cs, area_cs, est_cs, fecha_cs, obs_cs in compromisos_sector_seed:
+            if not CompromisoAgenda.objects.filter(delegacion=del_cs, origen='INT', observacion=obs_cs).exists():
+                per_cs = buscar_periodo_exacto_para_fecha(fecha_cs) or periodo_seed
                 CompromisoAgenda.objects.create(
-                    delegacion=del_o,
-                    sector=sec_o,
-                    organizacion=org_demo,
-                    origen='EXT',
-                    solicitante=org_demo.nombre[:150],
-                    territorio=sec_o.nombre if sec_o else del_o.nombre,
-                    responsable=f_editor_a,
-                    creado_por=u_editor or u_admin_sys,
-                    area_apoyo='Operaciones Municipales',
-                    fecha_comprometida=hoy + datetime.timedelta(days=20),
-                    estado='Registrada',
-                    observacion=f"Operativo de mantención comunitaria junto a {org_demo.nombre}.",
+                    delegacion=del_cs,
+                    sector=sec_cs,
+                    periodo=per_cs,
+                    item=items_by_cod.get(it_cod_cs) or (items_atencion[0] if items_atencion else None),
+                    origen='INT',
+                    solicitante=del_cs.nombre,
+                    territorio=sec_cs.nombre if sec_cs else del_cs.nombre,
+                    responsable=func_cs or f_editor_a,
+                    creado_por=(func_cs.user if func_cs else None) or u_editor or u_admin_sys,
+                    area_apoyo=area_cs,
+                    fecha_comprometida=fecha_cs,
+                    estado=est_cs,
+                    observacion=obs_cs,
+                    avance_observaciones='Coordinación territorial en curso.' if est_cs != 'Resuelta' else 'Actividad ejecutada y respaldada en terreno.',
                 )
 
         # ------------------------------------------------------------------
@@ -1044,17 +1120,36 @@ class Command(BaseCommand):
         xlsx_sgr = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.dirname(__file__)))), 'fixtures', 'matriz_sgr.xlsx')
 
-        estados_validos = {'Registrada', 'En proceso', 'Derivada', 'Resuelta', 'Cerrada'}
         estado_map = {
             'REALIZADO': 'Resuelta', 'COMPLETADO': 'Resuelta', 'TERMINADO': 'Resuelta',
-            'EN PROCESO': 'En proceso', 'PROCESO': 'En proceso', 'PENDIENTE': 'Registrada',
-            'DERIVADO': 'Derivada', 'CERRADO': 'Cerrada',
+            'EN PROCESO': 'En proceso', 'PROCESO': 'En proceso', 'PENDIENTE': 'Pendiente',
+            'DERIVADO': 'En proceso', 'CERRADO': 'Cancelada', 'CANCELADO': 'Cancelada',
+            'VENCIDA': 'Vencida', 'INGRESADO': 'Registrada',
         }
+        areas_apoyo_nombres = (
+            list(AreaApoyo.objects.filter(estado='Activo').values_list('nombre', flat=True))
+            if AreaApoyo else ['Obras Municipales', 'Parques y Jardines', 'Aseo y Ornato']
+        )
+
+        def _resolver_item_atencion(texto_desc, idx_fallback=0):
+            if not items_atencion:
+                return None
+            low = (texto_desc or '').lower()
+            if any(k in low for k in ('emergencia', 'urgencia', 'acequia', 'agua lluvia', 'temporal', 'aljibe')):
+                return items_by_cod.get('IT005') or items_atencion[0]
+            if any(k in low for k in ('taller', 'evento', 'cultural', 'deportiv', 'capacitaci')):
+                return items_by_cod.get('IT004') or items_atencion[0]
+            if any(k in low for k in ('conforma', 'personalidad', 'constitu')):
+                return items_by_cod.get('IT003') or items_atencion[0]
+            if any(k in low for k in ('junta', 'jjvv', 'visita', 'reuni', 'organiza')):
+                return items_by_cod.get('IT002') or items_atencion[0]
+            if any(k in low for k in ('luminaria', 'vereda', 'bache', 'poda', 'escombro', 'tubo')):
+                return items_by_cod.get('IT006') or items_atencion[0]
+            return items_atencion[idx_fallback % len(items_atencion)]
 
         vecinos_all = list(Vecino.objects.all())
         at_creadas = 0
         at_errores = 0
-        at_contador = AtencionCiudadana.objects.count()
 
         try:
             wb_sgr = openpyxl.load_workbook(xlsx_sgr, read_only=True, data_only=True)
@@ -1065,13 +1160,11 @@ class Command(BaseCommand):
                 if not row or not row[2]:
                     continue
 
-                nro_raw        = row[0]   # N°
                 fecha_raw      = row[1]   # FECHA SOLICITUD
                 actividad      = row[2]   # ACTIVIDAD/SOLICITUD/PROBLEMA
                 origen_raw     = row[3]   # INT EXT
                 solicitante_r  = row[4]   # SOLICITANTE
                 territorio_r   = row[5]   # TERRITORIO
-                responsable_r  = row[6]   # RESPONSABLE
                 fecha_comp_raw = row[7]   # FECHA COMPROMISO
                 area_apoyo_r   = row[9]   # ÁREA/PERSONA APOYO
                 avance_r       = row[10]  # AVANCE, OBSERVACIONES
@@ -1087,14 +1180,7 @@ class Command(BaseCommand):
                 origen = 'EXT' if str(origen_raw or '').upper().strip() == 'EXT' else 'INT'
 
                 estado_str = str(estatus_raw or '').upper().strip()
-                estado = estado_map.get(estado_str, 'Registrada')
-
-                # Fecha solicitud
-                fecha_solicitud = None
-                if fecha_raw and isinstance(fecha_raw, datetime.datetime):
-                    fecha_solicitud = fecha_raw.date()
-                elif fecha_raw and isinstance(fecha_raw, datetime.date):
-                    fecha_solicitud = fecha_raw
+                estado = estado_map.get(estado_str, 'Pendiente')
 
                 # Fecha compromiso
                 fecha_compromiso = None
@@ -1105,6 +1191,28 @@ class Command(BaseCommand):
 
                 # Delegación por territorio
                 deleg = resolver_delegacion(str(territorio_r or ''))
+                item_at = _resolver_item_atencion(f"{descripcion} {area_apoyo}", row_idx)
+                va_tubo = bool(fecha_compromiso or (item_at and item_at.codigo == 'IT006') or row_idx % 5 == 0)
+                if va_tubo:
+                    if not area_apoyo and areas_apoyo_nombres:
+                        area_apoyo = areas_apoyo_nombres[row_idx % len(areas_apoyo_nombres)]
+                    if not fecha_compromiso:
+                        if estado == 'Registrada' and periodo_futuro:
+                            fecha_compromiso = periodo_futuro.fecha_inicio + datetime.timedelta(days=10)
+                        elif estado == 'Vencida':
+                            fecha_compromiso = hoy - datetime.timedelta(days=5)
+                        else:
+                            cand_fc = hoy + datetime.timedelta(days=7 + (row_idx % 14))
+                            if periodo_seed and cand_fc > periodo_seed.fecha_termino:
+                                cand_fc = periodo_seed.fecha_termino
+                            fecha_compromiso = cand_fc
+                    elif estado == 'Registrada' and periodo_seed and fecha_compromiso <= periodo_seed.fecha_termino:
+                        estado = 'Pendiente'
+                else:
+                    area_apoyo = ''
+                    fecha_compromiso = None
+                    if estado == 'Registrada':
+                        estado = 'Pendiente'
 
                 # Tipo de atención por área/texto
                 ta_obj = ta_default
@@ -1115,30 +1223,45 @@ class Command(BaseCommand):
                             ta_obj = ta_cand
                             break
 
-                # Vecino aleatorio o cliente_1
+                resp_cands = resp_por_del.get(deleg.id) or [u_editor or u_admin_sys]
+                resp_u = resp_cands[row_idx % len(resp_cands)]
                 vec_obj = random.choice(vecinos_all) if vecinos_all and random.random() > 0.3 else v_cliente1
+                per_at = (
+                    buscar_periodo_exacto_para_fecha(fecha_compromiso)
+                    if (va_tubo and fecha_compromiso)
+                    else periodo_seed
+                ) or periodo_seed
 
                 try:
-                    at_obj, created = AtencionCiudadana.all_objects.get_or_create(
+                    at_obj = AtencionCiudadana.all_objects.filter(
                         delegacion=deleg,
                         solicitante=solicitante[:150],
                         descripcion=descripcion,
-                        defaults={
-                            'vecino': vec_obj,
-                            'tipo_atencion': ta_obj,
-                            'sub_atencion': sa_default,
-                            'avance_observaciones': avance,
-                            'area_apoyo': '',
-                            'origen': origen,
-                            'fecha_compromiso': None,
-                            'va_a_tubo': False,
-                            'usuario_responsable': u_editor or u_admin_sys,
-                            'creado_por': u_editor or u_admin_sys,
-                            'estado': estado,
-                        }
-                    )
-                    if created:
+                    ).order_by('id').first()
+                    if at_obj is None:
+                        AtencionCiudadana.all_objects.create(
+                            vecino=vec_obj,
+                            delegacion=deleg,
+                            solicitante=solicitante[:150],
+                            descripcion=descripcion,
+                            periodo=per_at,
+                            item=item_at,
+                            tipo_atencion=ta_obj,
+                            sub_atencion=sa_default,
+                            avance_observaciones=avance,
+                            area_apoyo=area_apoyo,
+                            origen=origen,
+                            fecha_compromiso=fecha_compromiso,
+                            va_a_tubo=va_tubo,
+                            usuario_responsable=resp_u,
+                            creado_por=resp_u,
+                            estado=estado,
+                        )
                         at_creadas += 1
+                    elif not at_obj.item_id and item_at:
+                        at_obj.item = item_at
+                        at_obj.periodo = at_obj.periodo or per_at
+                        at_obj.save(update_fields=['item', 'periodo', 'updated_at'])
                 except Exception:
                     at_errores += 1
 
@@ -1149,6 +1272,22 @@ class Command(BaseCommand):
             ))
         except Exception as exc:
             self.stdout.write(self.style.WARNING(f"  ⚠ Error importando atenciones xlsx: {exc}"))
+
+        # Normalizar estados heredados y asegurar ítem en todos los registros existentes
+        AtencionCiudadana.all_objects.filter(estado='Derivada').update(estado='En proceso')
+        AtencionCiudadana.all_objects.filter(estado='Cerrada').update(estado='Cancelada')
+        if items_atencion:
+            sin_item = list(AtencionCiudadana.all_objects.filter(item__isnull=True).only('id', 'descripcion', 'va_a_tubo', 'periodo_id'))
+            to_update_si = []
+            for idx_si, at_si in enumerate(sin_item):
+                it_match = items_by_cod.get('IT006') if at_si.va_a_tubo else _resolver_item_atencion(at_si.descripcion, idx_si)
+                if it_match:
+                    at_si.item = it_match
+                    if not at_si.periodo_id and periodo_seed:
+                        at_si.periodo_id = periodo_seed.id
+                    to_update_si.append(at_si)
+            if to_update_si:
+                AtencionCiudadana.all_objects.bulk_update(to_update_si, ['item', 'periodo'], batch_size=500)
 
         # ------------------------------------------------------------------
         # 11. ATENCIONES ADICIONALES MASIVAS (para garantizar ≥ 2000 total)
@@ -1181,31 +1320,54 @@ class Command(BaseCommand):
                 "Denuncia de persona en situación de calle con problemas de salud.",
                 "Solicitud de apoyo para actividad de adulto mayor.",
             ]
-            estados_pool = ['Registrada', 'En proceso', 'Resuelta', 'Derivada']
+            estados_pool = ['Pendiente', 'En proceso', 'Resuelta', 'Pendiente', 'En proceso', 'Cancelada']
             origenes_pool = ['INT', 'EXT']
-            at_contador_extra = AtencionCiudadana.all_objects.count()
 
             for i in range(faltantes):
                 deleg = random.choice(delegaciones_list)
                 ta_obj = random.choice(list(tipos_map.values())) if tipos_map else ta_default
                 vec_obj = random.choice(vecinos_all) if vecinos_all else v_cliente1
                 descripcion = random.choice(descripciones_pool)
+                item_at = _resolver_item_atencion(descripcion, i)
+                va_tubo = bool((item_at and item_at.codigo == 'IT006') or i % 4 == 0)
                 estado = random.choice(estados_pool)
                 origen = random.choice(origenes_pool)
-                dias_atras = random.randint(0, 365)
-                fecha_at = datetime.date.today() - datetime.timedelta(days=dias_atras)
+                resp_cands = resp_por_del.get(deleg.id) or [u_editor or u_admin_sys]
+                resp_u = resp_cands[i % len(resp_cands)]
+                area_ap = ''
+                fecha_comp = None
+                per_at = periodo_seed
+                if va_tubo:
+                    area_ap = areas_apoyo_nombres[i % len(areas_apoyo_nombres)] if areas_apoyo_nombres else 'Obras Municipales'
+                    if i % 15 == 0 and periodo_futuro:
+                        fecha_comp = periodo_futuro.fecha_inicio + datetime.timedelta(days=10)
+                        estado = 'Registrada'
+                        per_at = periodo_futuro
+                    elif i % 25 == 0:
+                        fecha_comp = hoy - datetime.timedelta(days=4)
+                        estado = 'Vencida'
+                    else:
+                        cand_fc = hoy + datetime.timedelta(days=5 + (i % 15))
+                        if periodo_seed and cand_fc > periodo_seed.fecha_termino:
+                            cand_fc = periodo_seed.fecha_termino
+                        fecha_comp = cand_fc
 
                 try:
                     AtencionCiudadana.objects.create(
                         solicitante=vec_obj.nombre[:150] if vec_obj else 'Vecino/a',
                         vecino=vec_obj,
                         delegacion=deleg,
+                        periodo=per_at,
+                        item=item_at,
                         tipo_atencion=ta_obj,
                         sub_atencion=sa_default,
                         descripcion=descripcion,
+                        area_apoyo=area_ap,
+                        fecha_compromiso=fecha_comp,
+                        va_a_tubo=va_tubo,
                         origen=origen,
-                        usuario_responsable=u_editor or u_admin_sys,
-                        creado_por=u_editor or u_admin_sys,
+                        usuario_responsable=resp_u,
+                        creado_por=resp_u,
                         estado=estado,
                     )
                 except Exception:
@@ -1213,6 +1375,365 @@ class Command(BaseCommand):
 
             self.stdout.write(self.style.SUCCESS(
                 f"  ✓ Total atenciones en DB: {AtencionCiudadana.objects.count()}"
+            ))
+
+        # ------------------------------------------------------------------
+        # 11b. EVIDENCIAS Y VALIDACIONES (para puntaje de planilla y Dashboard)
+        # ------------------------------------------------------------------
+        if periodo_seed:
+            self.stdout.write("▶ Generando evidencias y validaciones territoriales...")
+            from activities.models import get_or_create_actividad_para_atencion, get_or_create_actividad_para_compromiso
+            evi_creadas = 0
+            resp_deleg_map = [
+                (u_editor_a, del_centro),
+                (u_juan, del_centro),
+                (u_del_centro, del_centro),
+                (u_del_norte, del_norte),
+                (u_del_sur, del_sur),
+                (u_del_rural, del_rural),
+            ]
+            # Garantizar muestra mínima de atenciones resueltas por responsable en el período activo
+            for u_resp, del_resp in resp_deleg_map:
+                if not u_resp:
+                    continue
+                res_count = AtencionCiudadana.objects.filter(
+                    usuario_responsable=u_resp,
+                    periodo=periodo_seed,
+                    estado='Resuelta',
+                ).count()
+                if res_count < 3 and items_atencion:
+                    vec_d = (vecinos_por_del.get(del_resp.id) or vecinos_fallback or [v_cliente1])[0]
+                    for idx_m, cod_it_m in enumerate(('IT001', 'IT002', 'IT006')):
+                        if idx_m < res_count:
+                            continue
+                        it_m = items_by_cod.get(cod_it_m) or items_atencion[0]
+                        es_tubo_m = (cod_it_m == 'IT006')
+                        AtencionCiudadana.objects.create(
+                            solicitante=vec_d.nombre[:150] if vec_d else 'Vecino/a',
+                            vecino=vec_d,
+                            delegacion=del_resp,
+                            periodo=periodo_seed,
+                            item=it_m,
+                            tipo_atencion=ta_default,
+                            sub_atencion=sa_default,
+                            descripcion=f"Gestión territorial completada ({it_m.nombre_item}) - {del_resp.nombre}.",
+                            area_apoyo='Obras Municipales' if es_tubo_m else '',
+                            fecha_compromiso=hoy if es_tubo_m else None,
+                            va_a_tubo=es_tubo_m,
+                            origen='EXT',
+                            usuario_responsable=u_resp,
+                            creado_por=u_resp,
+                            estado='Resuelta',
+                        )
+
+            resp_objetivo = [u_r for u_r, _d in resp_deleg_map]
+            for u_resp in resp_objetivo:
+                if not u_resp:
+                    continue
+                func_resp = func_por_user_id.get(u_resp.id)
+                resueltas_resp = list(
+                    AtencionCiudadana.objects.filter(
+                        usuario_responsable=u_resp,
+                        periodo=periodo_seed,
+                        estado='Resuelta',
+                    ).order_by('id')[:8]
+                )
+                for at_res in resueltas_resp:
+                    act_res = get_or_create_actividad_para_atencion(at_res)
+                    upd_act = []
+                    if act_res.periodo_id != periodo_seed.id:
+                        act_res.periodo = periodo_seed
+                        upd_act.append('periodo')
+                    if at_res.item_id and act_res.item_id != at_res.item_id:
+                        act_res.item = at_res.item
+                        upd_act.append('item')
+                    if func_resp and act_res.funcionario_id != func_resp.id:
+                        act_res.funcionario = func_resp
+                        upd_act.append('funcionario')
+                    if not act_res.da_puntaje:
+                        act_res.da_puntaje = True
+                        upd_act.append('da_puntaje')
+                    if upd_act:
+                        act_res.save(update_fields=upd_act)
+                    if not act_res.evidencias.filter(momento='antes').exists():
+                        Evidencia.objects.create(
+                            actividad=act_res,
+                            momento='antes',
+                            ruta_archivo_url='evidencias/seed/antes.txt',
+                            metadatos='Respaldo previo generado en semilla.',
+                        )
+                    if not act_res.evidencias.filter(momento='despues').exists():
+                        Evidencia.objects.create(
+                            actividad=act_res,
+                            momento='despues',
+                            ruta_archivo_url='evidencias/seed/despues.txt',
+                            metadatos='Respaldo posterior generado en semilla.',
+                        )
+                    if not ValidacionEvidencia.objects.filter(actividad=act_res).exists():
+                        ValidacionEvidencia.objects.create(
+                            actividad=act_res,
+                            verificador=f_admin_a,
+                            resultado='Aprobado',
+                            observaciones='Evidencia validada conforme en terreno.',
+                        )
+                        evi_creadas += 1
+
+            # Evidencia pendiente por validar en algunas atenciones en proceso
+            en_proc_sample = list(
+                AtencionCiudadana.objects.filter(
+                    periodo=periodo_seed,
+                    estado='En proceso',
+                ).order_by('id')[:4]
+            )
+            for at_ep in en_proc_sample:
+                act_ep = get_or_create_actividad_para_atencion(at_ep)
+                if not act_ep.evidencias.exists():
+                    Evidencia.objects.create(
+                        actividad=act_ep,
+                        momento='antes',
+                        ruta_archivo_url='evidencias/seed/pendiente_antes.txt',
+                        metadatos='Registro inicial en espera de cierre.',
+                    )
+                    ValidacionEvidencia.objects.get_or_create(
+                        actividad=act_ep,
+                        defaults={
+                            'verificador': f_admin_a,
+                            'resultado': 'Pendiente',
+                            'observaciones': 'En espera de evidencia de término.',
+                        },
+                    )
+
+            # Compromiso sectorial resuelto con evidencia aprobada
+            for comp_res in CompromisoAgenda.objects.filter(estado='Resuelta', periodo=periodo_seed)[:4]:
+                act_comp = get_or_create_actividad_para_compromiso(comp_res)
+                if not act_comp.evidencias.exists():
+                    Evidencia.objects.create(
+                        actividad=act_comp,
+                        momento='antes',
+                        ruta_archivo_url='evidencias/seed/comp_antes.txt',
+                        metadatos='Registro previo compromiso sectorial.',
+                    )
+                    Evidencia.objects.create(
+                        actividad=act_comp,
+                        momento='despues',
+                        ruta_archivo_url='evidencias/seed/comp_despues.txt',
+                        metadatos='Registro posterior compromiso sectorial.',
+                    )
+                if not ValidacionEvidencia.objects.filter(actividad=act_comp).exists():
+                    ValidacionEvidencia.objects.create(
+                        actividad=act_comp,
+                        verificador=f_admin_a,
+                        resultado='Aprobado',
+                        observaciones='Compromiso sectorial verificado.',
+                    )
+                    evi_creadas += 1
+
+            self.stdout.write(self.style.SUCCESS(
+                f"  ✓ Validaciones de evidencia creadas: {evi_creadas} (total aprobadas: {ValidacionEvidencia.objects.filter(resultado='Aprobado').count()})"
+            ))
+
+        # ------------------------------------------------------------------
+        # 11c. FELICITACIONES, RECLAMOS Y SUGERENCIAS
+        # ------------------------------------------------------------------
+        self.stdout.write("▶ Sembrando Felicitaciones, Reclamos y Sugerencias...")
+        org_centro_demo = OrganizacionComunitaria.objects.filter(nombre='JJVV N° 1 Casco Histórico').first()
+        fr_creados = 0
+        fr_specs = [
+            {
+                'tipo': 'felicitacion',
+                'delegacion': del_centro,
+                'funcionario': f_juan,
+                'es_persona_externa': False,
+                'vecino': v_cliente1,
+                'organizacion': org_centro_demo,
+                'solicitante': v_cliente1.nombre,
+                'solicitante_rut': v_cliente1.rut,
+                'domicilio_calle': 'Av. Balmaceda',
+                'domicilio_numero': '120',
+                'domicilio_comuna': 'La Serena',
+                'telefono_contacto': v_cliente1.telefono,
+                'correo_electronico': 'cliente1@vecino.cl',
+                'origen': 'EXT',
+                'dirigido_a': 'Delegado Municipal / Alcaldesa',
+                'lugar_incidencia': 'Casco Histórico, La Serena',
+                'descripcion': 'Felicitación formal por rápida respuesta en operativo vecinal y limpieza de luminarias.',
+                'medio_respuesta': 'correo',
+                'reserva_identidad': False,
+            },
+            {
+                'tipo': 'felicitacion',
+                'delegacion': del_centro,
+                'funcionario': f_editor_a,
+                'es_persona_externa': False,
+                'vecino': v_cliente1,
+                'organizacion': None,
+                'solicitante': v_cliente1.nombre,
+                'solicitante_rut': v_cliente1.rut,
+                'domicilio_calle': 'Av. Balmaceda',
+                'domicilio_numero': '120',
+                'domicilio_comuna': 'La Serena',
+                'telefono_contacto': v_cliente1.telefono,
+                'correo_electronico': 'cliente1@vecino.cl',
+                'origen': 'EXT',
+                'dirigido_a': 'Delegación Centro',
+                'lugar_incidencia': 'Plaza de Armas, La Serena',
+                'descripcion': 'Reconocimiento ciudadano por orientación presencial amable y oportuna en trámite social.',
+                'medio_respuesta': 'presencial',
+                'reserva_identidad': False,
+            },
+            {
+                'tipo': 'felicitacion',
+                'delegacion': del_norte,
+                'funcionario': f_del_norte,
+                'es_persona_externa': False,
+                'vecino': v_cliente2,
+                'organizacion': None,
+                'solicitante': v_cliente2.nombre,
+                'solicitante_rut': v_cliente2.rut,
+                'domicilio_calle': "Calle O'Higgins",
+                'domicilio_numero': '455',
+                'domicilio_comuna': 'La Serena',
+                'telefono_contacto': v_cliente2.telefono,
+                'correo_electronico': 'cliente2@vecino.cl',
+                'origen': 'EXT',
+                'dirigido_a': 'Alcaldesa / Coordinación Territorial',
+                'lugar_incidencia': 'Compañía Alta, Las Compañías',
+                'descripcion': 'Felicitación por coordinación efectiva de operativo territorial en Las Compañías.',
+                'medio_respuesta': 'correo',
+                'reserva_identidad': False,
+            },
+            {
+                'tipo': 'reclamo',
+                'delegacion': del_centro,
+                'funcionario': f_editor_a,
+                'es_persona_externa': False,
+                'vecino': v_cliente2,
+                'organizacion': None,
+                'solicitante': v_cliente2.nombre,
+                'solicitante_rut': v_cliente2.rut,
+                'domicilio_calle': "Calle O'Higgins",
+                'domicilio_numero': '455',
+                'domicilio_comuna': 'La Serena',
+                'telefono_contacto': v_cliente2.telefono,
+                'correo_electronico': 'cliente2@vecino.cl',
+                'origen': 'EXT',
+                'dirigido_a': 'Inspección Municipal',
+                'lugar_incidencia': 'Sector La Florida, La Serena',
+                'descripcion': 'Reclamo por demora en retiro de escombros tras operativo de poda en pasaje vecinal.',
+                'medio_respuesta': 'correo',
+                'reserva_identidad': False,
+            },
+            {
+                'tipo': 'sugerencia',
+                'delegacion': del_sur,
+                'funcionario': f_del_sur,
+                'es_persona_externa': True,
+                'vecino': None,
+                'organizacion': None,
+                'solicitante': 'Camila Fuentes Rojas',
+                'solicitante_rut': formatear_rut(17888999),
+                'domicilio_calle': 'Av. Cuatro Esquinas',
+                'domicilio_numero': '1420',
+                'domicilio_comuna': 'La Serena',
+                'telefono_contacto': '+56 9 6123 4567',
+                'correo_electronico': 'camila.fuentes@externo.cl',
+                'origen': 'EXT',
+                'dirigido_a': 'Delegación Sur',
+                'lugar_incidencia': 'El Milagro II, La Serena',
+                'descripcion': 'Sugerencia para habilitar puntos móviles de atención vecinal los días sábado por la mañana.',
+                'medio_respuesta': 'correo',
+                'reserva_identidad': True,
+            },
+            {
+                'tipo': 'sugerencia',
+                'delegacion': del_rural,
+                'funcionario': f_del_rural,
+                'es_persona_externa': False,
+                'vecino': v_cliente1,
+                'organizacion': None,
+                'solicitante': v_cliente1.nombre,
+                'solicitante_rut': v_cliente1.rut,
+                'domicilio_calle': 'Camino Elqui',
+                'domicilio_numero': 'Km 12',
+                'domicilio_comuna': 'La Serena',
+                'telefono_contacto': v_cliente1.telefono,
+                'correo_electronico': 'cliente1@vecino.cl',
+                'origen': 'EXT',
+                'dirigido_a': 'Delegación Rural',
+                'lugar_incidencia': 'Algarrobito, Valle de Elqui',
+                'descripcion': 'Sugerencia de calendario mensual publicado con rutas de camión aljibe y operativos rurales.',
+                'medio_respuesta': 'postal',
+                'reserva_identidad': False,
+            },
+        ]
+        for spec_fr in fr_specs:
+            if not FelicitacionReclamo.all_objects.filter(
+                tipo=spec_fr['tipo'],
+                delegacion=spec_fr['delegacion'],
+                descripcion=spec_fr['descripcion'],
+            ).exists():
+                FelicitacionReclamo.objects.create(
+                    tipo=spec_fr['tipo'],
+                    delegacion=spec_fr['delegacion'],
+                    periodo=periodo_seed,
+                    funcionario=spec_fr['funcionario'],
+                    creado_por=u_del_centro or u_editor or u_admin_sys,
+                    es_persona_externa=spec_fr['es_persona_externa'],
+                    vecino=spec_fr['vecino'],
+                    organizacion=spec_fr['organizacion'],
+                    solicitante=spec_fr['solicitante'],
+                    solicitante_rut=spec_fr['solicitante_rut'],
+                    domicilio_calle=spec_fr['domicilio_calle'],
+                    domicilio_numero=spec_fr['domicilio_numero'],
+                    domicilio_comuna=spec_fr['domicilio_comuna'],
+                    telefono_contacto=spec_fr['telefono_contacto'],
+                    correo_electronico=spec_fr['correo_electronico'],
+                    origen=spec_fr['origen'],
+                    dirigido_a=spec_fr['dirigido_a'],
+                    fecha_evento=hoy,
+                    lugar_incidencia=spec_fr['lugar_incidencia'],
+                    descripcion=spec_fr['descripcion'],
+                    medio_respuesta=spec_fr['medio_respuesta'],
+                    declaracion_veracidad=True,
+                    firma=spec_fr['solicitante'],
+                    lugar_presentacion='La Serena',
+                    fecha_presentacion=hoy,
+                    reserva_identidad=spec_fr['reserva_identidad'],
+                )
+                fr_creados += 1
+        self.stdout.write(self.style.SUCCESS(
+            f"  ✓ Felicitaciones, Reclamos y Sugerencias: {fr_creados} creados (total: {FelicitacionReclamo.objects.count()})"
+        ))
+
+        # ------------------------------------------------------------------
+        # 11d. AJUSTES DE DESEMPEÑO (vacaciones / emergencias en Reportes)
+        # ------------------------------------------------------------------
+        if periodo_seed and periodo_seed.dias_computables:
+            self.stdout.write("▶ Sembrando Ajustes de Desempeño de ejemplo...")
+            ajustes_seed = [
+                (f_juan, 'Vacaciones', 3, 'Feriado legal programado del período.'),
+                (f_editor_a, 'Emergencias', 2, 'Comisión de servicio por contingencia climática comunal.'),
+            ]
+            aj_creados = 0
+            for func_aj, conc_aj, dias_aj, mot_aj in ajustes_seed:
+                if not AjusteDesempenio.objects.filter(
+                    funcionario=func_aj,
+                    periodo=periodo_seed,
+                    concepto=conc_aj,
+                ).exists():
+                    pct_aj = round(min(max((dias_aj / float(periodo_seed.dias_computables)) * 100.0, 0.1), 100.0), 2)
+                    AjusteDesempenio.objects.create(
+                        funcionario=func_aj,
+                        periodo=periodo_seed,
+                        concepto=conc_aj,
+                        dias=dias_aj,
+                        valor_porcentaje=pct_aj,
+                        motivo=mot_aj,
+                        autorizador=f_del_centro,
+                    )
+                    aj_creados += 1
+            self.stdout.write(self.style.SUCCESS(
+                f"  ✓ Ajustes de Desempeño: {aj_creados} creados (total: {AjusteDesempenio.objects.count()})"
             ))
 
         # ------------------------------------------------------------------
@@ -1237,6 +1758,8 @@ class Command(BaseCommand):
         self.stdout.write(f"  OrganizacionesComunitarias: {OrganizacionComunitaria.objects.count()}")
         self.stdout.write(f"  Vecinos:                    {Vecino.objects.count()}")
         self.stdout.write(f"  Atenciones Ciudadanas:      {AtencionCiudadana.objects.count()}")
+        self.stdout.write(f"  Compromisos Sectoriales:    {CompromisoAgenda.objects.count()}")
+        self.stdout.write(f"  Felicit./Reclamos/Suger.:   {FelicitacionReclamo.objects.count()}")
         if Carta:
             self.stdout.write(f"  Cartas (Tubo de Cartas):    {Carta.objects.count()}")
         self.stdout.write(f"  Usuarios:                   {User.objects.count()}")
@@ -1255,7 +1778,8 @@ class Command(BaseCommand):
         self.stdout.write(f"  {formatear_rut(65111002)} / jjvv.norte@organizacion.cl  | Cliente1234! | JJVV N° 12 Las Compañías")
         self.stdout.write("─" * 60)
         self.stdout.write("🔑 CUENTAS ADICIONALES DE OPERACIÓN:")
-        self.stdout.write("  admin_sgr         | Admin1234!   | Superadmin Global")
+        self.stdout.write("  admin_sgr         | Admin1234!   | Administrador General")
+        self.stdout.write("  coordinador_sgr   | User1234!    | Coordinador Comunal")
         self.stdout.write("  delegado_centro   | User1234!    | Delegado Centro")
         self.stdout.write("  delegado_companias| User1234!    | Delegado Norte")
         self.stdout.write("  delegado_sur      | User1234!    | Delegado Sur")

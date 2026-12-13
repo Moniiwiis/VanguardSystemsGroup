@@ -36,8 +36,9 @@ from core.utils import (
     determinar_estado_inicial_atencion, actualizar_atenciones_y_tubo_vencidos,
 )
 from activities.models import (
-    Actividad, Evidencia, ValidacionEvidencia, TipoGestion, Vecino,
+    Actividad, Evidencia, ValidacionEvidencia, Vecino,
     AtencionCiudadana, OrganizacionComunitaria, FelicitacionReclamo,
+    FelicitacionReclamoAdjunto,
     get_or_create_actividad_para_atencion, get_or_create_actividad_para_compromiso
 )
 from websocket.services import publish_module_changed
@@ -50,7 +51,8 @@ from configuration.planilla import (
     PLANILLA_ITEMS_FIJOS, ensure_fixed_items,
     build_planilla_funcionario, export_planilla_excel,
     build_semaforo_equipo, export_semaforo_excel,
-    contar_felicitaciones_registradas, precalcular_metricas_metas,
+    contar_felicitaciones_registradas, contar_semaforo_items_funcionario,
+    precalcular_metricas_metas,
 )
 from cartas.models import Carta
 from accounts.models import Funcionario, Cargo, Delegacion, Sector, Rol, FuncionarioRol
@@ -763,6 +765,10 @@ def gestion_inicio(request):
     total_funcionarios_del = funcionarios_del_qs.count()
 
     funcionarios_semaforo = list(funcionarios_activos_qs.order_by('user__first_name', 'user__username'))
+    mi_func = ctx.get('funcionario_actual')
+    mi_avance_pct = 0.0
+    mi_semaforo = 'ROJO'
+    mi_semaforo_display = 'Rojo'
     if funcionarios_semaforo:
         resumen_sem = _calcular_metricas_semaforo_equipo(
             funcionarios_semaforo, periodo_actual_inicio, metas_del_qs
@@ -772,6 +778,13 @@ def gestion_inicio(request):
         verdes_del = resumen_sem['verdes']
         ambares_del = resumen_sem['ambares']
         rojos_del = resumen_sem['rojos']
+        if mi_func and resumen_sem.get('semaforo_equipo'):
+            for fila_sem in resumen_sem['semaforo_equipo'].get('filas', []):
+                if fila_sem.get('funcionario_id') == mi_func.id:
+                    mi_avance_pct = round(float(fila_sem.get('avance') or 0.0), 1)
+                    mi_semaforo = fila_sem.get('semaforo') or 'ROJO'
+                    mi_semaforo_display = fila_sem.get('semaforo_display') or mi_semaforo.title()
+                    break
     else:
         total_metas_del = 0
         promedio_meta_del = 0.0
@@ -787,10 +800,29 @@ def gestion_inicio(request):
         'tipo_atencion', 'sub_atencion', 'delegacion', 'usuario_responsable'
     ).order_by('-fecha_registro')[:5]
 
+    if del_activa:
+        tubo_at_qs = AtencionCiudadana.objects.filter(delegacion=del_activa, va_a_tubo=True)
+        tubo_sec_qs = CompromisoAgenda.objects.filter(delegacion=del_activa)
+        total_felicitaciones_reclamos_del = FelicitacionReclamo.objects.filter(delegacion=del_activa).count()
+    elif es_admin:
+        tubo_at_qs = AtencionCiudadana.objects.filter(va_a_tubo=True)
+        tubo_sec_qs = CompromisoAgenda.objects.all()
+        total_felicitaciones_reclamos_del = FelicitacionReclamo.objects.count()
+    else:
+        tubo_at_qs = AtencionCiudadana.objects.none()
+        tubo_sec_qs = CompromisoAgenda.objects.none()
+        total_felicitaciones_reclamos_del = 0
+
+    total_tubo_del = tubo_at_qs.count() + tubo_sec_qs.count()
+    total_tubo_pendientes_del = (
+        tubo_at_qs.filter(estado__in=['Ingresada', 'Pendiente', 'En proceso', 'Vencida']).count()
+        + tubo_sec_qs.filter(estado__in=['Ingresada', 'Pendiente', 'En proceso', 'Vencida']).count()
+    )
+
     # Métricas globales comunales
     total_delegaciones = Delegacion.objects.filter(estado='Activa').count()
     total_atenciones_global = AtencionCiudadana.objects.count()
-    total_usuarios_global = User.objects.filter(is_active=True).count()
+    total_usuarios_global = _funcionarios_municipales_qs(Funcionario.objects.filter(estado='Activo')).count()
     total_items_metas = ItemMedicion.objects.count()
     total_tipos_atencion = TipoAtencion.objects.count()
     total_subatenciones = SubAtencion.objects.count()
@@ -811,6 +843,12 @@ def gestion_inicio(request):
         'verdes_del': verdes_del,
         'ambares_del': ambares_del,
         'rojos_del': rojos_del,
+        'mi_avance_pct': mi_avance_pct,
+        'mi_semaforo': mi_semaforo,
+        'mi_semaforo_display': mi_semaforo_display,
+        'total_tubo_del': total_tubo_del,
+        'total_tubo_pendientes_del': total_tubo_pendientes_del,
+        'total_felicitaciones_reclamos_del': total_felicitaciones_reclamos_del,
         'total_val_del': total_val_del,
         'aprobadas_val_del': aprobadas_val_del,
         'pct_aprobadas_del': pct_aprobadas_del,
@@ -820,6 +858,7 @@ def gestion_inicio(request):
         'total_delegaciones': total_delegaciones,
         'total_atenciones_global': total_atenciones_global,
         'total_usuarios': total_usuarios_global,
+        'total_funcionarios_modulo': total_funcionarios_del if del_activa else total_usuarios_global,
         'total_items_metas': total_items_metas,
         'total_tipos_atencion': total_tipos_atencion,
         'total_subatenciones': total_subatenciones,
@@ -2146,11 +2185,11 @@ def gestion_metas(request):
                 )
             else:
                 try:
-                    dias_comp = int(dias_raw) if dias_raw else max(1, (f_termino - f_inicio).days + 1)
+                    dias_comp = int(dias_raw) if dias_raw else max(1, (f_termino - f_inicio).days)
                 except ValueError:
-                    dias_comp = max(1, (f_termino - f_inicio).days + 1)
+                    dias_comp = max(1, (f_termino - f_inicio).days)
                 if dias_comp <= 0:
-                    messages.error(request, "Los días computables deben ser mayores a cero.")
+                    messages.error(request, "Los días totales deben ser mayores a cero.")
                 else:
                     Periodo.objects.create(
                         fecha_inicio=f_inicio,
@@ -2189,9 +2228,9 @@ def gestion_metas(request):
                 )
             else:
                 try:
-                    dias_comp = int(dias_raw) if dias_raw else max(1, (f_termino - f_inicio).days + 1)
+                    dias_comp = int(dias_raw) if dias_raw else max(1, (f_termino - f_inicio).days)
                 except ValueError:
-                    dias_comp = max(1, (f_termino - f_inicio).days + 1)
+                    dias_comp = max(1, (f_termino - f_inicio).days)
                 periodo_obj.fecha_inicio = f_inicio
                 periodo_obj.fecha_termino = f_termino
                 periodo_obj.dias_computables = max(1, dias_comp)
@@ -2261,8 +2300,8 @@ def gestion_metas(request):
         ('fecha_inicio', 'Fecha inicio: más antiguas'),
         ('-fecha_termino', 'Fecha término: más lejanas'),
         ('fecha_termino', 'Fecha término: más próximas'),
-        ('-dias_computables', 'Más días computables'),
-        ('dias_computables', 'Menos días computables'),
+        ('-dias_computables', 'Más días totales'),
+        ('dias_computables', 'Menos días totales'),
         ('estado', 'Estado'),
     ]
     orden_per = request.GET.get('orden_per', '-fecha_inicio').strip()
@@ -2295,13 +2334,14 @@ def gestion_metas(request):
                 or q_per_low in p.fecha_inicio.isoformat()
                 or q_per_low in p.fecha_termino.isoformat()
                 or q_per_low in str(p.dias_computables)
+                or q_per_low in str(p.dias_habiles())
                 or q_per_low in (p.estado or '').lower()
             )
         ]
 
     if request.GET.get('export') == 'excel':
         if tab == 'periodos':
-            headers = ['Código', 'Período', 'Trimestre', 'Fecha de Inicio', 'Fecha de Término', 'Días Computables', 'Estado']
+            headers = ['Código', 'Período', 'Trimestre', 'Fecha de Inicio', 'Fecha de Término', 'Días Totales', 'Días Hábiles', 'Estado']
             rows = [
                 [
                     p.get_codigo(),
@@ -2310,6 +2350,7 @@ def gestion_metas(request):
                     p.fecha_inicio.strftime('%d-%m-%Y'),
                     p.fecha_termino.strftime('%d-%m-%Y'),
                     p.dias_computables,
+                    p.dias_habiles(),
                     p.estado,
                 ]
                 for p in periodos_list
@@ -3471,6 +3512,176 @@ def _es_item_soluciones_tubo(item_obj):
     return cod == 'IT006' or 'soluciones al ingreso al tubo' in nom
 
 
+def _estado_grupo_atencion(estado_val):
+    est = (estado_val or '').strip().lower()
+    if est == 'resuelta':
+        return 'realizado'
+    if est == 'en proceso':
+        return 'proceso'
+    if est == 'pendiente':
+        return 'pendiente'
+    if est == 'vencida':
+        return 'vencida'
+    if est == 'cancelada':
+        return 'cancelada'
+    return 'ingresado'
+
+
+def _construir_resumen_colaboradores(
+    request, items_resumen, *,
+    del_activa, delegacion_seleccionada, es_admin,
+    page_size, export_mode, export_filename_prefix,
+    total_col_title,
+):
+    """
+    Construye el consolidado por colaborador (Tubo o Atenciones) para Administrador,
+    Coordinador y Delegado, con búsqueda, filtros de cumplimiento, orden y Excel.
+    """
+    funcionarios_scope = _funcionarios_municipales_qs(
+        Funcionario.objects.filter(estado='Activo', user__is_active=True)
+    ).select_related('user', 'delegacion').prefetch_related('funcionariorol_set__rol').order_by('user__first_name')
+    if not es_admin:
+        if del_activa:
+            funcionarios_scope = funcionarios_scope.filter(delegacion=del_activa)
+        else:
+            funcionarios_scope = funcionarios_scope.none()
+    elif delegacion_seleccionada:
+        funcionarios_scope = funcionarios_scope.filter(delegacion=delegacion_seleccionada)
+
+    uids_con_item = {it['usuario_responsable_id'] for it in items_resumen if it.get('usuario_responsable_id')}
+    resumen_colaboradores = []
+    procesados_uids = set()
+
+    def _stats_usuario(uid):
+        u_items = [it for it in items_resumen if it.get('usuario_responsable_id') == uid]
+        u_total = len(u_items)
+        u_ing = sum(1 for it in u_items if it.get('estado_grupo') == 'ingresado')
+        u_pend = sum(1 for it in u_items if it.get('estado_grupo') == 'pendiente')
+        u_proc = sum(1 for it in u_items if it.get('estado_grupo') == 'proceso')
+        u_venc = sum(1 for it in u_items if it.get('estado_grupo') == 'vencida')
+        u_real = sum(1 for it in u_items if it.get('estado_grupo') == 'realizado')
+        u_pct = round((u_real / u_total * 100), 1) if u_total > 0 else 0.0
+        return u_total, u_ing, u_pend, u_proc, u_venc, u_real, u_pct
+
+    for f in funcionarios_scope:
+        u = f.user
+        procesados_uids.add(u.id)
+        u_total, u_ing, u_pend, u_proc, u_venc, u_real, u_pct = _stats_usuario(u.id)
+        resumen_colaboradores.append({
+            'user_id': u.id,
+            'funcionario_id': f.id,
+            'usuario': u,
+            'nombre': f.get_nombre_corto(),
+            'username': u.username,
+            'cargo': f.get_rol_nombre('Funcionario Municipal'),
+            'delegacion_nombre': f.delegacion.nombre if f.delegacion else '',
+            'total': u_total,
+            'ingresados': u_ing,
+            'pendientes': u_pend,
+            'en_proceso': u_proc,
+            'vencidas': u_venc,
+            'realizados': u_real,
+            'pct_realizado': u_pct,
+        })
+
+    for uid in (uids_con_item - procesados_uids):
+        u = User.objects.filter(id=uid).first()
+        if not u:
+            continue
+        f_extra = Funcionario.objects.filter(user=u).select_related('delegacion').prefetch_related('funcionariorol_set__rol').first()
+        u_total, u_ing, u_pend, u_proc, u_venc, u_real, u_pct = _stats_usuario(u.id)
+        resumen_colaboradores.append({
+            'user_id': u.id,
+            'funcionario_id': f_extra.id if f_extra else None,
+            'usuario': u,
+            'nombre': f_extra.get_nombre_corto() if f_extra else obtener_nombre_corto(u),
+            'username': u.username,
+            'cargo': (f_extra.get_rol_nombre('Encargado de Gestión') if f_extra else 'Encargado de Gestión'),
+            'delegacion_nombre': (f_extra.delegacion.nombre if f_extra and f_extra.delegacion else 'Global'),
+            'total': u_total,
+            'ingresados': u_ing,
+            'pendientes': u_pend,
+            'en_proceso': u_proc,
+            'vencidas': u_venc,
+            'realizados': u_real,
+            'pct_realizado': u_pct,
+        })
+
+    q_colab = request.GET.get('q_colab', '').strip()
+    if q_colab:
+        q_lower = q_colab.lower()
+        resumen_colaboradores = [
+            c for c in resumen_colaboradores
+            if (q_lower in c['nombre'].lower() or
+                q_lower in c['username'].lower() or
+                q_lower in c['cargo'].lower() or
+                q_lower in c['delegacion_nombre'].lower())
+        ]
+
+    filtro_cumplimiento = request.GET.get('cumplimiento', '').strip()
+    if filtro_cumplimiento == 'optimo':
+        resumen_colaboradores = [c for c in resumen_colaboradores if c['pct_realizado'] >= 80]
+    elif filtro_cumplimiento == 'medio':
+        resumen_colaboradores = [c for c in resumen_colaboradores if 50 <= c['pct_realizado'] < 80]
+    elif filtro_cumplimiento == 'bajo':
+        resumen_colaboradores = [c for c in resumen_colaboradores if c['pct_realizado'] < 50]
+    elif filtro_cumplimiento == 'con_pendientes':
+        resumen_colaboradores = [c for c in resumen_colaboradores if c['pendientes'] > 0]
+
+    orden_colab = request.GET.get('orden_colab', '-total').strip()
+    if orden_colab == 'total':
+        resumen_colaboradores.sort(key=lambda x: x['total'])
+    elif orden_colab == '-realizados':
+        resumen_colaboradores.sort(key=lambda x: x['realizados'], reverse=True)
+    elif orden_colab == '-pct':
+        resumen_colaboradores.sort(key=lambda x: x['pct_realizado'], reverse=True)
+    elif orden_colab == 'nombre':
+        resumen_colaboradores.sort(key=lambda x: x['nombre'].lower())
+    else:
+        resumen_colaboradores.sort(key=lambda x: x['total'], reverse=True)
+
+    excel_resp = None
+    if export_mode:
+        headers = [
+            'Colaborador', 'Usuario', 'Cargo', 'Territorio / Delegación',
+            total_col_title, 'Ingresados', 'En Proceso', 'Pendientes', 'Vencidas',
+            'Realizados', '% Cumplimiento',
+        ]
+        rows = [
+            [
+                c['nombre'],
+                c['username'],
+                c['cargo'],
+                c['delegacion_nombre'] or 'Comunal',
+                c['total'],
+                c['ingresados'],
+                c['en_proceso'],
+                c['pendientes'],
+                c['vencidas'],
+                c['realizados'],
+                f"{c['pct_realizado']}%",
+            ]
+            for c in resumen_colaboradores
+        ]
+        nom_del = delegacion_seleccionada.get_codigo() if delegacion_seleccionada else ('Todas' if es_admin else 'Delegacion')
+        excel_resp = export_to_excel_xlsx(
+            f"{export_filename_prefix}_{nom_del}", "Resumen por Colaborador", headers, rows
+        )
+
+    colab_paginator = Paginator(resumen_colaboradores, page_size)
+    page_obj_colab = colab_paginator.get_page(request.GET.get('page_colab', 1))
+    return {
+        'excel_resp': excel_resp,
+        'resumen_colaboradores': page_obj_colab.object_list,
+        'page_obj_colab': page_obj_colab,
+        'colaboradores_total_count': len(resumen_colaboradores),
+        'q_colab': q_colab,
+        'filtro_cumplimiento': filtro_cumplimiento,
+        'orden_colab': orden_colab,
+        'uids_con_item': uids_con_item,
+    }
+
+
 @login_required
 def gestion_atenciones(request):
     ctx = global_context(request)
@@ -3699,8 +3910,11 @@ def gestion_atenciones(request):
                 area_apoyo = ''
 
             per_atencion = buscar_periodo_exacto_para_fecha(fecha_comp or timezone.localdate())
-            if tipo_registro_val == 'felicitacion' and func_resp:
-                if contar_felicitaciones_registradas(func_resp, per_atencion) >= 3:
+            if tipo_registro_val == 'felicitacion':
+                if not ctx['permisos'].get('es_delegado'):
+                    messages.error(request, "Solo el Delegado Municipal puede informar felicitaciones formales; no pueden provenir del funcionario.")
+                    return redirect('gestion_atenciones')
+                if func_resp and contar_felicitaciones_registradas(func_resp, per_atencion) >= 3:
                     messages.error(request, "El funcionario ya alcanzó el máximo de 3 felicitaciones permitidas en este período.")
                     return redirect('gestion_atenciones')
 
@@ -3809,6 +4023,24 @@ def gestion_atenciones(request):
     total_canceladas = qs_base.filter(estado__iexact='Cancelada').count()
     total_general = qs_base.count()
 
+    puede_ver_colaboradores = (
+        ctx['permisos'].get('es_admin', False)
+        or ctx['permisos'].get('es_coordinador', False)
+        or ctx['permisos'].get('es_delegado', False)
+    )
+    tab = request.GET.get('tab', 'requerimientos').strip().lower()
+    if tab not in ('requerimientos', 'colaboradores') or not puede_ver_colaboradores:
+        tab = 'requerimientos'
+
+    vista_param = request.GET.get('vista', '').strip().lower()
+    if vista_param in ('tabla', 'canvas'):
+        request.session['atenciones_vista'] = vista_param
+    vista = vista_param if vista_param in ('tabla', 'canvas') else request.session.get('atenciones_vista', 'tabla')
+    if vista not in ('tabla', 'canvas'):
+        vista = 'tabla'
+
+    filtro_responsable = request.GET.get('responsable', '').strip() if puede_ver_colaboradores else ''
+
     qs = qs_base.order_by('-id')
 
     if q:
@@ -3825,6 +4057,8 @@ def gestion_atenciones(request):
         qs = qs.filter(tipo_atencion__nombre__iexact=filtro_tipo)
     if filtro_estado:
         qs = qs.filter(estado__iexact=filtro_estado)
+    if filtro_responsable.isdigit():
+        qs = qs.filter(usuario_responsable_id=int(filtro_responsable))
 
     orden_opciones = [
         ('-created_at', 'Más recientes'),
@@ -3836,8 +4070,41 @@ def gestion_atenciones(request):
     ]
     qs, orden = _apply_list_ordering(qs, request, orden_opciones, '-created_at')
 
+    page_size = _get_page_size(request)
+    export_mode = request.GET.get('export', '').strip()
+    if export_mode == 'excel_colaboradores' and not puede_ver_colaboradores:
+        messages.error(request, "Acceso denegado: Solo Administrador, Coordinador o Delegado pueden ver el resumen por colaborador.")
+        return redirect('gestion_atenciones')
+
+    if puede_ver_colaboradores:
+        items_colab_at = [
+            {'usuario_responsable_id': uid, 'estado_grupo': _estado_grupo_atencion(est)}
+            for uid, est in qs_base.values_list('usuario_responsable_id', 'estado')
+        ]
+        colab_res = _construir_resumen_colaboradores(
+            request, items_colab_at,
+            del_activa=del_activa,
+            delegacion_seleccionada=delegacion_seleccionada,
+            es_admin=ctx['permisos']['es_admin'],
+            page_size=page_size,
+            export_mode=(export_mode in ('excel_colaboradores',) or (export_mode == 'excel' and tab == 'colaboradores')),
+            export_filename_prefix="Atenciones_Colaboradores",
+            total_col_title="Total Atenciones",
+        )
+        if colab_res['excel_resp'] is not None:
+            return colab_res['excel_resp']
+    else:
+        colab_res = {
+            'resumen_colaboradores': [],
+            'page_obj_colab': None,
+            'colaboradores_total_count': 0,
+            'q_colab': '',
+            'filtro_cumplimiento': '',
+            'orden_colab': '-total',
+        }
+
     # Exportar a Excel (.xlsx) nativo
-    if request.GET.get('export') == 'excel':
+    if export_mode in ('excel', 'excel_requerimientos') and tab != 'colaboradores':
         headers = [
             'N° Atención', 'Fecha de Recepción', 'Solicitante', 'Delegación',
             'Tipo de Atención', 'Sub Atención', 'Origen (Int/Ext)', 'Área Apoyo',
@@ -3869,13 +4136,12 @@ def gestion_atenciones(request):
             ])
         return export_to_excel_xlsx("Atenciones", "Atenciones Ciudadanas", headers, rows)
 
-    page_size = _get_page_size(request)
-    paginator = Paginator(qs, page_size)
-    page_number = request.GET.get('page', 1)
-    page_obj = paginator.get_page(page_number)
+    page_obj = Paginator(qs, page_size).get_page(request.GET.get('page', 1))
     atenciones_pagina = list(page_obj.object_list)
-    delegacion_ids = {atencion.delegacion_id for atencion in atenciones_pagina}
-    responsable_ids = {atencion.usuario_responsable_id for atencion in atenciones_pagina}
+    atenciones_canvas = list(qs[:180]) if (vista == 'canvas' and tab == 'requerimientos') else []
+    atenciones_a_anotar = atenciones_pagina + atenciones_canvas
+    delegacion_ids = {atencion.delegacion_id for atencion in atenciones_a_anotar if atencion.delegacion_id}
+    responsable_ids = {atencion.usuario_responsable_id for atencion in atenciones_a_anotar if atencion.usuario_responsable_id}
 
     roles_por_usuario = {}
     for user_id, rol_nombre in FuncionarioRol.objects.filter(
@@ -3883,8 +4149,14 @@ def gestion_atenciones(request):
         rol__estado__iexact='Activo',
     ).values_list('funcionario__user_id', 'rol__nombre_rol'):
         roles_por_usuario.setdefault(user_id, []).append(rol_nombre)
-    for atencion in atenciones_pagina:
+    for atencion in atenciones_a_anotar:
         atencion.responsable_rol = ', '.join(roles_por_usuario.get(atencion.usuario_responsable_id, [])) or 'Sin rol registrado'
+
+    canvas_ingresados = [a for a in atenciones_canvas if _estado_grupo_atencion(a.estado) == 'ingresado']
+    canvas_pendientes = [a for a in atenciones_canvas if _estado_grupo_atencion(a.estado) == 'pendiente']
+    canvas_proceso = [a for a in atenciones_canvas if _estado_grupo_atencion(a.estado) == 'proceso']
+    canvas_vencidas = [a for a in atenciones_canvas if _estado_grupo_atencion(a.estado) == 'vencida']
+    canvas_resueltas = [a for a in atenciones_canvas if _estado_grupo_atencion(a.estado) == 'realizado']
 
     encargados_edicion = []
     funcionarios_edicion = _funcionarios_municipales_qs(
@@ -3987,7 +4259,6 @@ def gestion_atenciones(request):
         'organizaciones': organizaciones_catalogo,
         'tipos_organizacion': OrganizacionComunitaria.TIPO_CHOICES,
         'tipos_organizaciones': [t[0] for t in OrganizacionComunitaria.TIPO_CHOICES],
-        'tipos_gestion': TipoGestion.objects.all(),
         'areas_apoyo_catalogo': AreaApoyo.objects.filter(estado='Activo').order_by('nombre'),
         'hoy_iso': timezone.localdate().isoformat(),
         'periodos_disponibles': Periodo.objects.order_by('-fecha_inicio'),
@@ -4002,6 +4273,21 @@ def gestion_atenciones(request):
         'q': q,
         'filtro_tipo': filtro_tipo,
         'filtro_estado': filtro_estado,
+        'filtro_responsable': filtro_responsable,
+        'tab': tab,
+        'vista': vista,
+        'puede_ver_colaboradores': puede_ver_colaboradores,
+        'colaboradores_total_count': colab_res['colaboradores_total_count'],
+        'resumen_colaboradores': colab_res['resumen_colaboradores'],
+        'page_obj_colab': colab_res['page_obj_colab'],
+        'q_colab': colab_res['q_colab'],
+        'filtro_cumplimiento': colab_res['filtro_cumplimiento'],
+        'orden_colab': colab_res['orden_colab'],
+        'canvas_ingresados': canvas_ingresados,
+        'canvas_pendientes': canvas_pendientes,
+        'canvas_proceso': canvas_proceso,
+        'canvas_vencidas': canvas_vencidas,
+        'canvas_resueltas': canvas_resueltas,
         'orden': orden,
         'orden_opciones': orden_opciones,
         'page_size': page_size,
@@ -4243,7 +4529,10 @@ def gestion_atenciones_eliminar(request, atencion_id):
 @login_required
 def gestion_atenciones_estado(request, atencion_id):
     ctx = global_context(request)
+    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     if not ctx['permisos'].get('puede_cambiar_estado_atencion', True):
+        if is_ajax:
+            return JsonResponse({'ok': False, 'error': "Acceso denegado: Tu perfil no tiene permisos para realizar esta acción."}, status=403)
         messages.error(request, "Acceso denegado: Tu perfil no tiene permisos para realizar esta acción.")
         return redirect('gestion_atenciones')
 
@@ -4254,12 +4543,16 @@ def gestion_atenciones_estado(request, atencion_id):
     # Scoping de seguridad territorial
     if not es_admin:
         if del_activa and atencion.delegacion != del_activa:
+            if is_ajax:
+                return JsonResponse({'ok': False, 'error': "Acceso denegado: No tienes autorización para gestionar atenciones de otra delegación."}, status=403)
             messages.error(request, "Acceso denegado: No tienes autorización para gestionar atenciones de otra delegación.")
             return redirect('gestion_atenciones')
 
     if request.method == 'POST':
         estado_validado, err_estado = _validar_estado_manual_objeto(atencion.estado, request.POST.get('nuevo_estado', ''))
         if err_estado or not estado_validado:
+            if is_ajax:
+                return JsonResponse({'ok': False, 'error': err_estado or "Estado no válido."}, status=400)
             messages.error(request, err_estado or "Estado no válido.")
             return redirect('gestion_atenciones')
 
@@ -4271,6 +4564,8 @@ def gestion_atenciones_estado(request, atencion_id):
             publish_module_changed("atenciones", del_id_ws, "status_change", atencion.id)
         transaction.on_commit(notificar_ws_estado)
 
+        if is_ajax:
+            return JsonResponse({'ok': True, 'estado': atencion.estado, 'codigo': atencion.codigo_atencion})
         messages.success(request, f"¡Atención {atencion.codigo_atencion} actualizada exitosamente a '{estado_validado}'!")
 
     return redirect('gestion_atenciones')
@@ -4421,86 +4716,7 @@ def gestion_atenciones_subir_evidencia(request, atencion_id):
     )
 
 
-# --- 8. TIPO DE GESTIÓN ---
-
-@login_required
-def gestion_tipo_gestion(request):
-    ctx = global_context(request)
-    if not ctx['permisos']['ver_tipo_gestion']:
-        messages.error(request, "Acceso denegado.")
-        return redirect('gestion_inicio')
-
-    if request.method == 'POST':
-        nombre = request.POST.get('nombre', '').strip()
-        descripcion = request.POST.get('descripcion', '').strip()
-        if nombre:
-            ok, err = validar_largo(descripcion, 1000, "Descripción")
-            if not ok:
-                messages.error(request, err)
-                return redirect('gestion_tipo_gestion')
-            TipoGestion.objects.create(nombre=nombre, descripcion=descripcion, estado='Activo')
-            messages.success(request, f"Tipo de Gestión '{nombre}' creado.")
-            return redirect('gestion_tipo_gestion')
-
-    q = request.GET.get('q', '').strip()
-    filtro_estado = request.GET.get('estado', '').strip()
-    tipos = TipoGestion.objects.all()
-    if q:
-        tipos = tipos.filter(build_accent_query(['codigo', 'nombre', 'descripcion'], q))
-    if filtro_estado:
-        tipos = tipos.filter(estado__iexact=filtro_estado)
-
-    orden_opciones = [
-        ('id', 'Más antiguos'),
-        ('-id', 'Más recientes'),
-        ('nombre', 'Nombre A-Z'),
-        ('-nombre', 'Nombre Z-A'),
-        ('estado', 'Estado'),
-    ]
-    tipos, orden = _apply_list_ordering(tipos, request, orden_opciones, '-id')
-    page_size = _get_page_size(request)
-    total_tipos = tipos.count()
-    page_obj = Paginator(tipos, page_size).get_page(request.GET.get('page', 1))
-
-    return render(request, 'gestion/tipo_gestion.html', {
-        'tipos': page_obj.object_list,
-        'page_obj': page_obj,
-        'q': q,
-        'filtro_estado': filtro_estado,
-        'orden': orden,
-        'orden_opciones': orden_opciones,
-        'page_size': page_size,
-        'total_tipos': total_tipos,
-    })
-
-
-@login_required
-def gestion_tipo_gestion_editar(request, tg_id):
-    tg = get_object_or_404(TipoGestion, id=tg_id)
-    if request.method == 'POST':
-        nueva_desc = request.POST.get('descripcion', tg.descripcion or '').strip()
-        ok, err = validar_largo(nueva_desc, 1000, "Descripción")
-        if not ok:
-            messages.error(request, err)
-            return redirect('gestion_tipo_gestion')
-        tg.nombre = request.POST.get('nombre', tg.nombre)
-        tg.descripcion = nueva_desc
-        tg.save()
-        messages.success(request, f"Tipo de Gestión '{tg.nombre}' actualizado.")
-    return redirect('gestion_tipo_gestion')
-
-
-@login_required
-def gestion_tipo_gestion_eliminar(request, tg_id):
-    tg = get_object_or_404(TipoGestion, id=tg_id)
-    if request.method == 'POST':
-        nombre = tg.nombre
-        tg.delete()
-        messages.success(request, f"Tipo de Gestión '{nombre}' eliminado.")
-    return redirect('gestion_tipo_gestion')
-
-
-# --- 9. VECINOS ---
+# --- 8. VECINOS ---
 
 @login_required
 def gestion_vecinos(request):
@@ -5067,6 +5283,9 @@ def gestion_actividades(request):
             tipo_reg_act = 'accion'
 
         if tipo_reg_act == 'felicitacion' or (getattr(item, 'codigo', '') or '').upper() == 'IT007':
+            if not ctx['permisos'].get('es_delegado'):
+                messages.error(request, "Solo el Delegado Municipal puede informar felicitaciones formales; no pueden provenir del funcionario.")
+                return redirect('gestion_actividades')
             if contar_felicitaciones_registradas(funcionario, periodo) >= 3:
                 messages.error(request, "El funcionario ya alcanzó el máximo de 3 felicitaciones permitidas en este período.")
                 return redirect('gestion_actividades')
@@ -5195,6 +5414,9 @@ def gestion_actividades_editar(request, actividad_id):
         if tipo_reg_edit in ('accion', 'coordinacion', 'felicitacion', 'otro'):
             actividad.tipo_registro = tipo_reg_edit
         if actividad.tipo_registro == 'felicitacion' or (getattr(actividad.item, 'codigo', '') or '').upper() == 'IT007':
+            if not ctx['permisos'].get('es_delegado'):
+                messages.error(request, "Solo el Delegado Municipal puede informar felicitaciones formales; no pueden provenir del funcionario.")
+                return redirect('gestion_actividades')
             if contar_felicitaciones_registradas(actividad.funcionario, actividad.periodo, exclude_actividad_id=actividad.id) >= 3:
                 messages.error(request, "El funcionario ya alcanzó el máximo de 3 felicitaciones permitidas en este período.")
                 return redirect('gestion_actividades')
@@ -5801,27 +6023,57 @@ def gestion_reportes(request):
             ])
         return export_to_excel_xlsx(f"Reportes_{nom_del}", "Reportes de Gestión", headers, rows)
 
-    # Métricas y semáforos por funcionario
+    # Ámbito de las tarjetas superiores:
+    # - Admin / Coordinador / Delegado: General por defecto (por funcionario) o filtrado a un funcionario específico
+    # - Otros roles (Operador / Consultor): estrictamente personal y por ítem de atención
+    resumen_func_param = request.GET.get('resumen_func', '').strip() if puede_ver_varios else ''
+    resumen_func = None
+    if puede_ver_varios and resumen_func_param.isdigit():
+        rfid = int(resumen_func_param)
+        resumen_func = next((f for f in funcionarios_planilla if f.id == rfid), None)
+
     metas_list = list(metas_qs)
-    if semaforo_equipo is not None:
-        sem_filas_resumen = semaforo_equipo['filas']
-    elif funcionario_actual:
-        sem_filas_resumen = build_semaforo_equipo(
-            [funcionario_actual], periodo_planilla, items_specs=items_fijos_con_obj
-        )['filas']
+    esperado_dia = float(periodo_planilla.meta_esperada_al_dia()) if periodo_planilla else 100.0
+    resumen_es_personal = bool(solo_propio or resumen_func is not None)
+    func_tarjetas = funcionario_actual if solo_propio else resumen_func
+
+    if resumen_es_personal and func_tarjetas:
+        if funcionario_planilla and funcionario_planilla.id == func_tarjetas.id:
+            planilla_tarjetas = planilla_actual
+        else:
+            planilla_tarjetas = build_planilla_funcionario(func_tarjetas, periodo_planilla, items_specs=items_fijos_con_obj)
+        objetivo_tarjetas = esperado_dia
+        if semaforo_equipo and semaforo_equipo.get('filas'):
+            fila_tar = next(
+                (r for r in semaforo_equipo['filas'] if r.get('funcionario_id') == func_tarjetas.id),
+                None,
+            )
+            if fila_tar is not None:
+                objetivo_tarjetas = float(fila_tar.get('objetivo_hoy', esperado_dia))
+        else:
+            sem_solo = build_semaforo_equipo([func_tarjetas], periodo_planilla, items_specs=items_fijos_con_obj)
+            if sem_solo.get('filas'):
+                objetivo_tarjetas = float(sem_solo['filas'][0].get('objetivo_hoy', esperado_dia))
+        verdes, ambares, rojos = contar_semaforo_items_funcionario(planilla_tarjetas, objetivo_tarjetas)
+    elif semaforo_equipo is not None:
+        semaforos_list = [r['semaforo'] for r in semaforo_equipo['filas']]
+        verdes = semaforos_list.count('VERDE')
+        ambares = semaforos_list.count('AMBAR')
+        rojos = semaforos_list.count('ROJO')
     else:
-        sem_filas_resumen = []
-    semaforos_list = [r['semaforo'] for r in sem_filas_resumen]
-    verdes = semaforos_list.count('VERDE')
-    ambares = semaforos_list.count('AMBAR')
-    rojos = semaforos_list.count('ROJO')
+        verdes = 0
+        ambares = 0
+        rojos = 0
+
     page_size = _get_page_size(request)
     page_obj = Paginator(metas_list, page_size).get_page(request.GET.get('page', 1))
 
-    # Validaciones y evidencias territoriales
+    # Validaciones y evidencias (personales para Operador/Consultor o funcionario seleccionado; generales en vista equipo)
     val_qs = ValidacionEvidencia.objects.select_related('actividad__funcionario__delegacion')
-    if solo_propio:
-        val_qs = val_qs.filter(actividad__funcionario=funcionario_actual) if funcionario_actual else val_qs.none()
+    if func_tarjetas:
+        val_qs = val_qs.filter(actividad__funcionario=func_tarjetas)
+    elif solo_propio:
+        val_qs = val_qs.none()
     elif not es_coordinador:
         if del_activa:
             val_qs = val_qs.filter(actividad__funcionario__delegacion=del_activa)
@@ -5835,9 +6087,15 @@ def gestion_reportes(request):
     pct_aprobadas = round((aprobadas / total_val) * 100, 1) if total_val > 0 else 100.0
     pct_pendientes = round(100 - pct_aprobadas, 1) if total_val > 0 else 0.0
 
-    # Atenciones ciudadanas territoriales
+    # Atenciones ciudadanas (personales para Operador/Consultor o funcionario seleccionado; generales en vista equipo)
     atenciones_qs = AtencionCiudadana.objects.select_related('delegacion')
-    if solo_propio:
+    if func_tarjetas:
+        atenciones_qs = atenciones_qs.filter(
+            Q(usuario_responsable=func_tarjetas.user) | Q(creado_por=func_tarjetas.user)
+        )
+        if not solo_propio and delegacion_seleccionada:
+            atenciones_qs = atenciones_qs.filter(delegacion=delegacion_seleccionada)
+    elif solo_propio:
         atenciones_qs = atenciones_qs.filter(
             Q(usuario_responsable=request.user) | Q(creado_por=request.user)
         )
@@ -5910,6 +6168,9 @@ def gestion_reportes(request):
         'puede_gestionar_metas': puede_gestionar_metas,
         'puede_ver_varios': puede_ver_varios,
         'solo_propio': solo_propio,
+        'resumen_func': resumen_func,
+        'resumen_es_personal': resumen_es_personal,
+        'func_tarjetas': func_tarjetas,
         'q': q,
         'trimestre_filtro': trimestre_filtro,
         'orden': orden,
@@ -7436,8 +7697,13 @@ def gestion_tubo(request):
     pct_pendientes = round((pendientes_count / tubo_total_count * 100), 1) if tubo_total_count > 0 else 0.0
     alerta_pendientes_10 = pct_pendientes > 10.0
 
+    puede_ver_colaboradores = (
+        es_admin
+        or ctx['permisos'].get('es_coordinador', False)
+        or ctx['permisos'].get('es_delegado', False)
+    )
     tab = request.GET.get('tab', 'requerimientos').strip().lower()
-    if tab not in ['requerimientos', 'colaboradores']:
+    if tab not in ['requerimientos', 'colaboradores'] or not puede_ver_colaboradores:
         tab = 'requerimientos'
 
     vista_param = request.GET.get('vista', '').strip().lower()
@@ -7622,144 +7888,41 @@ def gestion_tubo(request):
         organizaciones_tubo = []
         encargados_modal_tubo = []
 
-    # ── PESTAÑA 2: Resumen Completo por Colaborador ──
-    funcionarios_scope = _funcionarios_municipales_qs(
-        Funcionario.objects.filter(
-            estado='Activo', user__is_active=True
-        )
-    ).select_related('user', 'delegacion').prefetch_related('funcionariorol_set__rol').order_by('user__first_name')
-    if not es_admin:
-        if del_activa:
-            funcionarios_scope = funcionarios_scope.filter(delegacion=del_activa)
-        else:
-            funcionarios_scope = funcionarios_scope.none()
-    elif delegacion_seleccionada:
-        funcionarios_scope = funcionarios_scope.filter(delegacion=delegacion_seleccionada)
+    # ── PESTAÑA 2: Resumen Completo por Colaborador (Admin, Coordinador y Delegado) ──
+    if export_mode == 'excel_colaboradores' and not puede_ver_colaboradores:
+        messages.error(request, "Acceso denegado: Solo Administrador, Coordinador o Delegado pueden ver el resumen por colaborador.")
+        return redirect('gestion_tubo')
 
     uids_con_atencion = {it['usuario_responsable_id'] for it in items_base if it['usuario_responsable_id']}
-    resumen_colaboradores = []
-    procesados_uids = set()
-
-    def _stats_usuario(uid):
-        u_items = [it for it in items_base if it['usuario_responsable_id'] == uid]
-        u_total = len(u_items)
-        u_ing = sum(1 for it in u_items if it['estado_grupo'] == 'ingresado')
-        u_pend = sum(1 for it in u_items if it['estado_grupo'] == 'pendiente')
-        u_proc = sum(1 for it in u_items if it['estado_grupo'] == 'proceso')
-        u_venc = sum(1 for it in u_items if it['estado_grupo'] == 'vencida')
-        u_real = sum(1 for it in u_items if it['estado_grupo'] == 'realizado')
-        u_pct = round((u_real / u_total * 100), 1) if u_total > 0 else 0.0
-        return u_total, u_ing, u_pend, u_proc, u_venc, u_real, u_pct
-
-    for f in funcionarios_scope:
-        u = f.user
-        procesados_uids.add(u.id)
-        u_total, u_ing, u_pend, u_proc, u_venc, u_real, u_pct = _stats_usuario(u.id)
-        resumen_colaboradores.append({
-            'user_id': u.id,
-            'funcionario_id': f.id,
-            'usuario': u,
-            'nombre': f.get_nombre_corto(),
-            'username': u.username,
-            'cargo': f.get_rol_nombre('Funcionario Municipal'),
-            'delegacion_nombre': f.delegacion.nombre if f.delegacion else '',
-            'total': u_total,
-            'ingresados': u_ing,
-            'pendientes': u_pend,
-            'en_proceso': u_proc,
-            'vencidas': u_venc,
-            'realizados': u_real,
-            'pct_realizado': u_pct,
-        })
-
-    for uid in (uids_con_atencion - procesados_uids):
-        u = User.objects.filter(id=uid).first()
-        if not u:
-            continue
-        f_extra = Funcionario.objects.filter(user=u).select_related('delegacion').prefetch_related('funcionariorol_set__rol').first()
-        u_total, u_ing, u_pend, u_proc, u_venc, u_real, u_pct = _stats_usuario(u.id)
-        resumen_colaboradores.append({
-            'user_id': u.id,
-            'funcionario_id': f_extra.id if f_extra else None,
-            'usuario': u,
-            'nombre': f_extra.get_nombre_corto() if f_extra else obtener_nombre_corto(u),
-            'username': u.username,
-            'cargo': (f_extra.get_rol_nombre('Encargado de Gestión') if f_extra else 'Encargado de Gestión'),
-            'delegacion_nombre': (f_extra.delegacion.nombre if f_extra and f_extra.delegacion else 'Global'),
-            'total': u_total,
-            'ingresados': u_ing,
-            'pendientes': u_pend,
-            'en_proceso': u_proc,
-            'vencidas': u_venc,
-            'realizados': u_real,
-            'pct_realizado': u_pct,
-        })
-
-    q_colab = request.GET.get('q_colab', '').strip()
-    if q_colab:
-        q_lower = q_colab.lower()
-        resumen_colaboradores = [
-            c for c in resumen_colaboradores
-            if (q_lower in c['nombre'].lower() or
-                q_lower in c['username'].lower() or
-                q_lower in c['cargo'].lower() or
-                q_lower in c['delegacion_nombre'].lower())
-        ]
-
-    filtro_cumplimiento = request.GET.get('cumplimiento', '').strip()
-    if filtro_cumplimiento == 'optimo':
-        resumen_colaboradores = [c for c in resumen_colaboradores if c['pct_realizado'] >= 80]
-    elif filtro_cumplimiento == 'medio':
-        resumen_colaboradores = [c for c in resumen_colaboradores if 50 <= c['pct_realizado'] < 80]
-    elif filtro_cumplimiento == 'bajo':
-        resumen_colaboradores = [c for c in resumen_colaboradores if c['pct_realizado'] < 50]
-    elif filtro_cumplimiento == 'con_pendientes':
-        resumen_colaboradores = [c for c in resumen_colaboradores if c['pendientes'] > 0]
-
-    orden_colab = request.GET.get('orden_colab', '-total').strip()
-    if orden_colab == 'total':
-        resumen_colaboradores.sort(key=lambda x: x['total'])
-    elif orden_colab == '-realizados':
-        resumen_colaboradores.sort(key=lambda x: x['realizados'], reverse=True)
-    elif orden_colab == '-pct':
-        resumen_colaboradores.sort(key=lambda x: x['pct_realizado'], reverse=True)
-    elif orden_colab == 'nombre':
-        resumen_colaboradores.sort(key=lambda x: x['nombre'].lower())
+    if puede_ver_colaboradores:
+        colab_res = _construir_resumen_colaboradores(
+            request, items_base,
+            del_activa=del_activa,
+            delegacion_seleccionada=delegacion_seleccionada,
+            es_admin=es_admin,
+            page_size=page_size,
+            export_mode=(export_mode == 'excel_colaboradores' or (export_mode == 'excel' and tab == 'colaboradores')),
+            export_filename_prefix="Tubo_Colaboradores",
+            total_col_title="Total Tubo",
+        )
+        if colab_res['excel_resp'] is not None:
+            return colab_res['excel_resp']
     else:
-        resumen_colaboradores.sort(key=lambda x: x['total'], reverse=True)
+        colab_res = {
+            'resumen_colaboradores': [],
+            'page_obj_colab': None,
+            'colaboradores_total_count': 0,
+            'q_colab': '',
+            'filtro_cumplimiento': '',
+            'orden_colab': '-total',
+        }
 
-    if export_mode == 'excel_colaboradores' or (export_mode == 'excel' and tab == 'colaboradores'):
-        headers = [
-            'Colaborador', 'Usuario', 'Cargo', 'Territorio / Delegación',
-            'Total Tubo', 'Ingresados', 'En Proceso', 'Pendientes', 'Vencidas',
-            'Realizados', '% Cumplimiento',
-        ]
-        rows = [
-            [
-                c['nombre'],
-                c['username'],
-                c['cargo'],
-                c['delegacion_nombre'] or 'Comunal',
-                c['total'],
-                c['ingresados'],
-                c['en_proceso'],
-                c['pendientes'],
-                c['vencidas'],
-                c['realizados'],
-                f"{c['pct_realizado']}%",
-            ]
-            for c in resumen_colaboradores
-        ]
-        nom_del = delegacion_seleccionada.get_codigo() if delegacion_seleccionada else ('Todas' if es_admin else 'Delegacion')
-        return export_to_excel_xlsx(f"Tubo_Colaboradores_{nom_del}", "Resumen por Colaborador", headers, rows)
-
-    colab_paginator = Paginator(resumen_colaboradores, page_size)
-    page_obj_colab = colab_paginator.get_page(request.GET.get('page_colab', 1))
     responsables_filtro = User.objects.filter(id__in=uids_con_atencion).order_by('first_name', 'username')
 
     return render(request, 'gestion/tubo.html', {
         'tab': tab,
         'vista': vista,
+        'puede_ver_colaboradores': puede_ver_colaboradores,
         'atenciones_tubo': atenciones_tubo_pagina,
         'page_obj': page_obj,
         'canvas_ingresados': canvas_ingresados,
@@ -7768,7 +7931,7 @@ def gestion_tubo(request):
         'canvas_vencidas': canvas_vencidas,
         'canvas_realizados': canvas_realizados,
         'canvas_total_count': (
-            len(canvas_ingresados) + len(canvas_pendientes) + len(canvas_proceso) + len(canvas_vencidas) + len(canvas_realizados)
+            len(canvas_ingresados) + len(canvas_pendientes) + len(canvas_proceso) + len(canvas_realizados)
         ),
         'encargados_edicion': encargados_edicion,
         'encargados_modal_tubo': encargados_modal_tubo,
@@ -7788,12 +7951,12 @@ def gestion_tubo(request):
         'pct_realizado': pct_realizado,
         'pct_pendientes': pct_pendientes,
         'alerta_pendientes_10': alerta_pendientes_10,
-        'colaboradores_total_count': len(resumen_colaboradores),
-        'resumen_colaboradores': page_obj_colab.object_list,
-        'page_obj_colab': page_obj_colab,
-        'q_colab': q_colab,
-        'filtro_cumplimiento': filtro_cumplimiento,
-        'orden_colab': orden_colab,
+        'colaboradores_total_count': colab_res['colaboradores_total_count'],
+        'resumen_colaboradores': colab_res['resumen_colaboradores'],
+        'page_obj_colab': colab_res['page_obj_colab'],
+        'q_colab': colab_res['q_colab'],
+        'filtro_cumplimiento': colab_res['filtro_cumplimiento'],
+        'orden_colab': colab_res['orden_colab'],
         'responsables_filtro': responsables_filtro,
         'periodos_disponibles': Periodo.objects.order_by('-fecha_inicio'),
         'filtro_periodo': filtro_periodo,
@@ -8190,7 +8353,83 @@ def api_atenciones_pendientes(request):
     return JsonResponse({'total': total, 'pendientes': items})
 
 
-# --- 16. FELICITACIONES Y RECLAMOS (Gestión Territorial conectado a Reportes) ---
+# --- 16. FELICITACIONES, RECLAMOS Y SUGERENCIAS (Gestión Territorial conectado a Reportes) ---
+
+def _separar_domicilio_vecino(direccion_str, comuna_default='La Serena'):
+    import re
+    raw = (direccion_str or '').strip()
+    if not raw:
+        return '', '', (comuna_default or '').strip()
+    m = re.match(r'^(.*?)[\s,#]+(\d+[A-Za-z0-9/-]*)$', raw)
+    if m and m.group(1).strip():
+        return m.group(1).strip()[:150], m.group(2).strip()[:30], (comuna_default or '').strip()[:100]
+    return raw[:150], '', (comuna_default or '').strip()[:100]
+
+
+def _emails_vecinos_map(vecinos_list):
+    idents = [_identificador_vecino(v.rut) for v in vecinos_list if v and v.rut]
+    emails_map = {}
+    if idents:
+        for func_v in Funcionario.all_objects.select_related('user').filter(
+            identificador_institucional__in=idents
+        ):
+            emails_map[func_v.identificador_institucional] = func_v.user.email or ''
+    dir_emails = _emails_directiva_por_ruts([v.rut for v in vecinos_list if v and v.rut])
+    out = {}
+    for v in vecinos_list:
+        if v and v.rut:
+            out[v.id] = emails_map.get(_identificador_vecino(v.rut), '') or dir_emails.get(v.rut, '')
+    return out
+
+
+@login_required
+def api_buscar_vecino_por_rut(request):
+    """Consulta opcional si un RUT corresponde a un vecino registrado (incluso en otra delegación)."""
+    ctx = global_context(request)
+    if not (ctx['permisos'].get('ver_atenciones') or ctx['permisos'].get('ver_vecinos')):
+        return JsonResponse({'ok': False, 'error': 'Acceso denegado'}, status=403)
+
+    rut_raw = (request.GET.get('rut') or '').strip()
+    if not rut_raw:
+        return JsonResponse({'ok': True, 'found': False})
+
+    valido, rut_norm = validar_rut(rut_raw)
+    if not valido:
+        return JsonResponse({'ok': False, 'found': False, 'error': rut_norm}, status=400)
+
+    vec = (
+        Vecino.objects.select_related('delegacion', 'sector')
+        .filter(rut__iexact=rut_norm)
+        .first()
+    )
+    if not vec:
+        return JsonResponse({'ok': True, 'found': False, 'rut': rut_norm})
+
+    del_activa = ctx.get('delegacion_activa')
+    en_otra_delegacion = bool(del_activa and vec.delegacion_id and vec.delegacion_id != del_activa.id)
+    comuna_def = (vec.delegacion.comuna if vec.delegacion and vec.delegacion.comuna else 'La Serena')
+    calle, num, comuna = _separar_domicilio_vecino(vec.direccion, comuna_def)
+    correo = _emails_vecinos_map([vec]).get(vec.id, '')
+
+    return JsonResponse({
+        'ok': True,
+        'found': True,
+        'en_otra_delegacion': en_otra_delegacion,
+        'delegacion_id': vec.delegacion_id,
+        'delegacion_nombre': vec.delegacion.nombre if vec.delegacion else 'Sin delegación',
+        'vecino': {
+            'id': vec.id,
+            'nombre': vec.nombre,
+            'rut': vec.rut,
+            'domicilio_calle': calle,
+            'domicilio_numero': num,
+            'domicilio_comuna': comuna,
+            'telefono': vec.telefono or '',
+            'correo': correo,
+            'sector': vec.sector.nombre if vec.sector else (vec.territorio or ''),
+        },
+    })
+
 
 def _validar_archivo_felicitacion_reclamo(archivo):
     if not archivo:
@@ -8204,6 +8443,237 @@ def _validar_archivo_felicitacion_reclamo(archivo):
     if ext not in permitidas:
         return False, "Formato de archivo no permitido (usa imagen, PDF o documento Office)."
     return True, None
+
+
+def _procesar_datos_felicitacion_reclamo(request, del_obj, items_fr, is_edit=False, reg_actual=None, ctx=None):
+    es_persona_externa = (request.POST.get('es_persona_externa') or '').strip().lower() in {'1', 'true', 'on', 'si'}
+    if is_edit and 'es_persona_externa' not in request.POST:
+        es_persona_externa = bool(reg_actual.es_persona_externa)
+
+    vecino_id = (request.POST.get('vecino_id') or '').strip()
+    org_id = (request.POST.get('organizacion_id') or '').strip()
+    if es_persona_externa:
+        vecino_obj = None
+    elif vecino_id.isdigit():
+        vecino_obj = Vecino.objects.select_related('delegacion').filter(id=int(vecino_id), delegacion=del_obj).first()
+    elif is_edit and 'vecino_id' not in request.POST:
+        vecino_obj = reg_actual.vecino
+    else:
+        vecino_obj = None
+
+    if org_id.isdigit():
+        org_obj = _organizaciones_activas_para_delegacion(del_obj).filter(id=int(org_id)).first()
+    elif is_edit and 'organizacion_id' not in request.POST:
+        org_obj = reg_actual.organizacion
+    else:
+        org_obj = None
+
+    tipo_post = (request.POST.get('tipo') or '').strip().lower()
+    item_id = (request.POST.get('item_id') or '').strip()
+    item_obj = None
+    if tipo_post == 'sugerencia':
+        tipo_final = 'sugerencia'
+    else:
+        if item_id.isdigit():
+            item_obj = items_fr.filter(id=int(item_id)).first()
+        if not item_obj and tipo_post in ('felicitacion', 'reclamo'):
+            cod_target = 'IT008' if tipo_post == 'reclamo' else 'IT007'
+            item_obj = items_fr.filter(codigo__iexact=cod_target).first()
+        if not item_obj and is_edit and reg_actual and reg_actual.item:
+            item_obj = reg_actual.item
+        if not item_obj:
+            return None, "Debes seleccionar el tipo (Felicitación, Reclamo o Sugerencia)."
+        cod_it = (item_obj.codigo or '').strip().upper()
+        nom_it = (item_obj.nombre_item or '').strip().lower()
+        tipo_final = 'reclamo' if (cod_it == 'IT008' or 'reclamo' in nom_it) else 'felicitacion'
+
+    func_id = (request.POST.get('funcionario_id') or '').strip()
+    if func_id.isdigit():
+        func_obj = Funcionario.objects.filter(id=int(func_id), estado='Activo', delegacion=del_obj).first()
+    elif is_edit and 'funcionario_id' not in request.POST:
+        func_obj = reg_actual.funcionario
+    else:
+        func_obj = None
+    if tipo_final in ('felicitacion', 'reclamo') and not func_obj:
+        return None, "Debes seleccionar un funcionario activo de la delegación activa."
+
+    vec_emails = _emails_vecinos_map([vecino_obj]) if vecino_obj else {}
+    vec_calle, vec_num, vec_comuna = ('', '', '')
+    if vecino_obj:
+        comuna_def = vecino_obj.delegacion.comuna if (vecino_obj.delegacion and vecino_obj.delegacion.comuna) else 'La Serena'
+        vec_calle, vec_num, vec_comuna = _separar_domicilio_vecino(vecino_obj.direccion, comuna_def)
+
+    if not es_persona_externa and vecino_obj:
+        solicitante = vecino_obj.nombre
+        solicitante_rut = vecino_obj.rut or ''
+        domicilio_calle = vec_calle
+        domicilio_numero = vec_num
+        domicilio_comuna = vec_comuna
+        telefono = (vecino_obj.telefono or '').strip()
+        correo_electronico = vec_emails.get(vecino_obj.id, '') or ''
+    else:
+        solicitante = request.POST.get('solicitante', reg_actual.solicitante if is_edit else '').strip()
+        solicitante_rut = request.POST.get('solicitante_rut', reg_actual.solicitante_rut if is_edit else '').strip()
+        domicilio_calle = request.POST.get('domicilio_calle', reg_actual.domicilio_calle if is_edit else '').strip()
+        domicilio_numero = request.POST.get('domicilio_numero', reg_actual.domicilio_numero if is_edit else '').strip()
+        domicilio_comuna = request.POST.get('domicilio_comuna', reg_actual.domicilio_comuna if is_edit else '').strip()
+        telefono = request.POST.get('telefono_contacto', (reg_actual.telefono_contacto or '') if is_edit else '').strip()
+        correo_electronico = request.POST.get('correo_electronico', reg_actual.correo_electronico if is_edit else '').strip()
+
+    if org_obj:
+        if not vecino_obj and not solicitante:
+            return None, "Solo se permite crear la solicitud si el vecino pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario."
+        rep_texto = (
+            f"{vecino_obj.nombre} ({vecino_obj.rut})"
+            if vecino_obj else
+            (f"{solicitante} ({solicitante_rut})" if solicitante_rut else solicitante)
+        )
+        es_directivo, _, _ = _verificar_directivo_organizacion(
+            org_obj, vecino_obj=vecino_obj, texto_ingresado=rep_texto
+        )
+        if not es_directivo:
+            return None, f"La persona ingresada no pertenece a la junta de vecinos u organización '{org_obj.nombre}' como directivo (Presidente, Tesorero o Secretario)."
+
+    if solicitante_rut:
+        ok_rut, res_rut = validar_rut(solicitante_rut)
+        if not ok_rut:
+            return None, res_rut
+        solicitante_rut = res_rut
+
+    if telefono:
+        ok_tel, err_tel = validar_telefono_chileno(telefono)
+        if not ok_tel:
+            return None, err_tel
+        telefono = formatear_telefono_chileno(telefono)
+
+    if correo_electronico:
+        try:
+            validate_email(correo_electronico)
+        except ValidationError:
+            return None, "El correo electrónico del solicitante no tiene un formato válido."
+
+    origen = request.POST.get('origen', reg_actual.origen if is_edit else 'EXT').strip().upper()
+    if origen not in ('EXT', 'INT'):
+        origen = 'EXT'
+
+    dirigido_a = request.POST.get('dirigido_a', reg_actual.dirigido_a if is_edit else '').strip()
+    lugar_incidencia = request.POST.get('lugar_incidencia', reg_actual.lugar_incidencia if is_edit else '').strip()
+
+    fecha_str = request.POST.get('fecha_evento', '').strip()
+    if fecha_str:
+        try:
+            fecha_ev = datetime.date.fromisoformat(fecha_str)
+        except ValueError:
+            return None, "La fecha de la incidencia ingresada no es válida."
+    else:
+        fecha_ev = reg_actual.fecha_evento if is_edit else timezone.localdate()
+
+    descripcion = request.POST.get('descripcion', reg_actual.descripcion if is_edit else '').strip()
+    observaciones = request.POST.get('observaciones', (reg_actual.observaciones or '') if is_edit else '').strip()
+    if not solicitante or not descripcion:
+        return None, "Solicitante, tipo y descripción clara de los hechos son obligatorios."
+
+    for txt_val, max_l, lbl in [
+        (solicitante, 150, "Solicitante"),
+        (dirigido_a, 150, "Dirigido a"),
+        (lugar_incidencia, 200, "Lugar o sector"),
+        (descripcion, 1000, "Descripción"),
+        (observaciones, 1000, "Observaciones"),
+    ]:
+        ok_len, err_len = validar_largo(txt_val, max_l, lbl)
+        if not ok_len:
+            return None, err_len
+
+    medio_respuesta = request.POST.get('medio_respuesta', reg_actual.medio_respuesta if is_edit else 'correo').strip().lower()
+    if medio_respuesta not in ('correo', 'postal', 'presencial'):
+        medio_respuesta = 'correo'
+
+    if is_edit and 'declaracion_veracidad' not in request.POST:
+        declaracion_veracidad = bool(reg_actual.declaracion_veracidad)
+    else:
+        declaracion_veracidad = (request.POST.get('declaracion_veracidad') or '').strip().lower() in {'1', 'true', 'on', 'si'}
+
+    firma = request.POST.get('firma', reg_actual.firma if is_edit else '').strip()[:150]
+    lugar_presentacion = request.POST.get('lugar_presentacion', reg_actual.lugar_presentacion if is_edit else '').strip()[:150]
+    if not is_edit and not lugar_presentacion:
+        lugar_presentacion = (del_obj.comuna or del_obj.nombre if del_obj else 'La Serena')[:150]
+
+    fecha_pres_str = request.POST.get('fecha_presentacion', '').strip()
+    if fecha_pres_str:
+        try:
+            fecha_pres = datetime.date.fromisoformat(fecha_pres_str)
+        except ValueError:
+            return None, "La fecha de presentación ingresada no es válida."
+    else:
+        fecha_pres = reg_actual.fecha_presentacion if is_edit else timezone.localdate()
+
+    if is_edit and 'reserva_identidad' not in request.POST:
+        reserva_identidad = bool(reg_actual.reserva_identidad)
+    else:
+        reserva_identidad = (request.POST.get('reserva_identidad') or '').strip().lower() in {'1', 'true', 'on', 'si'}
+
+    archivo_respaldo = request.FILES.get('archivo_respaldo')
+    adjuntos_list = request.FILES.getlist('adjuntos')
+    for arch in ([archivo_respaldo] if archivo_respaldo else []) + adjuntos_list:
+        ok_arch, err_arch = _validar_archivo_felicitacion_reclamo(arch)
+        if not ok_arch:
+            return None, err_arch
+
+    if tipo_final == 'felicitacion':
+        if ctx and not ctx['permisos'].get('es_delegado'):
+            return None, "Solo el Delegado Municipal, Coordinador o Administrador puede registrar felicitaciones formales (no pueden provenir del funcionario)."
+        tiene_respaldo_previo = bool(is_edit and reg_actual and (reg_actual.archivo_respaldo or reg_actual.adjuntos.exists()))
+        if not archivo_respaldo and not adjuntos_list and not tiene_respaldo_previo:
+            return None, "Para registrar una Felicitación es obligatorio adjuntar respaldo formal recibido de forma directa por la delegación (mensajes al gestor no son válidos)."
+        per_fr = buscar_periodo_exacto_para_fecha(fecha_ev)
+        if func_obj and contar_felicitaciones_registradas(
+            func_obj, per_fr, exclude_fr_id=(reg_actual.id if is_edit and reg_actual else None)
+        ) >= 3:
+            return None, "El funcionario ya alcanzó el máximo de 3 felicitaciones permitidas en este período."
+
+    return {
+        'tipo': tipo_final,
+        'item': item_obj,
+        'funcionario': func_obj,
+        'es_persona_externa': es_persona_externa,
+        'vecino': vecino_obj,
+        'organizacion': org_obj,
+        'solicitante': solicitante[:150],
+        'solicitante_rut': solicitante_rut[:20],
+        'domicilio_calle': domicilio_calle[:150],
+        'domicilio_numero': domicilio_numero[:30],
+        'domicilio_comuna': domicilio_comuna[:100],
+        'telefono_contacto': telefono or None,
+        'correo_electronico': correo_electronico[:150],
+        'origen': origen,
+        'dirigido_a': dirigido_a[:150],
+        'fecha_evento': fecha_ev,
+        'lugar_incidencia': lugar_incidencia[:200],
+        'descripcion': descripcion,
+        'observaciones': observaciones,
+        'medio_respuesta': medio_respuesta,
+        'declaracion_veracidad': declaracion_veracidad,
+        'firma': firma,
+        'lugar_presentacion': lugar_presentacion,
+        'fecha_presentacion': fecha_pres,
+        'reserva_identidad': reserva_identidad,
+        'archivo_respaldo': archivo_respaldo,
+        'adjuntos': adjuntos_list,
+    }, None
+
+
+def _guardar_adjuntos_felicitacion_reclamo(reg, archivo_respaldo, adjuntos_list):
+    archivos_extras = list(adjuntos_list or [])
+    if not reg.archivo_respaldo and archivos_extras:
+        primero = archivos_extras.pop(0)
+        reg.archivo_respaldo = primero
+        reg.save(update_fields=['archivo_respaldo', 'updated_at'])
+    for arch in archivos_extras:
+        FelicitacionReclamoAdjunto.objects.create(
+            registro=reg,
+            archivo=arch,
+            nombre_original=(getattr(arch, 'name', '') or '')[:255],
+        )
 
 
 @login_required
@@ -8225,104 +8695,37 @@ def gestion_felicitaciones_reclamos(request):
             messages.error(request, "Acceso denegado: Tu perfil no tiene permisos para registrar felicitaciones o reclamos.")
             return redirect('gestion_felicitaciones_reclamos')
         if not del_activa:
-            messages.error(request, "Selecciona una delegación activa antes de registrar una felicitación o reclamo.")
+            messages.error(request, "Selecciona una delegación activa antes de registrar una solicitud.")
             return redirect('gestion_felicitaciones_reclamos')
 
-        item_id = (request.POST.get('item_id') or '').strip()
-        item_obj = items_fr.filter(id=int(item_id)).first() if item_id.isdigit() else None
-        if not item_obj:
-            messages.error(request, "Debes seleccionar el ítem (Felicitaciones o Reclamos).")
+        datos, err_datos = _procesar_datos_felicitacion_reclamo(request, del_activa, items_fr, is_edit=False, ctx=ctx)
+        if err_datos:
+            messages.error(request, err_datos)
             return redirect('gestion_felicitaciones_reclamos')
 
-        func_id = (request.POST.get('funcionario_id') or '').strip()
-        func_obj = Funcionario.objects.filter(
-            id=int(func_id), estado='Activo', delegacion=del_activa
-        ).first() if func_id.isdigit() else None
-        if not func_obj:
-            messages.error(request, "Debes seleccionar un funcionario activo de la delegación activa.")
-            return redirect('gestion_felicitaciones_reclamos')
-
-        vecino_id = (request.POST.get('vecino_id') or '').strip()
-        org_id = (request.POST.get('organizacion_id') or '').strip()
-        vecino_obj = Vecino.objects.filter(id=int(vecino_id), delegacion=del_activa).first() if vecino_id.isdigit() else None
-        org_obj = _organizaciones_activas_para_delegacion(del_activa).filter(id=int(org_id)).first() if org_id.isdigit() else None
-
-        solicitante = request.POST.get('solicitante', '').strip()
-        if not solicitante:
-            if org_obj:
-                solicitante = org_obj.nombre
-            elif vecino_obj:
-                solicitante = vecino_obj.nombre
-
-        telefono = request.POST.get('telefono_contacto', '').strip()
-        if not telefono:
-            if vecino_obj and vecino_obj.telefono:
-                telefono = vecino_obj.telefono
-            elif org_obj and org_obj.telefono_contacto:
-                telefono = org_obj.telefono_contacto
-        if telefono:
-            ok_tel, err_tel = validar_telefono_chileno(telefono)
-            if not ok_tel:
-                messages.error(request, err_tel)
-                return redirect('gestion_felicitaciones_reclamos')
-            telefono = formatear_telefono_chileno(telefono)
-
-        origen = request.POST.get('origen', 'EXT').strip().upper()
-        if origen not in ('EXT', 'INT'):
-            origen = 'EXT'
-
-        fecha_str = request.POST.get('fecha_evento', '').strip()
-        try:
-            fecha_ev = datetime.date.fromisoformat(fecha_str) if fecha_str else timezone.localdate()
-        except ValueError:
-            messages.error(request, "La fecha ingresada no es válida.")
-            return redirect('gestion_felicitaciones_reclamos')
-
-        descripcion = request.POST.get('descripcion', '').strip()
-        observaciones = request.POST.get('observaciones', '').strip()
-        if not solicitante or not descripcion:
-            messages.error(request, "Solicitante, funcionario, ítem, fecha y descripción son obligatorios.")
-            return redirect('gestion_felicitaciones_reclamos')
-        ok_sol, err_sol = validar_largo(solicitante, 150, "Solicitante")
-        ok_desc, err_desc = validar_largo(descripcion, 1000, "Descripción")
-        ok_obs, err_obs = validar_largo(observaciones, 1000, "Observaciones")
-        if not ok_sol or not ok_desc or not ok_obs:
-            messages.error(request, err_sol or err_desc or err_obs)
-            return redirect('gestion_felicitaciones_reclamos')
-
-        archivo_respaldo = request.FILES.get('archivo_respaldo')
-        ok_arch, err_arch = _validar_archivo_felicitacion_reclamo(archivo_respaldo)
-        if not ok_arch:
-            messages.error(request, err_arch)
-            return redirect('gestion_felicitaciones_reclamos')
-
+        adjuntos_list = datos.pop('adjuntos', [])
+        archivo_respaldo = datos.pop('archivo_respaldo', None)
         reg = FelicitacionReclamo.objects.create(
-            item=item_obj,
             delegacion=del_activa,
-            funcionario=func_obj,
             creado_por=request.user,
-            solicitante=solicitante[:150],
-            vecino=vecino_obj,
-            organizacion=org_obj,
-            telefono_contacto=telefono or None,
-            origen=origen,
-            fecha_evento=fecha_ev,
-            descripcion=descripcion,
-            observaciones=observaciones,
             archivo_respaldo=archivo_respaldo,
+            **datos,
         )
+        _guardar_adjuntos_felicitacion_reclamo(reg, archivo_respaldo, adjuntos_list)
+
         del_ws = del_activa.id if del_activa else "global"
         transaction.on_commit(lambda: publish_module_changed("reportes", del_ws, "create", reg.id))
+        extra_func = f" para {reg.funcionario.get_nombre_corto()}" if reg.funcionario else ""
         messages.success(
             request,
-            f"{reg.get_tipo_display()} {reg.get_codigo()} registrada para {func_obj.get_nombre_corto()} y vinculada a Reportes.",
+            f"{reg.get_tipo_display()} {reg.get_codigo()} registrada{extra_func}.",
         )
         return redirect('gestion_felicitaciones_reclamos')
 
     qs = FelicitacionReclamo.objects.select_related(
         'item', 'delegacion', 'periodo', 'funcionario', 'funcionario__user',
         'creado_por', 'vecino', 'organizacion',
-    ).all()
+    ).prefetch_related('adjuntos').all()
 
     delegacion_seleccionada = None
     filtro_del_raw = request.GET.get('delegacion')
@@ -8368,15 +8771,17 @@ def gestion_felicitaciones_reclamos(request):
     total_registros_alcance = qs.count()
     total_felicitaciones = qs.filter(tipo='felicitacion').count()
     total_reclamos = qs.filter(tipo='reclamo').count()
+    total_sugerencias = qs.filter(tipo='sugerencia').count()
 
     filtro_tipo = request.GET.get('tipo', '').strip().lower()
-    if filtro_tipo in ('felicitacion', 'reclamo'):
+    if filtro_tipo in ('felicitacion', 'reclamo', 'sugerencia'):
         qs = qs.filter(tipo=filtro_tipo)
 
     q = request.GET.get('q', '').strip()
     if q:
         qs = qs.filter(build_accent_query([
-            'codigo', 'solicitante', 'descripcion', 'observaciones',
+            'codigo', 'solicitante', 'solicitante_rut', 'dirigido_a',
+            'lugar_incidencia', 'descripcion', 'observaciones',
             'funcionario__user__first_name', 'funcionario__primer_nombre',
             'funcionario__apellido_paterno', 'delegacion__nombre', 'item__nombre_item',
         ], q))
@@ -8384,7 +8789,7 @@ def gestion_felicitaciones_reclamos(request):
     orden_opciones = [
         ('-fecha_evento', 'Fecha: más recientes'),
         ('fecha_evento', 'Fecha: más antiguas'),
-        ('tipo', 'Tipo (Felicitación / Reclamo)'),
+        ('tipo', 'Tipo (Felicitación / Reclamo / Sugerencia)'),
         ('funcionario__user__first_name', 'Funcionario A-Z'),
         ('-id', 'Ingreso: más recientes'),
     ]
@@ -8392,22 +8797,33 @@ def gestion_felicitaciones_reclamos(request):
 
     if request.GET.get('export') == 'excel':
         headers = [
-            'Código', 'Tipo', 'Ítem', 'Fecha', 'Delegación', 'Funcionario Asociado',
-            'Solicitante', 'Teléfono', 'Origen', 'Descripción', 'Observaciones',
+            'Código', 'Tipo', 'Ítem', 'Fecha Incidencia', 'Delegación', 'Dirigido a',
+            'Lugar / Sector', 'Funcionario Asociado', 'Solicitante', 'RUT', 'Domicilio',
+            'Teléfono', 'Correo', 'Medio Respuesta', 'Reserva Identidad',
+            'Descripción', 'Observaciones', 'Firma', 'Lugar Presentación', 'Fecha Presentación',
         ]
         rows = [
             [
                 r.get_codigo(),
                 r.get_tipo_display(),
-                r.item.nombre_item if r.item else '',
+                r.item.nombre_item if r.item else 'Sin ítem (Sugerencia)',
                 r.fecha_evento.strftime('%d-%m-%Y') if r.fecha_evento else '',
                 r.delegacion.nombre if r.delegacion else '',
-                r.funcionario.get_nombre_corto() if r.funcionario else '',
-                r.solicitante,
+                r.dirigido_a or '—',
+                r.lugar_incidencia or '—',
+                r.funcionario.get_nombre_corto() if r.funcionario else '—',
+                'Reserva de identidad' if r.reserva_identidad else r.solicitante,
+                '—' if r.reserva_identidad else (r.solicitante_rut or '—'),
+                r.get_domicilio_completo() or '—',
                 r.telefono_contacto or '—',
-                r.origen,
+                r.correo_electronico or '—',
+                r.get_medio_respuesta_display(),
+                'Sí' if r.reserva_identidad else 'No',
                 r.descripcion,
                 r.observaciones or '',
+                r.firma or '—',
+                r.lugar_presentacion or '—',
+                r.fecha_presentacion.strftime('%d-%m-%Y') if r.fecha_presentacion else '',
             ]
             for r in qs
         ]
@@ -8415,22 +8831,83 @@ def gestion_felicitaciones_reclamos(request):
 
     page_size = _get_page_size(request)
     page_obj = Paginator(qs, page_size).get_page(request.GET.get('page', 1))
+    registros_pagina = list(page_obj.object_list)
+    for r in registros_pagina:
+        adjs = []
+        if r.archivo_respaldo:
+            adjs.append({'nombre': r.archivo_respaldo.name, 'url': r.archivo_respaldo.url})
+        for adj in r.adjuntos.all():
+            adjs.append({'nombre': adj.nombre_original or adj.archivo.name, 'url': adj.archivo.url})
+        r.detalle_dom_id = f"fr-data-{r.id}"
+        r.detalle_payload = {
+            'id': r.id,
+            'codigo': r.get_codigo(),
+            'tipo': r.tipo,
+            'tipo_display': r.get_tipo_display(),
+            'item_id': str(r.item_id) if r.item_id else '',
+            'item_nombre': r.item.nombre_item if r.item else 'Sin ítem (Sugerencia)',
+            'delegacion': r.delegacion.nombre if r.delegacion else '',
+            'funcionario_id': str(r.funcionario_id) if r.funcionario_id else '',
+            'funcionario_nombre': r.funcionario.get_nombre_corto() if r.funcionario else 'No aplica',
+            'vecino_id': str(r.vecino_id) if r.vecino_id else '',
+            'organizacion_id': str(r.organizacion_id) if r.organizacion_id else '',
+            'es_persona_externa': bool(r.es_persona_externa),
+            'solicitante': r.solicitante,
+            'solicitante_rut': r.solicitante_rut or '',
+            'domicilio_calle': r.domicilio_calle or '',
+            'domicilio_numero': r.domicilio_numero or '',
+            'domicilio_comuna': r.domicilio_comuna or '',
+            'domicilio_completo': r.get_domicilio_completo(),
+            'telefono': r.telefono_contacto or '',
+            'correo': r.correo_electronico or '',
+            'origen': r.origen,
+            'dirigido_a': r.dirigido_a or '',
+            'fecha_evento_fmt': r.fecha_evento.strftime('%d/%m/%Y') if r.fecha_evento else '',
+            'fecha_evento_iso': r.fecha_evento.isoformat() if r.fecha_evento else '',
+            'lugar_incidencia': r.lugar_incidencia or '',
+            'descripcion': r.descripcion or '',
+            'observaciones': r.observaciones or '',
+            'medio_respuesta': r.medio_respuesta or 'correo',
+            'medio_respuesta_display': r.get_medio_respuesta_display(),
+            'declaracion_veracidad': bool(r.declaracion_veracidad),
+            'firma': r.firma or '',
+            'lugar_presentacion': r.lugar_presentacion or '',
+            'fecha_presentacion_fmt': r.fecha_presentacion.strftime('%d/%m/%Y') if r.fecha_presentacion else '',
+            'fecha_presentacion_iso': r.fecha_presentacion.isoformat() if r.fecha_presentacion else '',
+            'reserva_identidad': bool(r.reserva_identidad),
+            'adjuntos': adjs,
+        }
 
     funcs_qs = _funcionarios_municipales_qs(Funcionario.objects.filter(estado='Activo').select_related('user', 'delegacion'))
     if del_activa:
         funcs_qs = funcs_qs.filter(delegacion=del_activa)
     funcionarios_modal = funcs_qs.order_by('user__first_name', 'id')
 
-    vecinos_modal = Vecino.objects.filter(estado='Activo', delegacion=del_activa).order_by('nombre') if del_activa else Vecino.objects.none()
+    vecinos_modal = list(
+        Vecino.objects.select_related('delegacion', 'sector')
+        .filter(estado='Activo', delegacion=del_activa)
+        .order_by('nombre')
+    ) if del_activa else []
+    vec_emails = _emails_vecinos_map(vecinos_modal)
+    for v in vecinos_modal:
+        comuna_def = v.delegacion.comuna if (v.delegacion and v.delegacion.comuna) else 'La Serena'
+        calle_v, num_v, comuna_v = _separar_domicilio_vecino(v.direccion, comuna_def)
+        v.domicilio_calle = calle_v
+        v.domicilio_numero = num_v
+        v.domicilio_comuna = comuna_v
+        v.correo_contacto = vec_emails.get(v.id, '')
+
     orgs_modal = _organizaciones_activas_para_delegacion(del_activa).order_by('nombre') if del_activa else OrganizacionComunitaria.objects.none()
+    sectores_modal = Sector.objects.filter(delegacion=del_activa, estado='Activo').order_by('nombre') if del_activa else Sector.objects.none()
 
     return render(request, 'gestion/felicitaciones_reclamos.html', {
         'page_obj': page_obj,
-        'registros': page_obj.object_list,
+        'registros': registros_pagina,
         'items_fr': items_fr,
         'funcionarios_modal': funcionarios_modal,
         'vecinos_modal': vecinos_modal,
         'organizaciones_modal': orgs_modal,
+        'sectores_modal': sectores_modal,
         'todas_delegaciones': todas_delegaciones,
         'delegacion_seleccionada': delegacion_seleccionada,
         'periodos_disponibles': periodos_disponibles,
@@ -8438,12 +8915,14 @@ def gestion_felicitaciones_reclamos(request):
         'total_registros': total_registros_alcance,
         'total_felicitaciones': total_felicitaciones,
         'total_reclamos': total_reclamos,
+        'total_sugerencias': total_sugerencias,
         'filtro_tipo': filtro_tipo,
         'q': q,
         'orden': orden,
         'orden_opciones': orden_opciones,
         'page_size': page_size,
         'hoy_iso': timezone.localdate().isoformat(),
+        'lugar_presentacion_default': (del_activa.comuna or del_activa.nombre) if del_activa else 'La Serena',
     })
 
 
@@ -8460,73 +8939,22 @@ def gestion_felicitaciones_reclamos_editar(request, reg_id):
 
     if request.method == 'POST':
         items_fr = _items_felicitacion_reclamo_qs()
-        item_id = (request.POST.get('item_id') or '').strip()
-        item_obj = items_fr.filter(id=int(item_id)).first() if item_id.isdigit() else reg.item
-        if not item_obj:
-            messages.error(request, "Debes seleccionar un ítem válido (Felicitaciones o Reclamos).")
+        datos, err_datos = _procesar_datos_felicitacion_reclamo(
+            request, reg.delegacion, items_fr, is_edit=True, reg_actual=reg, ctx=ctx
+        )
+        if err_datos:
+            messages.error(request, err_datos)
             return redirect('gestion_felicitaciones_reclamos')
 
-        func_id = (request.POST.get('funcionario_id') or '').strip()
-        func_obj = Funcionario.objects.filter(
-            id=int(func_id), estado='Activo', delegacion=reg.delegacion
-        ).first() if func_id.isdigit() else reg.funcionario
-        if not func_obj:
-            messages.error(request, "Selecciona un funcionario activo de la misma delegación.")
-            return redirect('gestion_felicitaciones_reclamos')
-
-        solicitante = request.POST.get('solicitante', reg.solicitante).strip()
-        descripcion = request.POST.get('descripcion', reg.descripcion).strip()
-        observaciones = request.POST.get('observaciones', '').strip()
-        telefono = request.POST.get('telefono_contacto', '').strip()
-        if telefono:
-            ok_tel, err_tel = validar_telefono_chileno(telefono)
-            if not ok_tel:
-                messages.error(request, err_tel)
-                return redirect('gestion_felicitaciones_reclamos')
-            telefono = formatear_telefono_chileno(telefono)
-
-        fecha_str = request.POST.get('fecha_evento', '').strip()
-        if fecha_str:
-            try:
-                fecha_ev = datetime.date.fromisoformat(fecha_str)
-            except ValueError:
-                messages.error(request, "La fecha ingresada no es válida.")
-                return redirect('gestion_felicitaciones_reclamos')
-        else:
-            fecha_ev = reg.fecha_evento
-
-        if not solicitante or not descripcion:
-            messages.error(request, "Solicitante y descripción son obligatorios.")
-            return redirect('gestion_felicitaciones_reclamos')
-        ok_sol, err_sol = validar_largo(solicitante, 150, "Solicitante")
-        ok_desc, err_desc = validar_largo(descripcion, 1000, "Descripción")
-        ok_obs, err_obs = validar_largo(observaciones, 1000, "Observaciones")
-        if not ok_sol or not ok_desc or not ok_obs:
-            messages.error(request, err_sol or err_desc or err_obs)
-            return redirect('gestion_felicitaciones_reclamos')
-
-        archivo_respaldo = request.FILES.get('archivo_respaldo')
-        ok_arch, err_arch = _validar_archivo_felicitacion_reclamo(archivo_respaldo)
-        if not ok_arch:
-            messages.error(request, err_arch)
-            return redirect('gestion_felicitaciones_reclamos')
-
-        origen = request.POST.get('origen', reg.origen).strip().upper()
-        if origen not in ('EXT', 'INT'):
-            origen = reg.origen
-
-        reg.item = item_obj
-        reg.funcionario = func_obj
-        reg.solicitante = solicitante[:150]
-        reg.telefono_contacto = telefono or None
-        reg.origen = origen
-        reg.fecha_evento = fecha_ev
-        reg.periodo = buscar_periodo_exacto_para_fecha(fecha_ev)
-        reg.descripcion = descripcion
-        reg.observaciones = observaciones
+        adjuntos_list = datos.pop('adjuntos', [])
+        archivo_respaldo = datos.pop('archivo_respaldo', None)
+        for campo, val in datos.items():
+            setattr(reg, campo, val)
+        reg.periodo = buscar_periodo_exacto_para_fecha(reg.fecha_evento)
         if archivo_respaldo:
             reg.archivo_respaldo = archivo_respaldo
         reg.save()
+        _guardar_adjuntos_felicitacion_reclamo(reg, archivo_respaldo, adjuntos_list)
 
         del_ws = reg.delegacion_id if reg.delegacion_id else "global"
         transaction.on_commit(lambda: publish_module_changed("reportes", del_ws, "update", reg.id))

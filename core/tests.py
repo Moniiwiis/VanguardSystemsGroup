@@ -1095,13 +1095,14 @@ class SectorYTerritorioTests(TestCase):
         self.assertIsNone(resp_vecinos.context.get('delegacion_activa'))
         self.assertContains(
             resp_vecinos,
-            "Selecciona una delegación activa en la cabecera para registrar un vecino.",
+            "Selecciona una delegación activa para registrar",
         )
         self.assertNotContains(resp_vecinos, ">Nuevo Vecino</span>")
 
-        # Comprobar que gestion_atenciones carga con status 200
+        # Comprobar que gestion_atenciones carga con status 200 y muestra el aviso unificado en Global
         resp_atenciones = self.client.get(reverse('gestion_atenciones'))
         self.assertEqual(resp_atenciones.status_code, 200)
+        self.assertContains(resp_atenciones, "Selecciona una delegación activa para registrar")
 
         # Comprobar que gestion_sectores carga con status 200
         resp_sectores = self.client.get(reverse('gestion_sectores'))
@@ -1336,15 +1337,15 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         self.assertNotContains(resp_tabla, 'Tubo de Compromiso SGR')
         self.assertContains(resp_tabla, at_ing.get_codigo_tubo())
 
-        # Vista Canvas (Kanban 5 columnas + tarjetas KPI unificadas con Tabla)
+        # Vista Canvas (Kanban 4 columnas sin Vencidas + tarjetas KPI unificadas con Tabla)
         resp_canvas = self.client.get(reverse('gestion_tubo') + '?vista=canvas')
         self.assertEqual(resp_canvas.status_code, 200)
         self.assertEqual(resp_canvas.context['vista'], 'canvas')
         self.assertContains(resp_canvas, '1. INGRESADOS')
         self.assertContains(resp_canvas, '2. PENDIENTES')
         self.assertContains(resp_canvas, '3. EN PROCESO')
-        self.assertContains(resp_canvas, '4. VENCIDAS')
-        self.assertContains(resp_canvas, '5. REALIZADOS')
+        self.assertNotContains(resp_canvas, 'VENCIDAS')
+        self.assertContains(resp_canvas, '4. REALIZADOS')
         for kpi in ('Total Tubo', 'Ingresados', 'En Proceso', 'Pendientes', 'Vencidas', 'Realizados', '% Cumplimiento'):
             self.assertContains(resp_canvas, kpi)
         self.assertContains(resp_canvas, at_ing.get_codigo_tubo())
@@ -1849,12 +1850,31 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         self.assertIn(self.user.id, colab_ids_todas)
         self.assertIn(user_sur.id, colab_ids_todas)
 
+        # Delegado (self.user) SÍ puede ver Resumen por Colaborador limitado a su delegación activa (sin selector de otra)
         self.client.force_login(self.user)
-        resp_colab_op = self.client.get(reverse('gestion_tubo') + f'?tab=colaboradores&delegacion={del_otra.id}')
-        self.assertNotContains(resp_colab_op, '<select name="delegacion"')
-        colab_ids_op = {c['user_id'] for c in resp_colab_op.context['resumen_colaboradores']}
-        self.assertIn(self.user.id, colab_ids_op)
-        self.assertNotIn(user_sur.id, colab_ids_op)
+        resp_colab_del = self.client.get(reverse('gestion_tubo') + f'?tab=colaboradores&delegacion={del_otra.id}')
+        self.assertEqual(resp_colab_del.context['tab'], 'colaboradores')
+        self.assertTrue(resp_colab_del.context['puede_ver_colaboradores'])
+        self.assertNotContains(resp_colab_del, '<select name="delegacion"')
+        colab_ids_del = {c['user_id'] for c in resp_colab_del.context['resumen_colaboradores']}
+        self.assertIn(self.user.id, colab_ids_del)
+        self.assertNotIn(user_sur.id, colab_ids_del)
+
+        # Operador NO puede ver Resumen por Colaborador en Tubo
+        rol_op_t = Rol.objects.create(nombre_rol='Operador')
+        u_op_t = User.objects.create_user('op_tubo_col', 'otc@example.test', 'Op123!')
+        f_op_t = Funcionario.objects.create(
+            user=u_op_t, delegacion=self.delegacion, identificador_institucional='FUN-T01',
+            estado='Activo', debe_cambiar_contrasena=False,
+        )
+        FuncionarioRol.objects.create(funcionario=f_op_t, rol=rol_op_t)
+        self.client.force_login(u_op_t)
+        resp_colab_op = self.client.get(reverse('gestion_tubo') + '?tab=colaboradores')
+        self.assertEqual(resp_colab_op.context['tab'], 'requerimientos')
+        self.assertFalse(resp_colab_op.context['puede_ver_colaboradores'])
+        self.assertEqual(resp_colab_op.context['resumen_colaboradores'], [])
+        self.assertNotContains(resp_colab_op, 'Resumen por Colaborador')
+        self.client.force_login(self.user)
 
         resp_inicio_op = self.client.get(reverse('gestion_inicio'))
         self.assertContains(resp_inicio_op, 'Gestión Territorial')
@@ -1929,9 +1949,9 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         admin = User.objects.create_superuser('admin_cod_auto', 'aca@example.test', 'Admin123!')
         self.client.force_login(admin)
 
-        # 1. Sin delegación activa: botón Nueva Atención al Tubo deshabilitado y abrir_tubo=False
+        # 1. Sin delegación activa: aviso unificado y abrir_tubo=False
         resp_tubo_global = self.client.get(reverse('gestion_tubo'))
-        self.assertContains(resp_tubo_global, 'Nueva Atención al Tubo (Elige Delegación)')
+        self.assertContains(resp_tubo_global, 'Selecciona una delegación activa para registrar')
         self.assertNotContains(resp_tubo_global, 'href="/gestion/atenciones/?abrir_tubo=1"')
         resp_atn_global = self.client.get(reverse('gestion_atenciones') + '?abrir_tubo=1')
         self.assertFalse(resp_atn_global.context['abrir_tubo'])
@@ -2034,6 +2054,8 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         self.assertContains(resp_get, 'mini-cal-new-dias')
         self.assertContains(resp_get, 'mini-cal-edit-dias')
         self.assertContains(resp_get, f'min="{hoy.isoformat()}"')
+        self.assertContains(resp_get, 'Días Totales')
+        self.assertContains(resp_get, 'Días Hábiles')
 
         # Rechazar creación si choca aunque sea 1 solo día con un período existente
         resp_choque = self.client.post(reverse('gestion_metas'), {
@@ -2112,7 +2134,24 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         ws_per = wb_per.active
         valores_per = [[cell.value for cell in row] for row in ws_per.iter_rows()]
         self.assertIn('Fecha de Inicio', valores_per[0])
+        self.assertIn('Días Totales', valores_per[0])
+        self.assertIn('Días Hábiles', valores_per[0])
         self.assertTrue(any(ayer.strftime('%d-%m-%Y') in row for row in valores_per))
+
+        # Si se omite dias_computables al crear, usa días completos (ej: 01-07 al 30-09 => 91 días)
+        f_jul = hoy + datetime.timedelta(days=500)
+        f_sep = f_jul + datetime.timedelta(days=91)
+        resp_auto = self.client.post(reverse('gestion_metas'), {
+            'accion': 'crear_periodo',
+            'fecha_inicio': f_jul.isoformat(),
+            'fecha_termino': f_sep.isoformat(),
+            'dias_computables': '',
+            'estado': 'Abierto',
+        })
+        self.assertRedirects(resp_auto, url_periodos)
+        p_auto = Periodo.objects.get(fecha_inicio=f_jul, fecha_termino=f_sep)
+        self.assertEqual(p_auto.dias_computables, 91)
+        self.assertLess(p_auto.dias_habiles(), 91)
 
         resp_xlsx = self.client.get(reverse('gestion_vecinos') + '?export=excel')
         self.assertEqual(resp_xlsx.status_code, 200)
@@ -2163,9 +2202,9 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         ayer = hoy - datetime.timedelta(days=1)
         futuro = hoy + datetime.timedelta(days=5)
 
-        # 2. En modo Global (sin delegación activa) NO se permite crear organización
+        # 2. En modo Global (sin delegación activa) NO se permite crear organización y muestra aviso unificado
         resp_org_global = self.client.get(reverse('gestion_organizaciones'))
-        self.assertContains(resp_org_global, 'Nueva Organización (Elige Delegación)')
+        self.assertContains(resp_org_global, 'Selecciona una delegación activa para registrar')
         self.assertNotContains(resp_org_global, 'onclick="abrirModalCrearOrg()"')
         self.assertEqual(resp_org_global.context['sectores'].count(), 0)
 
@@ -2760,7 +2799,6 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
             ('activities', 'Evidencia'): 'activities_evidence',
             ('activities', 'ValidacionEvidencia'): 'activities_evidence_validation',
             ('activities', 'AtencionSocialGestion'): 'activities_social_management',
-            ('activities', 'TipoGestion'): 'activities_management_type',
             ('activities', 'OrganizacionComunitaria'): 'activities_community_organization',
             ('activities', 'Vecino'): 'activities_neighbor',
             ('activities', 'AtencionCiudadana'): 'activities_citizen_request',
@@ -2786,7 +2824,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         for en_label in (
             'Delegations', 'Positions', 'Staff', 'Staff Roles', 'Roles',
             'Sectors / Territories', 'Activities', 'Citizen Requests',
-            'Social Managements', 'Evidences', 'Management Types',
+            'Social Managements', 'Evidences',
             'Evidence Validations', 'Neighbors', 'Commitments',
             'Performance Adjustments', 'Periods', 'Activity Catalogs',
             'Measurement Items', 'Goal Configurations',
@@ -3788,7 +3826,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
         # 3. Tarjetas superiores con toggle (segundo clic en la tarjeta activa limpia el filtro de estado)
         import re
         for url_name, val, card_label in (
-            ('gestion_atenciones', 'Registrada', 'Registradas'),
+            ('gestion_atenciones', 'Registrada', 'Ingresados'),
             ('gestion_tubo', 'Pendiente', 'Pendientes'),
             ('cartas_listado', 'EN PROCESO', 'En Proceso'),
             ('gestion_organizaciones', 'Activa', 'Activas'),
@@ -4125,14 +4163,14 @@ class PlanillaReportesYPermisosTests(TestCase):
             100.0,
         )
 
-        # Validar que ConfiguracionMeta acepta meta=0 y ponderacion=-30 para RECLAMOS
+        # Validar que ConfiguracionMeta acepta meta=0 y ponderacion=-10 para RECLAMOS
         reclamos_item = next(it for spec, it in items if spec['codigo'] == 'IT008')
         meta_recl = ConfiguracionMeta(
             periodo=self.periodo,
             item=reclamos_item,
             funcionario=self.f_op1,
             valor_objetivo=0,
-            ponderacion=-30,
+            ponderacion=-10,
         )
         meta_recl.full_clean()
         meta_recl.save()
@@ -5181,7 +5219,7 @@ class PlanillaReportesYPermisosTests(TestCase):
         import re
         from django.contrib.auth.models import User
         from accounts.models import Delegacion, Sector, Rol, Funcionario
-        from activities.models import Vecino, TipoGestion
+        from activities.models import Vecino
         from configuration.models import Periodo, TipoAtencion, SubAtencion, AreaApoyo
 
         self.client.force_login(self.u_admin)
@@ -5215,7 +5253,6 @@ class PlanillaReportesYPermisosTests(TestCase):
             estado='Activo',
         )
         vec_n = Vecino.objects.create(nombre='Vecino Código Test', rut='20.111.222-3', delegacion=self.del1, estado='Activo')
-        tg_n = TipoGestion.objects.create(nombre='Gestión Código Test', estado='Activo')
         per_n = Periodo.objects.create(
             fecha_inicio=datetime.date(2028, 1, 1),
             fecha_termino=datetime.date(2028, 1, 31),
@@ -5232,7 +5269,6 @@ class PlanillaReportesYPermisosTests(TestCase):
             (rol_n.get_codigo(), r'^ROL\d{3}$', 'gestion_roles', ''),
             (fun_n.get_codigo(), r'^FUN\d{3}$', 'gestion_usuarios', ''),
             (vec_n.get_codigo(), r'^VEC\d{3}$', 'gestion_vecinos', ''),
-            (tg_n.get_codigo(), r'^TG\d{3}$', 'gestion_tipo_gestion', ''),
             (per_n.get_codigo(), r'^PER\d{3}$', 'gestion_metas', '?tab=periodos'),
             (ta_n.get_codigo(), r'^TA\d{3}$', 'gestion_tipo_atencion', ''),
             (sa_n.get_codigo(), r'^SA\d{3}$', 'gestion_sub_atencion', ''),
@@ -5269,7 +5305,7 @@ class PlanillaReportesYPermisosTests(TestCase):
         urls_admin_coord = [
             'gestion_delegaciones', 'gestion_roles', 'gestion_usuarios',
             'gestion_metas', 'gestion_tipo_atencion', 'gestion_sub_atencion',
-            'gestion_areas_apoyo', 'gestion_tipo_gestion', 'gestion_sectores',
+            'gestion_areas_apoyo', 'gestion_sectores',
             'gestion_vecinos', 'gestion_organizaciones', 'gestion_atenciones',
             'gestion_tubo', 'gestion_reportes',
         ]
@@ -5421,16 +5457,52 @@ class PlanillaReportesYPermisosTests(TestCase):
         self.assertIn('IT008', sel_fr)
         self.assertNotIn('IT004', sel_fr)
 
-        r_fel = self.client.post(reverse('gestion_felicitaciones_reclamos'), {
+        # Sin respaldo formal debe rechazarse la felicitación (Regla 8)
+        r_fel_sin_arch = self.client.post(reverse('gestion_felicitaciones_reclamos'), {
             'item_id': str(it_fel.id),
             'funcionario_id': str(self.f_op1.id),
             'solicitante': 'Juan Pérez Vecino',
             'telefono_contacto': '+56 9 8888 7777',
             'origen': 'EXT',
             'fecha_evento': hoy.isoformat(),
-            'descripcion': 'Excelente atención y gestión en terreno.',
+            'descripcion': 'Felicitación sin respaldo debe rechazarse.',
         }, follow=True)
-        self.assertEqual(r_fel.status_code, 200)
+        self.assertContains(r_fel_sin_arch, 'obligatorio adjuntar respaldo formal')
+
+        # Un funcionario Operador no puede registrar felicitaciones (solo Delegado / Admin / Coord)
+        self.client.force_login(self.u_op1)
+        from tempfile import TemporaryDirectory
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        with TemporaryDirectory() as tmp_media_fr:
+            with override_settings(MEDIA_ROOT=tmp_media_fr):
+                f_op_try = SimpleUploadedFile('carta_op.pdf', b'%PDF-1.4 op', content_type='application/pdf')
+                r_fel_op = self.client.post(reverse('gestion_felicitaciones_reclamos'), {
+                    'item_id': str(it_fel.id),
+                    'funcionario_id': str(self.f_op1.id),
+                    'solicitante': 'Auto felicitación bloqueada',
+                    'origen': 'EXT',
+                    'fecha_evento': hoy.isoformat(),
+                    'descripcion': 'No puede venir del funcionario.',
+                    'archivo_respaldo': f_op_try,
+                }, follow=True)
+                self.assertContains(r_fel_op, 'Solo el Delegado Municipal')
+                self.assertFalse(FelicitacionReclamo.objects.filter(solicitante='Auto felicitación bloqueada').exists())
+
+                # Delegado sí registra felicitación con respaldo formal obligatorio
+                self.client.force_login(self.u_del1)
+                f_del_respaldo = SimpleUploadedFile('carta_formal.pdf', b'%PDF-1.4 formal', content_type='application/pdf')
+                r_fel = self.client.post(reverse('gestion_felicitaciones_reclamos'), {
+                    'item_id': str(it_fel.id),
+                    'funcionario_id': str(self.f_op1.id),
+                    'solicitante': 'Juan Pérez Vecino',
+                    'telefono_contacto': '+56 9 8888 7777',
+                    'origen': 'EXT',
+                    'fecha_evento': hoy.isoformat(),
+                    'descripcion': 'Excelente atención y gestión en terreno.',
+                    'archivo_respaldo': f_del_respaldo,
+                }, follow=True)
+                self.assertEqual(r_fel.status_code, 200)
 
         r_rec = self.client.post(reverse('gestion_felicitaciones_reclamos'), {
             'item_id': str(it_rec.id),
@@ -5461,7 +5533,7 @@ class PlanillaReportesYPermisosTests(TestCase):
         self.assertEqual(fila_fel['avance_valor'], 1)
         self.assertEqual(fila_fel['cumplimiento_ponderado'], 3.3)
         self.assertEqual(fila_rec['avance_valor'], 1)
-        self.assertEqual(fila_rec['cumplimiento_ponderado'], -30.0)
+        self.assertEqual(fila_rec['cumplimiento_ponderado'], -10.0)
 
         resp_rep = self.client.get(reverse('gestion_reportes') + f'?func_id={self.f_op1.id}&periodo_id={self.periodo.id}')
         self.assertEqual(resp_rep.status_code, 200)
@@ -5513,6 +5585,510 @@ class PlanillaReportesYPermisosTests(TestCase):
         for aj in ajustes_em:
             self.assertEqual(aj.dias, Decimal('4.0'))
             self.assertEqual(aj.valor_porcentaje, Decimal('15.00'))
+
+    def test_formulario_completo_felicitaciones_reclamos_sugerencias_persona_externa_y_adjuntos(self):
+        from tempfile import TemporaryDirectory
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from activities.models import FelicitacionReclamo, FelicitacionReclamoAdjunto, Vecino
+        from configuration.planilla import build_planilla_funcionario, ensure_fixed_items
+
+        ensure_fixed_items()
+        hoy = timezone.localdate()
+
+        vec_del1 = Vecino.objects.create(
+            nombre='María Torres Díaz',
+            primer_nombre='María',
+            apellido_paterno='Torres',
+            apellido_materno='Díaz',
+            rut='12.345.678-5',
+            direccion='Av. Francisco de Aguirre 450',
+            telefono='+56 9 8111 2222',
+            delegacion=self.del1,
+            estado='Activo',
+        )
+        vec_otra = Vecino.objects.create(
+            nombre='Pedro Salas Vera',
+            primer_nombre='Pedro',
+            apellido_paterno='Salas',
+            apellido_materno='Vera',
+            rut='11.111.111-1',
+            direccion='Las Compañías 890',
+            telefono='+56 9 7222 3333',
+            delegacion=self.del2,
+            estado='Activo',
+        )
+
+        self.client.force_login(self.u_del1)
+        resp_get = self.client.get(reverse('gestion_felicitaciones_reclamos'))
+        self.assertEqual(resp_get.status_code, 200)
+        self.assertNotContains(resp_get, 'Modo Persona Externa activo')
+        self.assertNotContains(resp_get, '+10% c/u')
+        self.assertNotContains(resp_get, '-30% c/u')
+        self.assertNotContains(resp_get, 'Felicitación (+10%)')
+        self.assertNotContains(resp_get, 'Reclamo (-30%)')
+        self.assertNotContains(resp_get, 'conectadas con Reportes')
+        self.assertNotContains(resp_get, 'Registro territorial conectado con la evaluación')
+        self.assertNotContains(resp_get, 'Sin ítem de puntaje')
+        self.assertNotContains(resp_get, 'mensajes al gestor no generan puntaje')
+        html_get = resp_get.content.decode('utf-8')
+        self.assertIn('id="fr-solicitante" name="solicitante" required readonly', html_get)
+        self.assertIn('id="fr-rut" name="solicitante_rut" data-rut="true" readonly', html_get)
+        for texto in [
+            'btn-persona-externa-create',
+            'Declaración de veracidad',
+            'Solicitud de reserva de identidad',
+            'Medio preferente de respuesta',
+            'Dirigido a',
+            'Lugar o sector donde ocurrió',
+            'value="sugerencia"',
+        ]:
+            self.assertContains(resp_get, texto)
+
+        # 1) Verificación opcional de RUT en otra delegación
+        resp_rut_api = self.client.get(reverse('api_buscar_vecino_por_rut') + '?rut=11111111-1')
+        self.assertEqual(resp_rut_api.status_code, 200)
+        data_rut = resp_rut_api.json()
+        self.assertTrue(data_rut['ok'])
+        self.assertTrue(data_rut['found'])
+        self.assertTrue(data_rut['en_otra_delegacion'])
+        self.assertEqual(data_rut['vecino']['nombre'], 'Pedro Salas Vera')
+        self.assertEqual(data_rut['vecino']['domicilio_calle'], 'Las Compañías')
+        self.assertEqual(data_rut['vecino']['domicilio_numero'], '890')
+
+        # 2) Registro llenado desde Vecino (autocompleta datos faltantes) + multi-adjunto + Cierre completo
+        with TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                f1 = SimpleUploadedFile('foto_hecho.jpg', b'fakeimg1', content_type='image/jpeg')
+                f2 = SimpleUploadedFile('respaldo.pdf', b'%PDF-1.4 respaldo', content_type='application/pdf')
+                resp_vec = self.client.post(reverse('gestion_felicitaciones_reclamos'), {
+                    'tipo': 'reclamo',
+                    'funcionario_id': str(self.f_op1.id),
+                    'vecino_id': str(vec_del1.id),
+                    'es_persona_externa': '0',
+                    'dirigido_a': 'Inspección Municipal',
+                    'fecha_evento': hoy.isoformat(),
+                    'lugar_incidencia': 'Sector Centro, Plaza de Armas',
+                    'descripcion': 'Demora prolongada en retiro de escombros en la esquina.',
+                    'medio_respuesta': 'postal',
+                    'declaracion_veracidad': '1',
+                    'firma': 'María Torres Díaz',
+                    'lugar_presentacion': 'La Serena',
+                    'fecha_presentacion': hoy.isoformat(),
+                    'reserva_identidad': '1',
+                    'adjuntos': [f1, f2],
+                }, follow=True)
+                self.assertEqual(resp_vec.status_code, 200)
+                reg_vec = FelicitacionReclamo.objects.get(vecino=vec_del1)
+                self.assertEqual(reg_vec.tipo, 'reclamo')
+                self.assertEqual(reg_vec.solicitante, 'María Torres Díaz')
+                self.assertEqual(reg_vec.solicitante_rut, '12.345.678-5')
+                self.assertEqual(reg_vec.domicilio_calle, 'Av. Francisco de Aguirre')
+                self.assertEqual(reg_vec.domicilio_numero, '450')
+                self.assertEqual(reg_vec.dirigido_a, 'Inspección Municipal')
+                self.assertEqual(reg_vec.lugar_incidencia, 'Sector Centro, Plaza de Armas')
+                self.assertEqual(reg_vec.medio_respuesta, 'postal')
+                self.assertTrue(reg_vec.declaracion_veracidad)
+                self.assertEqual(reg_vec.firma, 'María Torres Díaz')
+                self.assertTrue(reg_vec.reserva_identidad)
+                self.assertTrue(bool(reg_vec.archivo_respaldo.name))
+                self.assertEqual(FelicitacionReclamoAdjunto.objects.filter(registro=reg_vec).count(), 1)
+                self.assertContains(resp_vec, 'Reserva de identidad')
+
+        # 3) Persona externa + Sugerencia (sin funcionario obligatorio ni afectación de puntaje IT007/IT008)
+        resp_sug = self.client.post(reverse('gestion_felicitaciones_reclamos'), {
+            'tipo': 'sugerencia',
+            'es_persona_externa': '1',
+            'solicitante': 'Visitante Externo Coquimbo',
+            'solicitante_rut': vec_otra.rut,
+            'domicilio_calle': 'Av. Costanera',
+            'domicilio_numero': '120',
+            'domicilio_comuna': 'Coquimbo',
+            'telefono_contacto': '+56 9 9999 0000',
+            'correo_electronico': 'externo@correo.cl',
+            'dirigido_a': 'Alcalde',
+            'fecha_evento': hoy.isoformat(),
+            'lugar_incidencia': 'Av. del Mar',
+            'descripcion': 'Sugiero instalar más señalética turística en la costanera.',
+            'medio_respuesta': 'correo',
+            'declaracion_veracidad': '1',
+            'firma': 'Visitante Externo Coquimbo',
+            'lugar_presentacion': 'Delegación Centro',
+            'fecha_presentacion': hoy.isoformat(),
+        }, follow=True)
+        self.assertEqual(resp_sug.status_code, 200)
+        reg_sug = FelicitacionReclamo.objects.get(tipo='sugerencia')
+        self.assertRegex(reg_sug.get_codigo(), r'^SUG-\d{6}$')
+        self.assertTrue(reg_sug.es_persona_externa)
+        self.assertIsNone(reg_sug.vecino)
+        self.assertIsNone(reg_sug.item)
+        self.assertEqual(reg_sug.correo_electronico, 'externo@correo.cl')
+        self.assertEqual(reg_sug.domicilio_comuna, 'Coquimbo')
+
+        # Verificar en Reportes: 1 reclamo del op1 (-10%), 0 felicitaciones, sugerencia no altera puntaje
+        planilla = build_planilla_funcionario(self.f_op1, self.periodo)
+        self.assertEqual(planilla['reclamos']['avance_valor'], 1)
+        self.assertEqual(planilla['reclamos']['cumplimiento_ponderado'], -10.0)
+        self.assertEqual(planilla['felicitaciones']['avance_valor'], 0)
+
+        # Verificar botón Editar en Planilla Individual y reflejo de ajustes en tabla y porcentajes de Reportes
+        from agenda.models import AjusteDesempenio
+        from configuration.models import ConfiguracionMeta
+        from configuration.planilla import build_semaforo_equipo
+        it_atn = ItemMedicion.objects.get(codigo='IT001')
+        ConfiguracionMeta.objects.update_or_create(
+            periodo=self.periodo, item=it_atn, funcionario=self.f_op1,
+            defaults={'valor_objetivo': 10, 'ponderacion': 20},
+        )
+        AjusteDesempenio.objects.create(
+            funcionario=self.f_op1,
+            periodo=self.periodo,
+            concepto='Vacaciones',
+            dias=6,
+            valor_porcentaje=10,
+            motivo='Vacaciones reflejadas en planilla y semáforo',
+            autorizador=self.f_del1,
+        )
+        self.client.force_login(self.u_coord)
+        resp_rep = self.client.get(reverse('gestion_reportes') + f'?func_id={self.f_op1.id}&periodo_id={self.periodo.id}')
+        self.assertEqual(resp_rep.status_code, 200)
+        self.assertContains(resp_rep, 'editarMetasPlanillaIndividual(')
+        self.assertContains(resp_rep, 'Editar metas')
+        self.assertNotContains(resp_rep, 'Base 10 (-10%)')
+        p_ctx = resp_rep.context['planilla_actual']
+        self.assertTrue(p_ctx['tiene_ajuste'])
+        self.assertEqual(p_ctx['filas_base'][0]['meta_display'], '9')
+        self.assertTrue(p_ctx['subtotal']['meta_display'].isdigit())
+        self.assertTrue(p_ctx['subtotal']['avance_display'].isdigit())
+        sem_row = next(r for r in resp_rep.context['semaforo_equipo']['filas'] if r['funcionario_id'] == self.f_op1.id)
+        esperado_base = float(self.periodo.meta_esperada_al_dia())
+        self.assertEqual(sem_row['objetivo_hoy'], round(esperado_base * 0.90, 2))
+        self.assertEqual(sem_row['umbral_60'], round(sem_row['objetivo_hoy'] * 0.60, 2))
+
+        # Verificar tope máximo de 120% por ítem base: por más gestiones que se agreguen (>120%), no sube el puntaje
+        from activities.models import Actividad
+        ConfiguracionMeta.objects.update_or_create(
+            periodo=self.periodo, item=it_atn, funcionario=self.f_op1,
+            defaults={'valor_objetivo': 10, 'ponderacion': 25},
+        )
+        AjusteDesempenio.objects.filter(funcionario=self.f_op1, periodo=self.periodo).delete()
+        for idx in range(15):
+            Actividad.objects.create(
+                fecha_actividad=hoy,
+                descripcion_solicitud=f'Atención tope {idx}',
+                accion_ejecutada='Atendida',
+                contacto_nombre='Vecino Contacto',
+                contacto_telefono='+56 9 1234 5678',
+                funcionario=self.f_op1,
+                item=it_atn,
+                periodo=self.periodo,
+            )
+        plan_tope = build_planilla_funcionario(self.f_op1, self.periodo)
+        fila_atn = next(r for r in plan_tope['filas_base'] if r['codigo'] == 'IT001')
+        self.assertEqual(fila_atn['avance_valor'], 15)
+        self.assertEqual(fila_atn['pct_cumplimiento'], 120.0)
+        self.assertEqual(fila_atn['pct_display'], '120%')
+        self.assertEqual(fila_atn['cumplimiento_ponderado'], 30.0)  # 25% * 120% tope = 30.0% máximo
+
+        # En la zona de Felicitaciones y Reclamos NO hay límite de 120%:
+        # 2 reclamos -> 200% (-20.0%) y el total final puede superar 120% con felicitaciones (hasta 130%)
+        it_rec = ItemMedicion.objects.get(codigo='IT008')
+        FelicitacionReclamo.objects.create(
+            tipo='reclamo',
+            item=it_rec,
+            delegacion=self.del1,
+            funcionario=self.f_op1,
+            solicitante='Segundo Reclamo',
+            fecha_evento=hoy,
+            descripcion='Segundo reclamo del período',
+        )
+        plan_sin_tope_inf = build_planilla_funcionario(self.f_op1, self.periodo)
+        self.assertEqual(plan_sin_tope_inf['reclamos']['avance_valor'], 2)
+        self.assertEqual(plan_sin_tope_inf['reclamos']['pct_cumplimiento'], 200.0)
+        self.assertEqual(plan_sin_tope_inf['reclamos']['cumplimiento_ponderado'], -20.0)
+
+        # 4) Si se selecciona JJVV u Organización en Felicitaciones/Reclamos/Sugerencias, verifica pertenencia a directiva
+        from activities.models import OrganizacionComunitaria
+        org_fr = OrganizacionComunitaria.objects.create(
+            nombre='JJVV Prueba Directiva FR',
+            tipo_organizacion='JJVV',
+            delegacion=self.del1,
+            estado='Activa',
+            presidente_nombre='María Torres Díaz',
+            presidente_rut='12.345.678-5',
+        )
+        vec_no_dir = Vecino.objects.create(
+            nombre='Carlos No Directivo',
+            rut='15.666.777-2',
+            delegacion=self.del1,
+            estado='Activo',
+        )
+        antes_fr = FelicitacionReclamo.objects.count()
+        resp_no_dir = self.client.post(reverse('gestion_felicitaciones_reclamos'), {
+            'tipo': 'sugerencia',
+            'vecino_id': str(vec_no_dir.id),
+            'organizacion_id': str(org_fr.id),
+            'es_persona_externa': '0',
+            'fecha_evento': hoy.isoformat(),
+            'descripcion': 'Intento con vecino ajeno a directiva',
+        }, follow=True)
+        self.assertEqual(FelicitacionReclamo.objects.count(), antes_fr)
+        self.assertContains(resp_no_dir, 'no pertenece a la junta de vecinos u organización')
+
+        resp_si_dir = self.client.post(reverse('gestion_felicitaciones_reclamos'), {
+            'tipo': 'sugerencia',
+            'vecino_id': str(vec_del1.id),
+            'organizacion_id': str(org_fr.id),
+            'es_persona_externa': '0',
+            'fecha_evento': hoy.isoformat(),
+            'descripcion': 'Sugerencia válida presentada por presidenta de la JJVV',
+        }, follow=True)
+        self.assertEqual(resp_si_dir.status_code, 200)
+        self.assertEqual(FelicitacionReclamo.objects.count(), antes_fr + 1)
+        reg_org_ok = FelicitacionReclamo.objects.get(organizacion=org_fr)
+        self.assertEqual(reg_org_ok.vecino_id, vec_del1.id)
+
+    def test_dashboard_por_perfiles_y_tarjeta_felicitaciones(self):
+        from activities.models import FelicitacionReclamo
+        from configuration.models import ItemMedicion
+        hoy = timezone.localdate()
+        it_rec, _ = ItemMedicion.objects.get_or_create(
+            codigo='IT008', defaults={'nombre_item': 'Reclamos', 'estado': 'Activo'}
+        )
+        FelicitacionReclamo.objects.create(
+            tipo='reclamo',
+            item=it_rec,
+            delegacion=self.del1,
+            funcionario=self.f_op1,
+            solicitante='Vecino Prueba Dashboard',
+            fecha_evento=hoy,
+            descripcion='Reclamo de prueba para conteo en dashboard',
+        )
+
+        # 1. Administrador: ve tarjeta Felicitaciones y Reclamos, Vista Administrador y delegación sin código prefijo
+        self.client.force_login(self.u_admin)
+        r_adm = self.client.get(reverse('gestion_inicio'))
+        self.assertEqual(r_adm.status_code, 200)
+        self.assertContains(r_adm, 'Felicitaciones, Reclamos y Sugerencias')
+        self.assertContains(r_adm, reverse('gestion_felicitaciones_reclamos'))
+        self.assertEqual(r_adm.context['total_felicitaciones_reclamos_del'], 1)
+        self.assertContains(r_adm, 'Vista Administrador')
+        self.assertContains(r_adm, 'Nueva Atención')
+        self.assertNotContains(r_adm, f'{self.del1.get_codigo()} · {self.del1.nombre}')
+        html_adm = r_adm.content.decode('utf-8')
+        idx_fr = html_adm.index('>Felicitaciones, Reclamos y Sugerencias</h4>')
+        self.assertIn('bg-slate-100', html_adm[max(0, idx_fr - 350):idx_fr])
+
+        # 2. Coordinador: ve Vista Coordinador (no Vista Administrador) y acceso completo
+        self.client.force_login(self.u_coord)
+        r_crd = self.client.get(reverse('gestion_inicio'))
+        self.assertContains(r_crd, 'Vista Coordinador')
+        self.assertNotContains(r_crd, 'Vista Administrador')
+        self.assertContains(r_crd, 'CRUD Ítems y Períodos')
+        self.assertContains(r_crd, 'Felicitaciones, Reclamos y Sugerencias')
+
+        # 3. Delegado Municipal: ve Vista Delegado Municipal, Resumen Territorial y conteo de su delegación (sin Delegaciones/Metas)
+        self.client.force_login(self.u_del1)
+        r_del = self.client.get(reverse('gestion_inicio'))
+        self.assertContains(r_del, 'Vista Delegado Municipal')
+        self.assertContains(r_del, 'Resumen Territorial')
+        self.assertContains(r_del, 'CRUD Funcionarios')
+        self.assertEqual(r_del.context['total_funcionarios_modulo'], r_del.context['total_funcionarios_del'])
+        self.assertNotContains(r_del, 'CRUD Delegaciones')
+        self.assertNotContains(r_del, 'CRUD Ítems y Períodos')
+        self.assertContains(r_del, 'Felicitaciones, Reclamos y Sugerencias')
+
+        # 4. Operador / Funcionario: ve Mi Cumplimiento + Tubo de Compromiso arriba y Felicitaciones y Reclamos abajo
+        self.client.force_login(self.u_op1)
+        r_op = self.client.get(reverse('gestion_inicio'))
+        self.assertContains(r_op, 'Mi Cumplimiento')
+        self.assertContains(r_op, 'Tubo de Compromiso')
+        self.assertContains(r_op, 'Felicitaciones, Reclamos y Sugerencias')
+        self.assertNotContains(r_op, 'Vista Administrador')
+        self.assertNotContains(r_op, 'CRUD Funcionarios')
+
+        # 5. Consultor: no ve botón Nueva Atención
+        self.client.force_login(self.u_cons1)
+        r_cons = self.client.get(reverse('gestion_inicio'))
+        self.assertNotContains(r_cons, 'Nueva Atención')
+
+    def test_reportes_tarjetas_general_por_funcionario_y_personal_otros_roles(self):
+        from activities.models import Actividad, AtencionCiudadana, ValidacionEvidencia, Vecino
+        from configuration.models import ConfiguracionMeta, ItemMedicion, TipoAtencion, SubAtencion
+
+        hoy = timezone.localdate()
+        it_atn, _ = ItemMedicion.objects.get_or_create(
+            codigo='IT001', defaults={'nombre_item': 'Atención de usuario teléfono y presencial', 'estado': 'Activo'}
+        )
+        ConfiguracionMeta.objects.update_or_create(
+            periodo=self.periodo, item=it_atn, funcionario=self.f_op1,
+            defaults={'valor_objetivo': 2, 'ponderacion': 15},
+        )
+        for i in range(2):
+            act = Actividad.objects.create(
+                fecha_actividad=hoy,
+                descripcion_solicitud=f'Gestión op1 {i}',
+                accion_ejecutada='Resuelta',
+                contacto_nombre='Vecino Uno',
+                contacto_telefono='+56 9 1234 5678',
+                funcionario=self.f_op1,
+                item=it_atn,
+                periodo=self.periodo,
+            )
+            ValidacionEvidencia.objects.create(actividad=act, verificador=self.f_del1, resultado='Aprobado')
+
+        act_del = Actividad.objects.create(
+            fecha_actividad=hoy,
+            descripcion_solicitud='Gestión otro funcionario',
+            accion_ejecutada='Atendida',
+            contacto_nombre='Vecino Dos',
+            contacto_telefono='+56 9 8765 4321',
+            funcionario=self.f_del1,
+            item=it_atn,
+            periodo=self.periodo,
+        )
+        ValidacionEvidencia.objects.create(actividad=act_del, verificador=self.f_admin, resultado='Rechazado')
+
+        tipo = TipoAtencion.objects.create(nombre='Social Tarjetas', estado='Activo')
+        sub = SubAtencion.objects.create(tipo_atencion=tipo, nombre='Ayuda Tarjetas', estado='Activo')
+        vec = Vecino.objects.create(nombre='Vecino Tarjetas', rut='19.222.333-4', delegacion=self.del1, estado='Activo')
+        AtencionCiudadana.objects.create(
+            vecino=vec, solicitante='Vecino Tarjetas', tipo_atencion=tipo, sub_atencion=sub,
+            delegacion=self.del1, usuario_responsable=self.u_op1, creado_por=self.u_op1,
+            descripcion='Atención propia op1', estado='Resuelta', item=it_atn, periodo=self.periodo,
+        )
+        AtencionCiudadana.objects.create(
+            vecino=vec, solicitante='Vecino Tarjetas', tipo_atencion=tipo, sub_atencion=sub,
+            delegacion=self.del1, usuario_responsable=self.u_del1, creado_por=self.u_del1,
+            descripcion='Atención del delegado', estado='Pendiente', item=it_atn, periodo=self.periodo,
+        )
+
+        # Admin / Coordinador / Delegado: Vista General por defecto (por funcionario)
+        self.client.force_login(self.u_del1)
+        r_gen = self.client.get(reverse('gestion_reportes') + f'?periodo_id={self.periodo.id}')
+        self.assertEqual(r_gen.status_code, 200)
+        self.assertContains(r_gen, 'name="resumen_func"')
+        self.assertContains(r_gen, 'Vista General')
+        self.assertEqual(r_gen.context['total_val'], 3)
+        self.assertEqual(r_gen.context['total_atenciones'], 2)
+        self.assertEqual(
+            r_gen.context['verdes'] + r_gen.context['ambares'] + r_gen.context['rojos'],
+            len(r_gen.context['semaforo_equipo']['filas']),
+        )
+
+        # Admin / Coordinador / Delegado filtrando tarjetas por funcionario (op1)
+        r_func = self.client.get(
+            reverse('gestion_reportes') + f'?periodo_id={self.periodo.id}&resumen_func={self.f_op1.id}'
+        )
+        self.assertEqual(r_func.status_code, 200)
+        self.assertNotContains(r_func, 'Por funcionario:')
+        self.assertContains(r_func, self.f_op1.get_nombre_corto())
+        self.assertEqual(r_func.context['verdes'] + r_func.context['ambares'] + r_func.context['rojos'], 6)
+        self.assertGreaterEqual(r_func.context['verdes'], 1)
+        self.assertEqual(r_func.context['total_val'], 2)
+        self.assertEqual(r_func.context['total_atenciones'], 1)
+
+        # Operador / otros roles: siempre personal y por ítem de atención (sin selector general)
+        self.client.force_login(self.u_op1)
+        r_op = self.client.get(reverse('gestion_reportes') + f'?periodo_id={self.periodo.id}&resumen_func={self.f_del1.id}')
+        self.assertEqual(r_op.status_code, 200)
+        self.assertNotContains(r_op, 'name="resumen_func"')
+        self.assertContains(r_op, 'Estado personal por ítem de atención')
+        self.assertContains(r_op, 'evidencias personales auditadas')
+        self.assertContains(r_op, 'requerimientos personales')
+        self.assertEqual(r_op.context['verdes'] + r_op.context['ambares'] + r_op.context['rojos'], 6)
+        self.assertGreaterEqual(r_op.context['verdes'], 1)
+        self.assertEqual(r_op.context['total_val'], 2)
+        self.assertEqual(r_op.context['total_atenciones'], 1)
+
+        # Consultor: también personal y por ítem de atención (tiene 0 propios)
+        self.client.force_login(self.u_cons1)
+        r_cons_rep = self.client.get(reverse('gestion_reportes') + f'?periodo_id={self.periodo.id}')
+        self.assertEqual(r_cons_rep.status_code, 200)
+        self.assertNotContains(r_cons_rep, 'name="resumen_func"')
+        self.assertEqual(r_cons_rep.context['verdes'] + r_cons_rep.context['ambares'] + r_cons_rep.context['rojos'], 6)
+        self.assertEqual(r_cons_rep.context['total_val'], 0)
+        self.assertEqual(r_cons_rep.context['total_atenciones'], 0)
+
+    def test_atenciones_canvas_y_colaboradores_exclusivo_jefaturas(self):
+        from activities.models import AtencionCiudadana, Vecino
+        from configuration.models import ItemMedicion, TipoAtencion, SubAtencion
+
+        it_atn, _ = ItemMedicion.objects.get_or_create(
+            codigo='IT001', defaults={'nombre_item': 'Atención de usuario teléfono y presencial', 'estado': 'Activo'}
+        )
+        tipo = TipoAtencion.objects.create(nombre='Social Canvas', estado='Activo')
+        sub = SubAtencion.objects.create(tipo_atencion=tipo, nombre='Ayuda Canvas', estado='Activo')
+        vec = Vecino.objects.create(nombre='Vecino Canvas', rut='14.333.444-5', delegacion=self.del1, estado='Activo')
+
+        at1 = AtencionCiudadana.objects.create(
+            vecino=vec, solicitante='Vecino Canvas', tipo_atencion=tipo, sub_atencion=sub,
+            delegacion=self.del1, usuario_responsable=self.u_op1, creado_por=self.u_op1,
+            descripcion='Caso canvas en atención', estado='Registrada', item=it_atn, periodo=self.periodo,
+        )
+        AtencionCiudadana.objects.create(
+            vecino=vec, solicitante='Vecino Canvas', tipo_atencion=tipo, sub_atencion=sub,
+            delegacion=self.del1, usuario_responsable=self.u_del1, creado_por=self.u_del1,
+            descripcion='Caso canvas resuelto', estado='Resuelta', item=it_atn, periodo=self.periodo,
+        )
+
+        # 1. Operador: puede cambiar entre Tabla y Canvas, pero NO ve Resumen por Colaborador en Atenciones ni en Tubo
+        self.client.force_login(self.u_op1)
+        r_at_op_canvas = self.client.get(reverse('gestion_atenciones') + f'?vista=canvas&periodo={self.periodo.id}')
+        self.assertEqual(r_at_op_canvas.status_code, 200)
+        self.assertEqual(r_at_op_canvas.context['vista'], 'canvas')
+        self.assertContains(r_at_op_canvas, '(Vista Canvas)')
+        self.assertContains(r_at_op_canvas, '1. INGRESADOS')
+        self.assertNotContains(r_at_op_canvas, 'VENCIDAS')
+        self.assertContains(r_at_op_canvas, '4. REALIZADOS')
+        self.assertContains(r_at_op_canvas, at1.codigo_atencion)
+        self.assertNotContains(r_at_op_canvas, 'Resumen por Colaborador')
+
+        # Operador intentando forzar tab=colaboradores o export_colaboradores -> restringido
+        r_op_forzado = self.client.get(reverse('gestion_atenciones') + '?tab=colaboradores')
+        self.assertEqual(r_op_forzado.context['tab'], 'requerimientos')
+        self.assertFalse(r_op_forzado.context['puede_ver_colaboradores'])
+        r_op_xls = self.client.get(reverse('gestion_atenciones') + '?tab=colaboradores&export=excel_colaboradores')
+        self.assertRedirects(r_op_xls, reverse('gestion_atenciones'))
+
+        # Consultor también bloqueado en Resumen por Colaborador
+        self.client.force_login(self.u_cons1)
+        r_cons_at = self.client.get(reverse('gestion_atenciones') + '?tab=colaboradores')
+        self.assertEqual(r_cons_at.context['tab'], 'requerimientos')
+        self.assertNotContains(r_cons_at, 'Resumen por Colaborador')
+
+        # 2. Delegado: sí ve Resumen por Colaborador en Atenciones y puede mover tarjeta en Canvas vía AJAX
+        self.client.force_login(self.u_del1)
+        r_del_col = self.client.get(reverse('gestion_atenciones') + f'?tab=colaboradores&periodo={self.periodo.id}')
+        self.assertEqual(r_del_col.status_code, 200)
+        self.assertEqual(r_del_col.context['tab'], 'colaboradores')
+        self.assertTrue(r_del_col.context['puede_ver_colaboradores'])
+        self.assertContains(r_del_col, 'Resumen por Colaborador')
+        self.assertContains(r_del_col, 'Ver Atenciones')
+        col_uids = {c['user_id'] for c in r_del_col.context['resumen_colaboradores']}
+        self.assertIn(self.u_op1.id, col_uids)
+        self.assertNotIn(self.u_op2.id, col_uids)
+
+        r_del_xls = self.client.get(
+            reverse('gestion_atenciones') + f'?tab=colaboradores&periodo={self.periodo.id}&export=excel_colaboradores'
+        )
+        self.assertEqual(r_del_xls.status_code, 200)
+        self.assertIn('Atenciones_Colaboradores_', r_del_xls['Content-Disposition'])
+
+        # Movimiento AJAX de estado en Canvas (Registrada -> Pendiente)
+        r_move = self.client.post(
+            reverse('gestion_atenciones_estado', args=[at1.id]),
+            {'nuevo_estado': 'Pendiente'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(r_move.status_code, 200)
+        self.assertTrue(r_move.json()['ok'])
+        at1.refresh_from_db()
+        self.assertEqual(at1.estado, 'Pendiente')
+
+
+
+
 
 
 

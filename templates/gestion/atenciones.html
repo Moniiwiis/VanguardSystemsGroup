@@ -35,6 +35,8 @@
         <i data-lucide="plus-circle" class="w-4 h-4"></i>
         <span>Nueva Atención</span>
       </button>
+      {% else %}
+        {% include "gestion/includes/alerta_delegacion_requerida.html" %}
       {% endif %}
       {% endif %}
     </div>
@@ -366,11 +368,11 @@
       </div>
     </a>
 
-    <!-- Registradas -->
+    <!-- Ingresados -->
     <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if filtro_estado != 'Registrada' %}&estado=Registrada{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
        class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Registrada' %}border-blue-500 ring-2 ring-blue-100{% else %}border-slate-200/80 hover:border-blue-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Registradas</span>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Ingresados</span>
         <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform">
           <i data-lucide="inbox" class="w-4 h-4"></i>
         </div>
@@ -408,7 +410,7 @@
     <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if filtro_estado != 'En proceso' %}&estado=En+proceso{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
        class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'En proceso' %}border-amber-500 ring-2 ring-amber-100{% else %}border-slate-200/80 hover:border-amber-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">En proceso</span>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">En Proceso</span>
         <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-110 transition-transform">
           <i data-lucide="clock" class="w-4 h-4"></i>
         </div>
@@ -442,11 +444,11 @@
       </div>
     </a>
 
-    <!-- Resueltas -->
+    <!-- Realizados -->
     <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if filtro_estado != 'Resuelta' %}&estado=Resuelta{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
        class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Resuelta' %}border-emerald-500 ring-2 ring-emerald-100{% else %}border-slate-200/80 hover:border-emerald-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Resueltas</span>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Realizados</span>
         <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
           <i data-lucide="check-circle-2" class="w-4 h-4"></i>
         </div>
@@ -481,23 +483,65 @@
     </a>
   </div>
 
-  <!-- Historial de Atenciones Registradas Recientemente -->
-  <div class="space-y-4 pt-4 border-t border-slate-200">
+  <!-- Pestañas y Contenido de Atenciones -->
+  <div class="space-y-4 pt-2 border-t border-slate-200">
+    {% if puede_ver_colaboradores %}
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200">
+      <a href="?tab=requerimientos&vista={{ vista }}&q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&estado={{ filtro_estado|urlencode }}&periodo={{ filtro_periodo|urlencode }}&orden={{ orden|urlencode }}{% if filtro_responsable %}&responsable={{ filtro_responsable|urlencode }}{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
+         class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'requerimientos' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+        <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+        <span>Atenciones Registradas</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'requerimientos' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
+          {{ total_registros }}
+        </span>
+      </a>
+
+      <a href="?tab=colaboradores&vista={{ vista }}{% if q_colab %}&q_colab={{ q_colab|urlencode }}{% endif %}{% if filtro_cumplimiento %}&cumplimiento={{ filtro_cumplimiento|urlencode }}{% endif %}{% if orden_colab %}&orden_colab={{ orden_colab|urlencode }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if permisos.es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+         class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'colaboradores' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+        <i data-lucide="users" class="w-4 h-4"></i>
+        <span>Resumen por Colaborador</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'colaboradores' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
+          {{ colaboradores_total_count }}
+        </span>
+      </a>
+    </div>
+    {% endif %}
+
+    {% if tab == 'requerimientos' %}
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
       <div>
-        <h2 class="text-lg font-extrabold text-slate-900">Historial de atenciones registradas</h2>
+        <h2 class="text-lg font-extrabold text-slate-900">
+          Historial de atenciones registradas {% if vista == 'canvas' %}(Vista Canvas){% endif %}
+        </h2>
         <p class="text-xs text-slate-500 font-medium">Consulta y seguimiento de casos ingresados en el sistema</p>
       </div>
-      <a href="?q={{ q }}&tipo={{ filtro_tipo }}&estado={{ filtro_estado }}&periodo={{ filtro_periodo|urlencode }}&orden={{ orden }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&export=excel"
-         class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center gap-2 shadow-sm shrink-0">
-        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
-        <span>Exportar a Excel</span>
-      </a>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200" role="group" aria-label="Cambiar vista de Atenciones">
+          <a href="?tab=requerimientos&vista=tabla&q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&estado={{ filtro_estado|urlencode }}&periodo={{ filtro_periodo|urlencode }}&orden={{ orden|urlencode }}{% if filtro_responsable %}&responsable={{ filtro_responsable|urlencode }}{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
+             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all {% if vista == 'tabla' %}bg-white text-[#C41230] shadow-sm border border-slate-200/80{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+            <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
+            <span>Tabla</span>
+          </a>
+          <a href="?tab=requerimientos&vista=canvas&q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&estado={{ filtro_estado|urlencode }}&periodo={{ filtro_periodo|urlencode }}&orden={{ orden|urlencode }}{% if filtro_responsable %}&responsable={{ filtro_responsable|urlencode }}{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
+             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all {% if vista == 'canvas' %}bg-white text-[#C41230] shadow-sm border border-slate-200/80{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+            <i data-lucide="columns-3" class="w-3.5 h-3.5"></i>
+            <span>Canvas</span>
+          </a>
+        </div>
+        <a href="?q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&estado={{ filtro_estado|urlencode }}&periodo={{ filtro_periodo|urlencode }}&orden={{ orden|urlencode }}{% if filtro_responsable %}&responsable={{ filtro_responsable|urlencode }}{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&export=excel"
+           class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center gap-2 shadow-sm shrink-0">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+          <span>Exportar a Excel</span>
+        </a>
+      </div>
     </div>
 
     <!-- Barra de búsqueda y filtro -->
     <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
       <form method="GET" action="{% url 'gestion_atenciones' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
+        <input type="hidden" name="tab" value="requerimientos" />
+        <input type="hidden" name="vista" value="{{ vista }}" />
+        {% if filtro_responsable %}<input type="hidden" name="responsable" value="{{ filtro_responsable }}" />{% endif %}
         <div class="relative flex-1 min-w-[240px]">
           <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
             <i data-lucide="search" class="w-4 h-4"></i>
@@ -528,11 +572,11 @@
         <select name="estado" onchange="this.form.submit()"
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
           <option value="">Filtrar Estado: Todos</option>
-          <option value="Registrada" {% if filtro_estado == 'Registrada' %}selected{% endif %}>Registrada (Ingresada)</option>
+          <option value="Registrada" {% if filtro_estado == 'Registrada' %}selected{% endif %}>Ingresado</option>
           <option value="Pendiente" {% if filtro_estado == 'Pendiente' %}selected{% endif %}>Pendiente</option>
-          <option value="En proceso" {% if filtro_estado == 'En proceso' %}selected{% endif %}>En proceso</option>
+          <option value="En proceso" {% if filtro_estado == 'En proceso' %}selected{% endif %}>En Proceso</option>
           <option value="Vencida" {% if filtro_estado == 'Vencida' %}selected{% endif %}>Vencida</option>
-          <option value="Resuelta" {% if filtro_estado == 'Resuelta' %}selected{% endif %}>Resuelta</option>
+          <option value="Resuelta" {% if filtro_estado == 'Resuelta' %}selected{% endif %}>Realizado</option>
           <option value="Cancelada" {% if filtro_estado == 'Cancelada' %}selected{% endif %}>Cancelada</option>
         </select>
         <select name="periodo" onchange="this.form.submit()"
@@ -546,6 +590,74 @@
       </form>
     </div>
 
+    {% if vista == 'canvas' %}
+    <!-- Vista Canvas (Kanban 4 Columnas de Atenciones) -->
+    <div class="bg-slate-50/70 rounded-2xl border border-slate-200 p-4 sm:p-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+
+        <!-- COLUMNA 1: INGRESADAS -->
+        <div class="atencion-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
+             data-target-estado="Registrada"
+             {% if not permisos.es_consultor %}ondragover="atAllowDrop(event)" ondragleave="atDragLeave(event)" ondrop="atDrop(event, 'Registrada')"{% endif %}>
+          <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-200/80">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">1. INGRESADOS</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-slate-700 border border-slate-200 shadow-2xs">{{ canvas_ingresados|length }}</span>
+          </div>
+          {% for a in canvas_ingresados %}
+            {% include "gestion/includes/atencion_canvas_card.html" with a=a card_border_class="border-slate-200 border-l-4 border-l-slate-400" card_cod_color_class="text-slate-600" action_btn_estado="Pendiente" action_btn_label="A Pendiente" %}
+          {% empty %}
+          <div class="py-8 text-center text-[11px] text-slate-400 font-medium">Sin atenciones ingresadas</div>
+          {% endfor %}
+        </div>
+
+        <!-- COLUMNA 2: PENDIENTES -->
+        <div class="atencion-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
+             data-target-estado="Pendiente"
+             {% if not permisos.es_consultor %}ondragover="atAllowDrop(event)" ondragleave="atDragLeave(event)" ondrop="atDrop(event, 'Pendiente')"{% endif %}>
+          <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-200/80">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-red-700">2. PENDIENTES</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-red-700 border border-red-200 shadow-2xs">{{ canvas_pendientes|length }}</span>
+          </div>
+          {% for a in canvas_pendientes %}
+            {% include "gestion/includes/atencion_canvas_card.html" with a=a card_border_class="border-slate-200 border-l-4 border-l-red-700" card_cod_color_class="text-red-700" action_btn_estado="En proceso" action_btn_label="A Proceso" %}
+          {% empty %}
+          <div class="py-8 text-center text-[11px] text-slate-400 font-medium">Sin atenciones pendientes</div>
+          {% endfor %}
+        </div>
+
+        <!-- COLUMNA 3: EN PROCESO -->
+        <div class="atencion-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
+             data-target-estado="En proceso"
+             {% if not permisos.es_consultor %}ondragover="atAllowDrop(event)" ondragleave="atDragLeave(event)" ondrop="atDrop(event, 'En proceso')"{% endif %}>
+          <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-200/80">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-amber-700">3. EN PROCESO</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-amber-700 border border-amber-200 shadow-2xs">{{ canvas_proceso|length }}</span>
+          </div>
+          {% for a in canvas_proceso %}
+            {% include "gestion/includes/atencion_canvas_card.html" with a=a card_border_class="border-slate-200 border-l-4 border-l-amber-500" card_cod_color_class="text-amber-700" is_proceso_card=True %}
+          {% empty %}
+          <div class="py-8 text-center text-[11px] text-slate-400 font-medium">Sin atenciones en proceso</div>
+          {% endfor %}
+        </div>
+
+        <!-- COLUMNA 4: REALIZADOS -->
+        <div class="atencion-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
+             data-target-estado="Resuelta"
+             {% if not permisos.es_consultor %}ondragover="atAllowDrop(event)" ondragleave="atDragLeave(event)" ondrop="atBloqueadoResuelta(event)"{% endif %}>
+          <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-200/80">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-700">4. REALIZADOS</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-emerald-700 border border-emerald-200 shadow-2xs">{{ canvas_resueltas|length }}</span>
+          </div>
+          {% for a in canvas_resueltas %}
+            {% include "gestion/includes/atencion_canvas_card.html" with a=a card_border_class="border-slate-200 border-l-4 border-l-emerald-600" card_cod_color_class="text-emerald-700" is_resuelta_card=True %}
+          {% empty %}
+          <div class="py-8 text-center text-[11px] text-slate-400 font-medium">Sin atenciones realizadas</div>
+          {% endfor %}
+        </div>
+
+      </div>
+    </div>
+    {% else %}
     <!-- Tabla de Atenciones -->
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
       <div class="overflow-x-auto">
@@ -691,31 +803,7 @@
                 <span class="block">{{ a.created_at|date:"d/m/Y H:i" }}</span>
               </td>
               <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                {% if a.estado == 'Resuelta' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Resuelta
-                  </span>
-                {% elif a.estado == 'Pendiente' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-orange-50 text-orange-700 border border-orange-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span> Pendiente
-                  </span>
-                {% elif a.estado == 'En proceso' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> En proceso
-                  </span>
-                {% elif a.estado == 'Vencida' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
-                    <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span> Vencida
-                  </span>
-                {% elif a.estado == 'Cancelada' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span> Cancelada
-                  </span>
-                {% else %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Registrada
-                  </span>
-                {% endif %}
+                {% include "gestion/includes/estado_tubo_badge.html" with estado=a.estado %}
               </td>
               <td class="py-2.5 px-3 text-center whitespace-nowrap sticky right-0 bg-white group-hover:bg-slate-50 transition-colors shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
                 <div class="flex items-center justify-center gap-1">
@@ -761,6 +849,151 @@
 
       {% include "gestion/includes/paginator.html" %}
     </div>
+    {% endif %}
+    {% endif %}
+
+    {% if tab == 'colaboradores' and puede_ver_colaboradores %}
+    <!-- Pestaña 2: Resumen Completo por Colaborador en Atenciones -->
+    <div class="space-y-4">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Resumen de Atenciones por Colaborador</h2>
+          <p class="text-xs text-slate-500 font-medium">Distribución de atenciones asignadas, pendientes y resolución por funcionario</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          {% if q_colab or filtro_cumplimiento or orden_colab != '-total' %}
+            <a href="?tab=colaboradores&periodo={{ filtro_periodo|urlencode }}{% if permisos.es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+               class="text-xs font-bold text-red-600 hover:text-red-800 flex items-center gap-1">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              <span>Limpiar filtros</span>
+            </a>
+          {% endif %}
+          <a href="?tab=colaboradores&q_colab={{ q_colab|urlencode }}&cumplimiento={{ filtro_cumplimiento|urlencode }}&orden_colab={{ orden_colab|urlencode }}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada %}&delegacion={{ delegacion_seleccionada.id }}{% elif permisos.es_admin %}&delegacion=todas{% endif %}&export=excel_colaboradores"
+             class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+            <span>Exportar a Excel</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <form method="GET" action="{% url 'gestion_atenciones' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
+          <input type="hidden" name="tab" value="colaboradores">
+          <div class="relative flex-1 min-w-[220px]">
+            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+              <i data-lucide="search" class="w-4 h-4"></i>
+            </div>
+            <input type="text" name="q_colab" value="{{ q_colab }}" placeholder="Buscar por nombre, usuario, cargo o delegación..."
+                   class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C41230]">
+          </div>
+
+          {% if permisos.es_admin %}
+          <select name="delegacion" onchange="this.form.submit()"
+                  class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+            <option value="" {% if not delegacion_seleccionada %}selected{% endif %}>Filtrar Delegación: Todas</option>
+            {% for d in todas_delegaciones %}
+              <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
+                {{ d.nombre }}
+              </option>
+            {% endfor %}
+          </select>
+          {% endif %}
+
+          <select name="cumplimiento" onchange="this.form.submit()"
+                  class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+            <option value="">Nivel de Cumplimiento: Todos</option>
+            <option value="optimo" {% if filtro_cumplimiento == 'optimo' %}selected{% endif %}>Óptimo (≥ 80%)</option>
+            <option value="medio" {% if filtro_cumplimiento == 'medio' %}selected{% endif %}>Medio (50% - 79%)</option>
+            <option value="bajo" {% if filtro_cumplimiento == 'bajo' %}selected{% endif %}>Bajo (&lt; 50%)</option>
+            <option value="con_pendientes" {% if filtro_cumplimiento == 'con_pendientes' %}selected{% endif %}>Con atenciones pendientes</option>
+          </select>
+
+          <select name="periodo" onchange="this.form.submit()"
+                  class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+            <option value="">Período: Todos</option>
+            {% for per in periodos_disponibles %}
+              <option value="{{ per.id }}" {% if filtro_periodo == per.id|stringformat:"s" %}selected{% endif %}>{{ per }}</option>
+            {% endfor %}
+          </select>
+
+          <select name="orden_colab" onchange="this.form.submit()"
+                  class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+            <option value="-total" {% if orden_colab == '-total' %}selected{% endif %}>Ordenar: Más Asignadas</option>
+            <option value="total" {% if orden_colab == 'total' %}selected{% endif %}>Ordenar: Menos Asignadas</option>
+            <option value="-realizados" {% if orden_colab == '-realizados' %}selected{% endif %}>Ordenar: Más Realizados</option>
+            <option value="-pct" {% if orden_colab == '-pct' %}selected{% endif %}>Ordenar: Mayor % Cumplimiento</option>
+            <option value="nombre" {% if orden_colab == 'nombre' %}selected{% endif %}>Ordenar: Nombre A-Z</option>
+          </select>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
+              <tr>
+                <th class="py-2.5 px-3 whitespace-nowrap">Colaborador / Funcionario</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Cargo</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Territorio</th>
+                <th class="py-2.5 px-3 text-center whitespace-nowrap">Total Atenciones</th>
+                <th class="py-2.5 px-3 text-center text-blue-700 whitespace-nowrap">Ingresados</th>
+                <th class="py-2.5 px-3 text-center text-amber-700 whitespace-nowrap">En Proceso</th>
+                <th class="py-2.5 px-3 text-center text-orange-700 whitespace-nowrap">Pendientes</th>
+                <th class="py-2.5 px-3 text-center text-rose-700 whitespace-nowrap">Vencidas</th>
+                <th class="py-2.5 px-3 text-center text-emerald-700 whitespace-nowrap">Realizados</th>
+                <th class="py-2.5 px-3 text-center font-black whitespace-nowrap">% Cumplimiento</th>
+                <th class="py-2.5 px-3 text-center whitespace-nowrap sticky right-0 bg-slate-50/95 backdrop-blur-sm shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">Acción</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 font-medium">
+              {% for c in resumen_colaboradores %}
+              <tr class="group hover:bg-slate-50/70 transition-colors">
+                <td class="py-3 px-3.5 font-bold text-slate-900 min-w-[180px] max-w-[250px] [overflow-wrap:anywhere]">
+                  <div class="flex items-start gap-2 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#C41230] shrink-0 mt-1"></span>
+                    <span class="min-w-0 break-words [overflow-wrap:anywhere]">{{ c.nombre }}</span>
+                  </div>
+                  <span class="text-[10px] text-slate-400 font-mono block pl-4.5 break-all">{{ c.username }}</span>
+                </td>
+                <td class="py-3 px-3.5 text-slate-600 font-semibold">{{ c.cargo }}</td>
+                <td class="py-3 px-3.5 whitespace-nowrap">
+                  {% include "gestion/includes/delegacion_cell.html" with nombre=c.delegacion_nombre fallback="Comunal" %}
+                </td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold text-slate-900 text-sm">{{ c.total }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-semibold text-blue-700">{{ c.ingresados }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold text-amber-700">{{ c.en_proceso }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold {% if c.pendientes > 0 %}text-orange-700 bg-orange-50/60 rounded-xl{% else %}text-slate-400{% endif %}">{{ c.pendientes }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold {% if c.vencidas > 0 %}text-rose-800 bg-rose-100/70 rounded-xl{% else %}text-slate-400{% endif %}">{{ c.vencidas }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold text-emerald-700">{{ c.realizados }}</td>
+                <td class="py-3 px-3.5 text-center font-mono">
+                  <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold {% if c.pct_realizado >= 80 %}bg-emerald-100 text-emerald-800 border border-emerald-200{% elif c.pct_realizado >= 50 %}bg-amber-100 text-amber-800 border border-amber-200{% else %}bg-red-100 text-red-800 border border-red-200{% endif %}">
+                    {{ c.pct_realizado }}%
+                  </span>
+                </td>
+                <td class="py-2.5 px-3 text-center whitespace-nowrap sticky right-0 bg-white group-hover:bg-slate-50/95 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
+                  <a href="?tab=requerimientos&vista={{ vista }}&responsable={{ c.user_id }}&periodo={{ filtro_periodo|urlencode }}{% if permisos.es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+                     class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-[#C41230] hover:text-white text-slate-700 transition-all inline-flex items-center gap-1.5 shadow-sm">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                    <span>Ver Atenciones</span>
+                  </a>
+                </td>
+              </tr>
+              {% empty %}
+              <tr>
+                <td colspan="11" class="p-8 text-center text-slate-400">
+                  <i data-lucide="user-x" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
+                  <p class="font-bold text-slate-700 text-xs">No se encontraron colaboradores con los filtros seleccionados.</p>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% include "gestion/includes/paginator.html" with page_obj=page_obj_colab page_param="page_colab" query_params_extra="" %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 
 </div>
@@ -929,12 +1162,12 @@
           <label for="at-edit-estado" class="block text-slate-700">Estado de la Atención <span class="text-[#C41230]">*</span></label>
           <select id="at-edit-estado" name="estado" required
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-[#C41230] focus:outline-none">
-            <option value="Registrada">Registrada (Ingresada)</option>
+            <option value="Registrada">Ingresado</option>
             <option value="Pendiente">Pendiente (A la espera de gestión o respuesta)</option>
-            <option value="En proceso">En proceso (En gestión territorial)</option>
+            <option value="En proceso">En Proceso (En gestión territorial)</option>
             <option value="Cancelada">Cancelada</option>
           </select>
-          <p class="text-[10px] text-slate-400">Los estados <strong>Resuelta</strong> y <strong>Vencida</strong> son asignados automáticamente por el sistema.</p>
+          <p class="text-[10px] text-slate-400">Los estados <strong>Realizado</strong> y <strong>Vencida</strong> son asignados automáticamente por el sistema.</p>
         </div>
       </div>
 
@@ -2028,6 +2261,118 @@
     if (btnEditar) btnEditar.classList.remove('hidden');
     if (btnGuardarFooter) btnGuardarFooter.classList.add('hidden');
     if (window.lucide) lucide.createIcons();
+  }
+
+  function verDetalleAtencionCardBtn(btn) {
+    if (!btn) return;
+    const d = btn.dataset;
+    verDetalleAtencion(
+      d.id, d.codigo, d.solicitante, d.delegacion, d.tipo, d.sub,
+      d.descripcion, d.resp, d.creador, d.fecha, d.estado,
+      d.evicod, d.eviestado, d.respid, d.resprol, d.delid,
+      d.vatubo, d.fechacomp, d.areaapoyo, d.avanceobs,
+      d.telefono || '', d.sector || '', d.itemid || '', d.codigotubo || ''
+    );
+  }
+
+  function _getCookieAt(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      for (const c of document.cookie.split(';')) {
+        const cookie = c.trim();
+        if (cookie.startsWith(name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
+  }
+
+  let _atDragUrl = null;
+  function atDragStart(ev, urlCambiarEstado) {
+    _atDragUrl = urlCambiarEstado;
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = 'move';
+      ev.dataTransfer.setData('text/plain', String(urlCambiarEstado || ''));
+    }
+  }
+
+  function atAllowDrop(ev) {
+    ev.preventDefault();
+    ev.currentTarget.classList.add('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+  }
+
+  function atDragLeave(ev) {
+    ev.currentTarget.classList.remove('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+  }
+
+  function atBloqueadoResuelta(ev) {
+    ev.preventDefault();
+    ev.currentTarget.classList.remove('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+    _atDragUrl = null;
+    if (window.Swal) {
+      Swal.fire({
+        icon: 'info',
+        title: 'Acción no permitida manualmente',
+        text: 'Una atención solo cambia a Realizado al aprobar sus evidencias (Antes y Después).',
+        confirmButtonColor: '#C41230',
+        customClass: { popup: 'rounded-3xl font-sans' }
+      });
+    } else {
+      alert('Una atención solo cambia a Realizado al aprobar sus evidencias.');
+    }
+  }
+
+  function atBloqueadoVencida(ev) {
+    ev.preventDefault();
+    ev.currentTarget.classList.remove('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+    _atDragUrl = null;
+    if (window.Swal) {
+      Swal.fire({
+        icon: 'info',
+        title: 'Acción no permitida manualmente',
+        text: 'El estado Vencida se asigna automáticamente cuando supera su fecha o trimestre.',
+        confirmButtonColor: '#C41230',
+        customClass: { popup: 'rounded-3xl font-sans' }
+      });
+    } else {
+      alert('El estado Vencida se asigna automáticamente por el sistema.');
+    }
+  }
+
+  function atDrop(ev, nuevoEstado) {
+    ev.preventDefault();
+    ev.currentTarget.classList.remove('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+    const rawUrl = ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : null;
+    const urlCambiarEstado = rawUrl || _atDragUrl;
+    if (urlCambiarEstado) {
+      moverTarjetaAtencion(urlCambiarEstado, nuevoEstado);
+    }
+    _atDragUrl = null;
+  }
+
+  async function moverTarjetaAtencion(urlCambiarEstado, nuevoEstado) {
+    const formData = new FormData();
+    formData.append('nuevo_estado', nuevoEstado);
+    try {
+      const resp = await fetch(urlCambiarEstado, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': _getCookieAt('csrftoken') || '',
+        },
+        body: formData,
+      });
+      const data = await resp.json();
+      if (resp.ok && data.ok) {
+        window.location.reload();
+      } else {
+        alert(data.error || 'No fue posible actualizar el estado de la atención.');
+      }
+    } catch (err) {
+      alert('Error de conexión al actualizar el estado.');
+    }
   }
 
   {% if abrir_tubo and delegacion_activa %}

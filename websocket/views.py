@@ -15,6 +15,7 @@ from accounts.models import Delegacion, Funcionario, Rol
 from core.context_processors import global_context
 from .models import ChatContactPreference, ChatMessage
 from .services import (
+    CHAT_AUDIT_SESSION_KEY,
     build_direct_room_id,
     can_contact_user,
     can_access_support_channel,
@@ -57,7 +58,7 @@ def _chat_url_for_contact(contact_id):
 @xframe_options_sameorigin
 def chat_room(request):
     ctx = global_context(request)
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if ctx.get('permisos', {}).get('es_cliente') or access['es_cliente']:
         return redirect('portal_cliente')
     support_channel = request.GET.get('support') == '1'
@@ -118,7 +119,7 @@ def chat_room(request):
         direct_contact = contact
         conversation_id = build_direct_room_id(request.user.pk, contact.pk)
     elif conversation_id:
-        if not resolve_chat_room(request.user, conversation_id):
+        if not resolve_chat_room(request.user, conversation_id, actor_access=access):
             messages.error(request, 'No tienes permiso para acceder a esa conversación.')
             return redirect('websocket:chat_index')
         participant_ids = parse_direct_room_id(conversation_id)
@@ -162,7 +163,7 @@ def chat_room(request):
             conversation_title = f'{first_name} ↔ {second_name}'
             conversation_subtitle = (
                 f'{first_delegation} · {second_delegation} · '
-                'Vista global de solo lectura'
+                'Supervisión / Auditoría · Solo lectura'
             )
             alignment_user_id = first_user.pk
         else:
@@ -184,8 +185,8 @@ def chat_room(request):
             )
             conversation_subtitle = f'{cargo} · {delegation}'
         if request.user.pk in participant_ids:
-            mark_chat_messages_read(request.user, conversation_id)
-        initial_messages = get_recent_chat_messages(conversation_id, request.user)
+            mark_chat_messages_read(request.user, conversation_id, actor_access=access)
+        initial_messages = get_recent_chat_messages(conversation_id, request.user, actor_access=access)
 
     can_send_message = bool(
         support_channel
@@ -226,6 +227,9 @@ def chat_room(request):
         'initial_messages': initial_messages,
         'chat_contacts_url': reverse('websocket:contacts'),
         'can_manage_contacts': access['es_admin'],
+        'can_audit_chat': access['can_audit'],
+        'audit_mode_enabled': access['audit_enabled'],
+        'audit_mode_url': reverse('websocket:audit_mode'),
         'is_chat_global': access['es_global'],
         'can_filter_delegaciones': can_filter_delegaciones,
         'cargos_filtro': cargos_filtro,
@@ -242,7 +246,7 @@ def chat_room(request):
 @login_required
 @require_POST
 def send_message(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
 
@@ -254,7 +258,7 @@ def send_message(request):
     if (
         not participants
         or request.user.pk not in participants
-        or not resolve_chat_room(request.user, conversation_id)
+        or not resolve_chat_room(request.user, conversation_id, actor_access=access)
     ):
         return JsonResponse(
             {'error': 'No tienes permiso para enviar mensajes en esta conversación.'},
@@ -269,7 +273,7 @@ def send_message(request):
         )
 
     try:
-        payload = publish_chat_message(request.user, conversation_id, message)
+        payload = publish_chat_message(request.user, conversation_id, message, actor_access=access)
     except PermissionError:
         return JsonResponse({'error': 'No tienes permiso para enviar el mensaje.'}, status=403)
     return JsonResponse({'ok': True, 'item': payload})
@@ -307,7 +311,7 @@ def support_send_message(request):
 @login_required
 @require_GET
 def messages_feed(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
 
@@ -315,21 +319,22 @@ def messages_feed(request):
         'chat_id',
         request.GET.get('conversation', ''),
     ).strip()
-    if not resolve_chat_room(request.user, conversation_id):
+    if not resolve_chat_room(request.user, conversation_id, actor_access=access):
         return JsonResponse(
             {'error': 'No tienes permiso para acceder a esta conversación.'},
             status=403,
         )
     return JsonResponse({
         'ok': True,
-        'messages': get_recent_chat_messages(conversation_id, request.user),
+        'messages': get_recent_chat_messages(conversation_id, request.user, actor_access=access),
     })
 
 
 @login_required
 @require_POST
 def message_action(request):
-    if get_chat_access(request.user)['es_cliente']:
+    access = get_chat_access(request.user, session=request.session)
+    if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
 
     conversation_id = request.POST.get('chat_id', '').strip()
@@ -350,6 +355,7 @@ def message_action(request):
                 conversation_id,
                 int(message_id),
                 new_text,
+                actor_access=access,
             )
         except ChatMessage.DoesNotExist:
             return JsonResponse({'error': 'El mensaje no existe.'}, status=404)
@@ -362,6 +368,7 @@ def message_action(request):
                 conversation_id,
                 int(message_id),
                 'everyone' if action == 'delete_everyone' else 'me',
+                actor_access=access,
             )
         except ChatMessage.DoesNotExist:
             return JsonResponse({'error': 'El mensaje no existe.'}, status=404)
@@ -375,11 +382,12 @@ def message_action(request):
 @login_required
 @require_POST
 def contact_preference(request, contact_id):
-    if get_chat_access(request.user)['es_cliente']:
+    access = get_chat_access(request.user, session=request.session)
+    if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
     contact = get_user_model().objects.filter(pk=contact_id, is_active=True).first()
     if not contact or contact.pk == request.user.pk or not (
-        can_contact_user(request.user, contact)
+        can_contact_user(request.user, contact, actor_access=access)
         or can_contact_user(contact, request.user)
     ):
         return JsonResponse({'error': 'No tienes permiso para modificar este contacto.'}, status=403)
@@ -410,11 +418,11 @@ def contact_preference(request, contact_id):
 @login_required
 @require_GET
 def contacts_feed(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
 
-    contacts = list(get_chat_contacts(request.user, request.GET))
+    contacts = list(get_chat_contacts(request.user, request.GET, actor_access=access))
     display_names = dict(
         ChatContactPreference.objects.filter(
             owner=request.user,
@@ -480,6 +488,7 @@ def contacts_feed(request):
 
     return JsonResponse({
         'ok': True,
+        'audit_enabled': access['audit_enabled'],
         'contacts': response_contacts,
         'conversations': get_active_conversations(request.GET) if access['es_global'] else [],
     })
@@ -487,8 +496,29 @@ def contacts_feed(request):
 
 @login_required
 @require_POST
+def toggle_audit_mode(request):
+    access = get_chat_access(request.user, session=request.session)
+    if access['es_cliente'] or not access['can_audit']:
+        return JsonResponse(
+            {'error': 'Solo administradores y coordinadores pueden activar la supervisión de chats.'},
+            status=403,
+        )
+    raw_enabled = request.POST.get('enabled', '').strip().lower()
+    if raw_enabled in {'1', 'true', 'on', 'si', 'sí'}:
+        enabled = True
+    elif raw_enabled in {'0', 'false', 'off', 'no'}:
+        enabled = False
+    else:
+        enabled = not bool(request.session.get(CHAT_AUDIT_SESSION_KEY, False))
+    request.session[CHAT_AUDIT_SESSION_KEY] = enabled
+    request.session.modified = True
+    return JsonResponse({'ok': True, 'audit_enabled': enabled})
+
+
+@login_required
+@require_POST
 def mark_read(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
     conversation_id = request.POST.get(
@@ -499,13 +529,13 @@ def mark_read(request):
     if (
         not participants
         or request.user.pk not in participants
-        or not resolve_chat_room(request.user, conversation_id)
+        or not resolve_chat_room(request.user, conversation_id, actor_access=access)
     ):
         return JsonResponse(
             {'error': 'Solo los participantes pueden marcar sus mensajes como leídos.'},
             status=403,
         )
-    updated = mark_chat_messages_read(request.user, conversation_id)
+    updated = mark_chat_messages_read(request.user, conversation_id, actor_access=access)
     return JsonResponse({'ok': True, 'marked_read': updated})
 
 
@@ -516,7 +546,7 @@ def _chat_notification_url(sender_id):
 @login_required
 @require_GET
 def unread_count(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
 

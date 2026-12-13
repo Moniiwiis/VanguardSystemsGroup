@@ -93,9 +93,9 @@ PLANILLA_ITEMS_FIJOS = [
     {
         'codigo': 'IT008',
         'nombre': 'Reclamos',
-        'descripcion': 'Reclamos formales vinculados a la gestión realizada (penalización -30%).',
+        'descripcion': 'Reclamos formales vinculados a la gestión realizada (penalización -10%).',
         'unidad': 'Cantidad',
-        'ponderacion': -30.0,
+        'ponderacion': -10.0,
         'meta_default': 0.0,
         'es_porcentaje': False,
         'grupo': 'penalty',
@@ -123,7 +123,7 @@ def ensure_fixed_items():
                 or ItemMedicion.all_objects.filter(codigo__iexact=spec['codigo']).first()
             )
         if it:
-            desc_objetivo = it.descripcion or spec['descripcion']
+            desc_objetivo = spec['descripcion'] if (spec['codigo'] == 'IT008' and '-30%' in (it.descripcion or '')) else (it.descripcion or spec['descripcion'])
             needs_save = (
                 it.nombre_item != spec['nombre']
                 or it.codigo != spec['codigo']
@@ -216,7 +216,7 @@ def _contar_soluciones_tubo(funcionario, periodo):
     return round((resueltas / total) * 100.0, 2)
 
 
-def contar_felicitaciones_registradas(funcionario, periodo=None, item_obj=None, exclude_actividad_id=None):
+def contar_felicitaciones_registradas(funcionario, periodo=None, item_obj=None, exclude_actividad_id=None, exclude_fr_id=None):
     """Cuenta todas las felicitaciones registradas para un funcionario en un período (sin tope)."""
     if not funcionario:
         return 0
@@ -237,6 +237,8 @@ def contar_felicitaciones_registradas(funcionario, periodo=None, item_obj=None, 
         fr_qs = fr_qs.filter(Q(periodo=periodo) | Q(periodo__isnull=True, fecha_evento__range=(periodo.fecha_inicio, periodo.fecha_termino)))
     if exclude_actividad_id:
         act_qs = act_qs.exclude(id=exclude_actividad_id)
+    if exclude_fr_id:
+        fr_qs = fr_qs.exclude(id=exclude_fr_id)
 
     q_act = Q(tipo_registro='felicitacion')
     if item_obj is not None:
@@ -318,10 +320,10 @@ def _preload_planilla_batch(funcionarios, periodo, items_specs):
         aj_qs = AjusteDesempenio.objects.filter(funcionario_id__in=func_ids)
         if periodo:
             aj_qs = aj_qs.filter(periodo=periodo)
-        for aj in aj_qs.values('funcionario_id', 'concepto', 'valor_porcentaje'):
+        for aj in aj_qs.values('funcionario_id', 'concepto', 'valor_porcentaje', 'dias'):
             b = ajustes_por_func.setdefault(
                 aj['funcionario_id'],
-                {'licencias': 0.0, 'vacaciones': 0.0, 'emergencias': 0.0, 'compensatorios': 0.0, 'total': 0.0},
+                {'licencias': 0.0, 'vacaciones': 0.0, 'emergencias': 0.0, 'compensatorios': 0.0, 'total': 0.0, 'dias_total': 0.0},
             )
             val = float(aj['valor_porcentaje'] or 0.0)
             conc = (aj['concepto'] or '').lower()
@@ -334,6 +336,7 @@ def _preload_planilla_batch(funcionarios, periodo, items_specs):
             else:
                 b['compensatorios'] += val
             b['total'] += val
+            b['dias_total'] += float(aj['dias'] or 0.0)
 
     for fid, mmap in metas_por_func.items():
         aj_total = min(ajustes_por_func.get(fid, {}).get('total', 0.0), 50.0)
@@ -438,6 +441,11 @@ def build_planilla_funcionario(funcionario, periodo=None, items_specs=None, batc
         batch_cache = _preload_planilla_batch([funcionario], periodo, items_specs)
 
     metas_map = batch_cache['metas_por_func'].get(funcionario.id, {}) if (batch_cache and funcionario) else {}
+    aj_info = batch_cache.get('ajustes_por_func', {}).get(funcionario.id, {}) if (batch_cache and funcionario) else {}
+    total_aj_func = min(float(aj_info.get('total', 0.0)), 50.0)
+
+    def _fmt_meta_entero(v):
+        return str(int(round(v)))
 
     filas_base = []
     fila_felicitaciones = None
@@ -457,15 +465,16 @@ def build_planilla_funcionario(funcionario, periodo=None, items_specs=None, batc
         meta_ajustada = meta_val
         if meta_obj is not None and meta_val > 0 and spec['grupo'] == 'base':
             meta_ajustada = meta_obj.valor_objetivo_ajustado()
+        meta_entera = int(round(meta_ajustada)) if meta_ajustada > 0 else 0
 
-        # Avance real desde batch_cache precargado
+        # Avance real desde batch_cache precargado (en números enteros)
         if not funcionario:
             avance_val = 0.0
         elif spec['codigo'] == 'IT006':
             uid = funcionario.user_id
             tot = batch_cache['tubo_at_tot'].get(uid, 0) + batch_cache['tubo_co_tot'].get(funcionario.id, 0)
             res = batch_cache['tubo_at_res'].get(uid, 0) + batch_cache['tubo_co_res'].get(funcionario.id, 0)
-            avance_val = round((res / tot) * 100.0, 2) if tot > 0 else 0.0
+            avance_val = float(int(round((res / tot) * 100.0))) if tot > 0 else 0.0
         elif spec['grupo'] == 'bonus':
             uid = funcionario.user_id
             avance_val = float(min(
@@ -479,34 +488,30 @@ def build_planilla_funcionario(funcionario, periodo=None, items_specs=None, batc
             )
         else:
             avance_val = float(batch_cache['act_base_counts'].get((funcionario.id, item_obj.id), 0))
+        avance_entero = int(round(avance_val))
 
-        # Cálculos de porcentaje y cumplimiento ponderado
+        # Cálculos de porcentaje y cumplimiento ponderado (siempre Ponderador × % de cumplimiento)
         if spec['grupo'] == 'penalty':
-            pct_cumpl = 100.0 if avance_val > 0 else 0.0
-            pond_res = round(ponderador, 1) if avance_val > 0 else 0.0
+            pct_cumpl = round(avance_entero * 100.0, 1) if avance_entero > 0 else 0.0
+            pond_res = round((ponderador * pct_cumpl) / 100.0, 1) if avance_entero > 0 else 0.0
         elif spec['grupo'] == 'bonus':
-            if meta_ajustada > 0:
-                pct_cumpl = min(round((avance_val / meta_ajustada) * 100.0, 1), 100.0)
+            if meta_entera > 0:
+                pct_cumpl = min(round((avance_entero / float(meta_entera)) * 100.0, 1), 100.0)
             else:
                 pct_cumpl = 0.0
             pond_res = round((ponderador * pct_cumpl) / 100.0, 1)
         else:
-            if meta_ajustada > 0:
-                pct_raw = (avance_val / meta_ajustada) * 100.0
-                pct_cumpl = round(pct_raw, 1)
-                pond_res = round((ponderador * pct_raw) / 100.0, 1)
+            if meta_entera > 0:
+                pct_raw = (avance_entero / float(meta_entera)) * 100.0
+                pct_cumpl = round(min(pct_raw, 120.0), 1)
+                pond_res = round((ponderador * pct_cumpl) / 100.0, 1)
             else:
                 pct_cumpl = 0.0
                 pond_res = 0.0
 
-        meta_display = (
-            f"{int(round(meta_val))}%" if spec['es_porcentaje']
-            else (str(int(meta_val)) if float(meta_val).is_integer() else f"{meta_val:.1f}")
-        )
-        avance_display = (
-            f"{avance_val:.2f}%".replace('.', ',') if spec['es_porcentaje']
-            else (str(int(avance_val)) if float(avance_val).is_integer() else f"{avance_val:.1f}")
-        )
+        meta_display = _fmt_meta_entero(meta_entera)
+        meta_original_display = _fmt_meta_entero(meta_val)
+        avance_display = _fmt_meta_entero(avance_entero)
 
         row_dict = {
             'codigo': spec['codigo'],
@@ -519,12 +524,17 @@ def build_planilla_funcionario(funcionario, periodo=None, items_specs=None, batc
                 else f"{ponderador:.1f}%".replace('.', ',')
             ),
             'meta_valor': meta_val,
-            'meta_ajustada': meta_ajustada,
+            'meta_ajustada': float(meta_entera),
             'meta_display': meta_display,
-            'avance_valor': avance_val,
+            'meta_original_display': meta_original_display,
+            'tiene_ajuste': bool(total_aj_func > 0 and meta_val > 0 and spec['grupo'] == 'base'),
+            'avance_valor': avance_entero,
             'avance_display': avance_display,
             'pct_cumplimiento': pct_cumpl,
-            'pct_display': f"{int(round(pct_cumpl))}%" if spec['grupo'] != 'bonus' or pct_cumpl == 0 else f"{pct_cumpl:.0f}%",
+            'pct_display': (
+                f"{int(pct_cumpl)}%" if float(pct_cumpl).is_integer()
+                else f"{pct_cumpl:.1f}%".replace('.', ',')
+            ),
             'cumplimiento_ponderado': pond_res,
             'ponderado_display': f"{pond_res:.1f}%".replace('.', ',') if pond_res != 0 or spec['grupo'] == 'base' else "0%",
             'es_porcentaje': spec['es_porcentaje'],
@@ -535,9 +545,8 @@ def build_planilla_funcionario(funcionario, periodo=None, items_specs=None, batc
         if spec['grupo'] == 'base':
             filas_base.append(row_dict)
             suma_ponderador_base += ponderador
-            # En la fila subtotal de la planilla, el % (80%) se suma como decimal (0.80) si es porcentaje
-            suma_meta_base += (meta_ajustada / 100.0) if spec['es_porcentaje'] else meta_ajustada
-            suma_avance_base += (avance_val / 100.0) if spec['es_porcentaje'] else avance_val
+            suma_meta_base += meta_entera
+            suma_avance_base += avance_entero
             suma_ponderado_base += pond_res
         elif spec['grupo'] == 'bonus':
             fila_felicitaciones = row_dict
@@ -568,10 +577,10 @@ def build_planilla_funcionario(funcionario, periodo=None, items_specs=None, batc
                 f"{int(suma_ponderador_base)}%" if float(suma_ponderador_base).is_integer()
                 else f"{suma_ponderador_base:.1f}%".replace('.', ',')
             ),
-            'meta_total': round(suma_meta_base, 1),
-            'meta_display': f"{round(suma_meta_base, 1):.1f}".replace('.', ',') if not float(suma_meta_base).is_integer() else str(int(suma_meta_base)),
-            'avance_total': round(suma_avance_base, 1),
-            'avance_display': str(int(round(suma_avance_base))) if abs(suma_avance_base - round(suma_avance_base)) < 0.05 else f"{suma_avance_base:.1f}".replace('.', ','),
+            'meta_total': int(round(suma_meta_base)),
+            'meta_display': str(int(round(suma_meta_base))),
+            'avance_total': int(round(suma_avance_base)),
+            'avance_display': str(int(round(suma_avance_base))),
             'ponderado_total': round(suma_ponderado_base, 1),
             'ponderado_display': f"{suma_ponderado_base:.1f}%".replace('.', ','),
         },
@@ -580,6 +589,12 @@ def build_planilla_funcionario(funcionario, periodo=None, items_specs=None, batc
         'total_final': total_final,
         'total_final_display': f"{total_final:.1f}%".replace('.', ','),
         'cumple_minimo': cumple_minimo,
+        'ajuste_total_pct': total_aj_func,
+        'ajuste_total_display': (
+            f"{int(total_aj_func)}%" if float(total_aj_func).is_integer()
+            else f"{total_aj_func:.1f}%".replace('.', ',')
+        ),
+        'tiene_ajuste': total_aj_func > 0,
     }
 
 
@@ -744,8 +759,10 @@ def build_semaforo_equipo(funcionarios, periodo=None, items_specs=None):
 
         total_aj = min(aj['total'], 50.0)
         dias_totales = max(int(round(dias_base * (1.0 - total_aj / 100.0))), 0) if dias_base else 0
+        objetivo_func = round(esperado * (1.0 - total_aj / 100.0), 2)
+        umbral_60_func = round(objetivo_func * 0.60, 2)
         avance = float(planilla['total_final'])
-        estado_sem = _clasificar_semaforo(avance, esperado)
+        estado_sem = _clasificar_semaforo(avance, objetivo_func)
 
         area_lbl = func.get_rol_nombre('Sin rol')
         filas.append({
@@ -758,10 +775,12 @@ def build_semaforo_equipo(funcionarios, periodo=None, items_specs=None):
             'emergencias': _fmt_aj(aj['emergencias']),
             'compensatorios_display': _fmt_aj(aj['compensatorios']),
             'dias_totales': dias_totales,
-            'objetivo_hoy': round(esperado, 2),
-            'objetivo_hoy_display': f"{esperado:.2f}%".replace('.', ','),
-            'umbral_60': umbral_60,
-            'umbral_60_display': f"{umbral_60:.1f}%".replace('.', ','),
+            'ajuste_total_pct': total_aj,
+            'ajuste_total_display': _fmt_aj(total_aj),
+            'objetivo_hoy': objetivo_func,
+            'objetivo_hoy_display': f"{objetivo_func:.2f}%".replace('.', ','),
+            'umbral_60': umbral_60_func,
+            'umbral_60_display': f"{umbral_60_func:.1f}%".replace('.', ','),
             'avance': avance,
             'avance_display': f"{avance:.1f}%".replace('.', ','),
             'semaforo': estado_sem,
@@ -793,6 +812,15 @@ def build_semaforo_equipo(funcionarios, periodo=None, items_specs=None):
             ),
         },
     }
+
+
+def contar_semaforo_items_funcionario(planilla, objetivo_func):
+    """Clasifica cada ítem base de una planilla individual en VERDE, AMBAR o ROJO."""
+    estados = [
+        _clasificar_semaforo(float(fila.get('pct_cumplimiento') or 0.0), float(objetivo_func))
+        for fila in (planilla or {}).get('filas_base', [])
+    ]
+    return estados.count('VERDE'), estados.count('AMBAR'), estados.count('ROJO')
 
 
 def export_semaforo_excel(semaforo_data, nombre_ambito='Equipo'):

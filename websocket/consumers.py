@@ -109,7 +109,11 @@ class ChatConsumer(JsonWebsocketConsumer):
         from urllib.parse import parse_qs
         query = parse_qs(query_string)
         requested_chat_id = query.get('chat_id', query.get('conversation', ['']))[0]
-        self.chat_id = resolve_chat_room(user, requested_chat_id)
+        self.chat_id = resolve_chat_room(
+            user,
+            requested_chat_id,
+            session=self.scope.get('session'),
+        )
         if not self.chat_id:
             self.close()
             return
@@ -138,6 +142,7 @@ class ChatConsumer(JsonWebsocketConsumer):
                 self.scope['user'],
                 self.chat_id,
                 message,
+                session=self.scope.get('session'),
             )
         except PermissionError:
             self.send_json({
@@ -203,7 +208,7 @@ class ChatNotificationsConsumer(JsonWebsocketConsumer):
 
         from .services import get_chat_access
         self.notification_groups = [f"chat_notifications_user_{user.pk}"]
-        if get_chat_access(user)['es_global']:
+        if get_chat_access(user, session=self.scope.get('session'))['es_global']:
             self.notification_groups.append("chat_notifications_global")
         for group in self.notification_groups:
             async_to_sync(self.channel_layer.group_add)(group, self.channel_name)

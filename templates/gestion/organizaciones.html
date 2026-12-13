@@ -36,11 +36,7 @@
             <span>Nueva Organización</span>
           </button>
         {% else %}
-          <button type="button" disabled title="Selecciona una delegación activa para registrar una nueva organización"
-                  class="px-5 py-2.5 bg-slate-100 text-slate-400 border border-slate-200 text-xs font-extrabold rounded-full cursor-not-allowed flex items-center gap-2">
-            <i data-lucide="plus-circle" class="w-4 h-4"></i>
-            <span>Nueva Organización (Elige Delegación)</span>
-          </button>
+          {% include "gestion/includes/alerta_delegacion_requerida.html" %}
         {% endif %}
       {% endif %}
     </div>

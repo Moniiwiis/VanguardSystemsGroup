@@ -12,6 +12,7 @@ urlpatterns = [
     path("message-action/", views.message_action, name="message_action"),
     path("contacts/", views.contacts_feed, name="contacts"),
     path("contacts/<int:contact_id>/preference/", views.contact_preference, name="contact_preference"),
+    path("audit-mode/", views.toggle_audit_mode, name="audit_mode"),
     path("unread/", views.unread_count, name="unread"),
     path("read/", views.mark_read, name="mark_read"),
 ]

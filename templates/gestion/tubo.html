@@ -13,9 +13,8 @@
         <span class="text-slate-300">/</span>
         <span class="text-[#C41230]">Tubo de Compromiso</span>
       </div>
-      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
-        <i data-lucide="git-pull-request" class="w-6 h-6 text-[#C41230] shrink-0"></i>
-        <span>Tubo de Compromiso</span>
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">
+        Tubo de Compromiso
       </h1>
       <p class="text-xs text-slate-500 max-w-2xl leading-relaxed">
         Seguimiento de compromisos territoriales originados desde <strong>Atenciones Ciudadanas</strong> o directamente como <strong>Compromisos Sectoriales</strong>. <em>"En el tubo va todo compromiso a futuro".</em>
@@ -38,12 +37,6 @@
         <i data-lucide="map-pin-plus" class="w-4 h-4"></i>
         <span>Nuevo Compromiso Sectorial</span>
       </button>
-      {% else %}
-      <button type="button" disabled title="Selecciona una delegación activa para registrar un compromiso sectorial"
-              class="px-5 py-2.5 rounded-full text-xs font-extrabold bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed flex items-center gap-2">
-        <i data-lucide="map-pin-plus" class="w-4 h-4"></i>
-        <span>Nuevo Compromiso Sectorial (Elige Delegación)</span>
-      </button>
       {% endif %}
       {% if delegacion_activa %}
       <a href="{% url 'gestion_atenciones' %}?abrir_tubo=1"
@@ -51,12 +44,9 @@
         <i data-lucide="plus-circle" class="w-4 h-4"></i>
         <span>Nueva Atención al Tubo</span>
       </a>
-      {% else %}
-      <button type="button" disabled title="Selecciona una delegación activa para registrar una nueva atención al tubo"
-              class="px-5 py-2.5 rounded-full text-xs font-extrabold bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed flex items-center gap-2">
-        <i data-lucide="plus-circle" class="w-4 h-4"></i>
-        <span>Nueva Atención al Tubo (Elige Delegación)</span>
-      </button>
+      {% endif %}
+      {% if not puede_crear_compromiso_sector or not delegacion_activa %}
+        {% include "gestion/includes/alerta_delegacion_requerida.html" %}
       {% endif %}
       {% endif %}
     </div>
@@ -214,6 +204,7 @@
         </span>
       </a>
 
+      {% if puede_ver_colaboradores %}
       <a href="?tab=colaboradores&vista={{ vista }}{% if q_colab %}&q_colab={{ q_colab }}{% endif %}{% if filtro_cumplimiento %}&cumplimiento={{ filtro_cumplimiento }}{% endif %}{% if orden_colab %}&orden_colab={{ orden_colab }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
          class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'colaboradores' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
         <i data-lucide="users" class="w-4 h-4"></i>
@@ -222,6 +213,7 @@
           {{ colaboradores_total_count }}
         </span>
       </a>
+      {% endif %}
     </div>
 
     {% if tab == 'requerimientos' %}
@@ -301,11 +293,11 @@
         <select name="estado" onchange="this.form.submit()"
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
           <option value="">Estado: Todos</option>
-          <option value="Registrada" {% if filtro_estado == 'Registrada' %}selected{% endif %}>Ingresado (Registrada)</option>
+          <option value="Registrada" {% if filtro_estado == 'Registrada' %}selected{% endif %}>Ingresado</option>
           <option value="Pendiente" {% if filtro_estado == 'Pendiente' %}selected{% endif %}>Pendiente</option>
           <option value="En proceso" {% if filtro_estado == 'En proceso' %}selected{% endif %}>En Proceso</option>
           <option value="Vencida" {% if filtro_estado == 'Vencida' %}selected{% endif %}>Vencida</option>
-          <option value="Resuelta" {% if filtro_estado == 'Resuelta' %}selected{% endif %}>Realizado (Resuelta)</option>
+          <option value="Resuelta" {% if filtro_estado == 'Resuelta' %}selected{% endif %}>Realizado</option>
           <option value="Cancelada" {% if filtro_estado == 'Cancelada' %}selected{% endif %}>Cancelada</option>
         </select>
 
@@ -336,9 +328,9 @@
     </div>
 
     {% if vista == 'canvas' %}
-    <!-- Vista Canvas (Kanban 5 Columnas estilo Tubo de Compromiso) -->
+    <!-- Vista Canvas (Kanban 4 Columnas estilo Tubo de Compromiso) -->
     <div class="bg-slate-50/70 rounded-2xl border border-slate-200 p-4 sm:p-5">
-      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 items-start">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
 
         <!-- COLUMNA 1: 1. INGRESADOS -->
         <div class="tubo-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
@@ -657,112 +649,12 @@
           {% endfor %}
         </div>
 
-        <!-- COLUMNA 4: 4. VENCIDAS (asignado automáticamente por sistema) -->
-        <div class="tubo-kanban-col bg-rose-50/60 rounded-2xl border border-rose-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
-             data-target-estado="Vencida"
-             {% if not permisos.es_consultor %}ondragover="tuboAllowDrop(event)" ondragleave="tuboDragLeave(event)" ondrop="tuboBloqueadoVencida(event)"{% endif %}>
-          <div class="flex items-center justify-between px-1 pb-2 border-b border-rose-200/80">
-            <span class="text-xs font-extrabold uppercase tracking-wider text-rose-800">4. VENCIDAS</span>
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-rose-800 border border-rose-200 shadow-2xs">{{ canvas_vencidas|length }}</span>
-          </div>
-          {% for at in canvas_vencidas %}
-          <div class="tubo-kanban-card bg-white rounded-xl border border-rose-200 border-l-4 border-l-rose-600 p-3.5 shadow-xs hover:shadow-md transition-all space-y-2 {% if not permisos.es_consultor %}cursor-grab active:cursor-grabbing{% endif %}"
-               {% if not permisos.es_consultor %}draggable="true" ondragstart="tuboDragStart(event, this.dataset.urlEstado)"{% endif %}
-               data-url-estado="{{ at.url_cambiar_estado }}"
-               data-item-tipo="{{ at.item_tipo }}"
-               data-atencion-id="{{ at.id }}">
-            {% if at.actividad %}
-              <div id="evidencias-tubo-{{ at.item_tipo }}-{{ at.id }}" class="hidden">
-                {% for evidencia in at.actividad.evidencias.all %}
-                  <div class="evidence-item flex items-center justify-between gap-2 p-1.5 rounded-lg border border-slate-100 bg-slate-50/70" data-momento="{{ evidencia.momento }}">
-                    <div class="flex items-center gap-1.5">
-                      {% if evidencia.momento == 'antes' %}
-                        <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">Antes</span>
-                      {% else %}
-                        <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">Después</span>
-                      {% endif %}
-                      {% if evidencia.imagen %}
-                        <a href="{{ evidencia.imagen.url }}" data-momento="{{ evidencia.momento }}" data-titulo="Evidencia {{ evidencia.get_momento_display }} ({{ at.codigo_atencion }})" class="visor-evidencia text-[#C41230] font-bold hover:underline flex items-center gap-1">
-                          <i data-lucide="image" class="w-3 h-3"></i><span>Ver imagen</span>
-                        </a>
-                      {% endif %}
-                      {% if evidencia.archivo %}
-                        <a href="{{ evidencia.archivo.url }}" data-momento="{{ evidencia.momento }}" data-titulo="Evidencia {{ evidencia.get_momento_display }} ({{ at.codigo_atencion }})" class="visor-evidencia text-[#C41230] font-bold hover:underline flex items-center gap-1">
-                          <i data-lucide="file-text" class="w-3 h-3"></i><span>Ver archivo</span>
-                        </a>
-                      {% endif %}
-                    </div>
-                  </div>
-                {% endfor %}
-              </div>
-            {% endif %}
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-mono text-[11px] font-extrabold text-rose-700">{{ at.codigo_tubo }}</span>
-              <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-mono text-[10px] font-extrabold">{{ at.codigo_atencion }}</span>
-            </div>
-            {% if at.trimestre_label %}<div class="text-[10px] font-bold text-slate-500">{{ at.trimestre_label }}{% if at.periodo_nombre %} · {{ at.periodo_nombre }}{% endif %}</div>{% endif %}
-            <p class="text-xs font-extrabold text-slate-900 leading-snug line-clamp-3">{{ at.descripcion }}</p>
-            <div class="text-[11px] text-slate-600 space-y-0.5">
-              <div><strong class="text-slate-700">Solicitante:</strong> {{ at.solicitante }}{% if at.organizacion %} <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200">{{ at.organizacion.tipo_organizacion }}</span>{% endif %}</div>
-              <div class="pt-0.5">{% include "gestion/includes/delegacion_cell.html" with nombre=at.delegacion.nombre sub=at.territorio_sub fallback="—" %}</div>
-              {% if at.area_apoyo %}<div><strong class="text-slate-700">Apoyo:</strong> <span class="text-blue-700 font-semibold">{{ at.area_apoyo }}</span></div>{% endif %}
-              {% if at.fecha_compromiso %}<div><strong class="text-rose-700">Venció:</strong> <span class="font-mono font-bold text-rose-700">{{ at.fecha_compromiso|date:"d/m/Y" }}</span></div>{% endif %}
-            </div>
-            <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-              <span class="text-[10px] text-slate-500 font-medium leading-tight">
-                Responsable: <strong class="text-slate-700">{{ at.responsable_nombre }}</strong>
-              </span>
-              <button type="button"
-                      onclick="verDetalleAtencionBtn(this, false)"
-                      data-id="{{ at.id }}"
-                      data-es-atencion="{{ at.es_atencion|yesno:'1,0' }}"
-                      data-codigotubo="{{ at.codigo_tubo }}"
-                      data-codigo="{{ at.codigo_atencion }}"
-                      data-solicitante="{{ at.solicitante }}"
-                      data-telefono="{{ at.telefono|default:'' }}"
-                      data-delegacion="{{ at.delegacion.nombre|default:'' }}"
-                      data-sector="{{ at.territorio_sub|default:'' }}"
-                      data-tipo="{{ at.tipo_nombre }}"
-                      data-sub="{{ at.sub_nombre }}"
-                      data-descripcion="{{ at.descripcion }}"
-                      data-resp="{{ at.responsable_nombre }}"
-                      data-creador="{{ at.creado_por_nombre }}"
-                      data-fecha="{{ at.created_at|date:'d/m/Y H:i' }}"
-                      data-estado="{{ at.estado }}"
-                      data-evicod="{{ at.evidencia_codigo }}"
-                      data-eviestado="{{ at.estado_evidencia }}"
-                      data-respid="{{ at.usuario_responsable_id|default:'' }}"
-                      data-resprol="{{ at.responsable_rol }}"
-                      data-delid="{{ at.delegacion_id|default:'' }}"
-                      data-vatubo="{{ at.va_a_tubo|yesno:'1,0' }}"
-                      data-fechacomp="{{ at.fecha_compromiso|date:'Y-m-d'|default:'' }}"
-                      data-areaapoyo="{{ at.area_apoyo|default:'' }}"
-                      data-avanceobs="{{ at.avance_observaciones|default:'' }}"
-                      data-itemid="{{ at.item_id|default:'' }}"
-                      data-itemnombre="{{ at.item_nombre|default:'' }}"
-                      data-sectorid="{{ at.sector_id|default:'' }}"
-                      data-origen="{{ at.origen|default:'INT' }}"
-                      data-itemtipo="{{ at.item_tipo }}"
-                      data-urleditar="{{ at.url_editar }}"
-                      data-urlsubirevidencia="{{ at.url_subir_evidencia }}"
-                      data-urlvalidarevidencia="{{ at.url_validar_evidencia }}"
-                      data-urleliminar="{{ at.url_eliminar|default:'' }}"
-                      class="text-[11px] font-extrabold text-[#C41230] hover:underline px-1">
-                Ver
-              </button>
-            </div>
-          </div>
-          {% empty %}
-          <div class="py-8 text-center text-[11px] text-rose-400 font-medium">Sin requerimientos vencidos</div>
-          {% endfor %}
-        </div>
-
-        <!-- COLUMNA 5: 5. REALIZADOS (solo vía aprobación de evidencia) -->
+        <!-- COLUMNA 4: 4. REALIZADOS (solo vía aprobación de evidencia) -->
         <div class="tubo-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
              data-target-estado="Resuelta"
              {% if not permisos.es_consultor %}ondragover="tuboAllowDrop(event)" ondragleave="tuboDragLeave(event)" ondrop="tuboBloqueadoResuelta(event)"{% endif %}>
           <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-200/80">
-            <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-700">5. REALIZADOS</span>
+            <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-700">4. REALIZADOS</span>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-emerald-700 border border-emerald-200 shadow-2xs">{{ canvas_realizados|length }}</span>
           </div>
           {% for at in canvas_realizados %}
@@ -1027,31 +919,7 @@
 
             <!-- Estatus -->
             <td class="py-2.5 px-2 text-center whitespace-nowrap">
-              {% if at.estado == 'Resuelta' or at.estado == 'Realizado' %}
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> REALIZADO
-                </span>
-              {% elif at.estado == 'En proceso' %}
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
-                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> EN PROCESO
-                </span>
-              {% elif at.estado == 'Pendiente' %}
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-orange-50 text-orange-700 border border-orange-200">
-                  <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span> PENDIENTE
-                </span>
-              {% elif at.estado == 'Vencida' %}
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
-                  <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span> VENCIDA
-                </span>
-              {% elif at.estado == 'Cancelada' %}
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
-                  <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> CANCELADA
-                </span>
-              {% else %}
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
-                  <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> INGRESADO
-                </span>
-              {% endif %}
+              {% include "gestion/includes/estado_tubo_badge.html" with estado=at.estado %}
             </td>
 
             <!-- Acciones -->
@@ -1215,7 +1083,7 @@
   {% endif %}
 
   <!-- PESTAÑA 2: Resumen Completo por Colaborador con Búsqueda, Filtros y Paginador -->
-  {% if tab == 'colaboradores' %}
+  {% if tab == 'colaboradores' and puede_ver_colaboradores %}
   <div class="space-y-4">
     <!-- Encabezado de Sección (Unificado) -->
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -1589,12 +1457,12 @@
           <label for="at-edit-estado" class="block text-slate-700">Estado de la Atención <span class="text-[#C41230]">*</span></label>
           <select id="at-edit-estado" name="estado" required
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-[#C41230] focus:outline-none">
-            <option value="Registrada">Registrada (Ingresada)</option>
+            <option value="Registrada">Ingresado</option>
             <option value="Pendiente">Pendiente (A la espera de gestión / período vigente)</option>
-            <option value="En proceso">En proceso (En gestión territorial)</option>
+            <option value="En proceso">En Proceso (En gestión territorial)</option>
             <option value="Cancelada">Cancelada</option>
           </select>
-          <p class="text-[10px] text-slate-400">Los estados <strong>Resuelta</strong> y <strong>Vencida</strong> son asignados automáticamente por el sistema.</p>
+          <p class="text-[10px] text-slate-400">Los estados <strong>Realizado</strong> y <strong>Vencida</strong> son asignados automáticamente por el sistema.</p>
         </div>
       </div>
 
@@ -1909,12 +1777,12 @@
           <label for="sec-edit-estado" class="block text-slate-700">Estado del Compromiso <span class="text-[#C41230]">*</span></label>
           <select id="sec-edit-estado" name="estado" required
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-[#C41230] focus:outline-none">
-            <option value="Registrada">Registrada (Ingresada)</option>
+            <option value="Registrada">Ingresado</option>
             <option value="Pendiente">Pendiente (Período vigente)</option>
-            <option value="En proceso">En proceso (En gestión territorial)</option>
+            <option value="En proceso">En Proceso (En gestión territorial)</option>
             <option value="Cancelada">Cancelada</option>
           </select>
-          <p class="text-[10px] text-slate-400">Los estados <strong>Resuelta</strong> y <strong>Vencida</strong> son asignados automáticamente por el sistema.</p>
+          <p class="text-[10px] text-slate-400">Los estados <strong>Realizado</strong> y <strong>Vencida</strong> son asignados automáticamente por el sistema.</p>
         </div>
         <div class="space-y-1">
           <label for="sec-edit-item" class="block text-slate-700">Ítem asociado</label>
