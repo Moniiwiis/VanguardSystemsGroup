@@ -59,6 +59,13 @@ class LoginAndRecoveryTests(TestCase):
 
             self.assertEqual(response.status_code, 302)
 
+    def test_login_password_uses_hold_to_reveal_eye_icon(self):
+        login_page = self.client.get(reverse('login'))
+        self.assertEqual(login_page.status_code, 200)
+        self.assertContains(login_page, 'id="toggle-login-pass"')
+        self.assertContains(login_page, 'data-lucide="eye"')
+        self.assertNotContains(login_page, '>Mostrar<')
+
     def test_recovery_sends_code_only_to_registered_email(self):
         response = self.client.post(reverse('recuperar_contrasena'), {
             'email': 'FUNCIONARIO@example.test',
@@ -6085,6 +6092,147 @@ class PlanillaReportesYPermisosTests(TestCase):
         self.assertTrue(r_move.json()['ok'])
         at1.refresh_from_db()
         self.assertEqual(at1.estado, 'Pendiente')
+
+    def test_importacion_masiva_excel_modulos_principales_y_permisos(self):
+        import io
+        import openpyxl
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from activities.models import AtencionCiudadana, OrganizacionComunitaria, Vecino
+        from agenda.models import CompromisoAgenda
+        from cartas.models import Carta
+        from configuration.models import SubAtencion, TipoAtencion
+        from configuration.planilla import ensure_fixed_items
+
+        ensure_fixed_items()
+        tipo = TipoAtencion.objects.create(nombre='Social Imp', estado='Activo')
+        SubAtencion.objects.create(nombre='Ayuda social Imp', tipo_atencion=tipo, estado='Activa')
+
+        def _make_xlsx(headers, rows):
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.append(headers)
+            for row in rows:
+                ws.append(row)
+            buf = io.BytesIO()
+            wb.save(buf)
+            wb.close()
+            buf.seek(0)
+            return SimpleUploadedFile(
+                'carga.xlsx',
+                buf.read(),
+                content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            )
+
+        # 1. Consultor y Operador NO ven Importar Excel ni pueden importar (solo Delegado, Coordinador y Administrador)
+        for user_sin_permiso in (self.u_cons1, self.u_op1):
+            self.client.force_login(user_sin_permiso)
+            for uname in ('gestion_atenciones', 'gestion_tubo', 'cartas_listado', 'gestion_organizaciones', 'gestion_vecinos'):
+                r_no = self.client.get(reverse(uname))
+                self.assertEqual(r_no.status_code, 200)
+                self.assertNotContains(r_no, 'Importar Excel')
+
+            r_no_imp = self.client.post(
+                reverse('gestion_importar_excel', args=['vecinos']),
+                {'archivo_excel': _make_xlsx(['RUT', 'Nombre Completo', 'Dirección'], [['12.345.678-5', 'Test', 'Calle 1']])},
+            )
+            self.assertRedirects(r_no_imp, reverse('gestion_vecinos'))
+            self.assertFalse(Vecino.objects.filter(nombre='Test').exists())
+
+        # 2. Delegado Municipal (y Coordinador/Admin): ve botón, descarga plantillas e importa en los 5 módulos
+        self.client.force_login(self.u_coord)
+        self.assertContains(self.client.get(reverse('gestion_vecinos')), 'Importar Excel')
+
+        self.client.force_login(self.u_del1)
+        for mod, uname in (
+            ('atenciones', 'gestion_atenciones'),
+            ('tubo', 'gestion_tubo'),
+            ('cartas', 'cartas_listado'),
+            ('organizaciones', 'gestion_organizaciones'),
+            ('vecinos', 'gestion_vecinos'),
+        ):
+            r_page = self.client.get(reverse(uname))
+            self.assertContains(r_page, 'Importar Excel')
+            r_tpl = self.client.get(reverse('gestion_importar_plantilla_excel', args=[mod]))
+            self.assertEqual(r_tpl.status_code, 200)
+            self.assertIn('spreadsheetml', r_tpl['Content-Type'])
+
+        # Importar Vecinos (1 válido + 1 RUT inválido rechazado)
+        r_vec = self.client.post(
+            reverse('gestion_importar_excel', args=['vecinos']),
+            {
+                'archivo_excel': _make_xlsx(
+                    ['RUT', 'Nombre Completo', 'Dirección', 'Teléfono', 'Correo'],
+                    [
+                        ['12.345.678-5', 'Vecino Excel Uno', 'Av. Balmaceda 900', '+56987654321', 'vec.excel1@vecino.cl'],
+                        ['11.111.111-2', 'RUT Malo', 'Calle Falsa 123', '', ''],
+                    ],
+                )
+            },
+        )
+        self.assertRedirects(r_vec, reverse('gestion_vecinos'))
+        self.assertTrue(Vecino.objects.filter(nombre='Vecino Excel Uno', delegacion=self.del1).exists())
+        self.assertFalse(Vecino.objects.filter(nombre='RUT Malo').exists())
+
+        # Importar Organizaciones
+        r_org = self.client.post(
+            reverse('gestion_importar_excel', args=['organizaciones']),
+            {
+                'archivo_excel': _make_xlsx(
+                    ['Nombre', 'Tipo', 'Domicilio Legal', 'Socios Activos'],
+                    [['JJVV Importada Excel', 'Junta de Vecinos', 'Calle Prat 100', 35]],
+                )
+            },
+        )
+        self.assertRedirects(r_org, reverse('gestion_organizaciones'))
+        self.assertTrue(OrganizacionComunitaria.objects.filter(nombre='JJVV Importada Excel', delegacion=self.del1).exists())
+
+        # Importar Atenciones
+        r_atn = self.client.post(
+            reverse('gestion_importar_excel', args=['atenciones']),
+            {
+                'archivo_excel': _make_xlsx(
+                    ['Solicitante', 'RUT', 'Ítem', 'Descripción', 'Estado'],
+                    [['Vecino Excel Uno', '12.345.678-5', 'IT001', 'Atención importada Excel', 'Pendiente']],
+                )
+            },
+        )
+        self.assertRedirects(r_atn, reverse('gestion_atenciones'))
+        self.assertTrue(AtencionCiudadana.objects.filter(descripcion='Atención importada Excel', delegacion=self.del1, va_a_tubo=False).exists())
+
+        # Importar Tubo (1 Atención al Tubo + 1 Compromiso Sectorial solo delegación)
+        f_fut = (timezone.localdate() + datetime.timedelta(days=10)).isoformat()
+        r_tub = self.client.post(
+            reverse('gestion_importar_excel', args=['tubo']),
+            {
+                'archivo_excel': _make_xlsx(
+                    ['Tipo Registro', 'Solicitante', 'Ítem', 'Descripción', 'Fecha Compromiso', 'Área Apoyo'],
+                    [
+                        ['Atención al Tubo', 'Vecino Excel Uno', 'IT006', 'Luminaria importada al Tubo', f_fut, 'Obras'],
+                        ['Compromiso Sectorial', 'JJVV Ignorada', 'IT005', 'Compromiso sectorial importado', f_fut, 'Aseo'],
+                    ],
+                )
+            },
+        )
+        self.assertRedirects(r_tub, reverse('gestion_tubo'))
+        self.assertTrue(AtencionCiudadana.objects.filter(descripcion='Luminaria importada al Tubo', va_a_tubo=True, delegacion=self.del1).exists())
+        comp_imp = CompromisoAgenda.objects.filter(observacion='Compromiso sectorial importado', delegacion=self.del1).first()
+        self.assertIsNotNone(comp_imp)
+        self.assertIsNone(comp_imp.organizacion)
+        self.assertEqual(comp_imp.solicitante, self.del1.nombre)
+
+        # Importar Cartas
+        r_car = self.client.post(
+            reverse('gestion_importar_excel', args=['cartas']),
+            {
+                'archivo_excel': _make_xlsx(
+                    ['Fecha', 'N° Carta', 'Para', 'Remite', 'Actividad o Tema', 'Estado'],
+                    [[timezone.localdate().isoformat(), 'IMP-2026-01', 'Alcaldesa', 'JJVV Centro', 'Tema importado Excel', 'EN PROCESO']],
+                )
+            },
+        )
+        self.assertRedirects(r_car, reverse('cartas_listado'))
+        self.assertTrue(Carta.objects.filter(numero='IMP-2026-01', delegacion=self.del1).exists())
+
 
 
 

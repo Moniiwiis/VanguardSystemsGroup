@@ -199,3 +199,119 @@ class MobileApiV1Tests(TestCase):
         del_resp = self.client.delete(f"/api/v1/tubo/sector/{comp_id}/eliminar/", **headers)
         self.assertEqual(del_resp.status_code, 200, del_resp.content)
         self.assertTrue(del_resp.json()["ok"])
+
+    def test_password_recovery_flow(self):
+        from django.core import mail
+        from django.test import override_settings
+        import re
+
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            r1 = self.client.post(
+                "/api/v1/auth/recuperar-contrasena/",
+                data=json.dumps({"email": "admin_mobile@example.com"}),
+                content_type="application/json",
+            )
+            self.assertEqual(r1.status_code, 200, r1.content)
+            body1 = r1.json()
+            self.assertTrue(body1["ok"])
+            self.assertEqual(len(mail.outbox), 1)
+            match = re.search(r"(\d{6})", mail.outbox[0].body)
+            self.assertIsNotNone(match)
+            code = match.group(1)
+
+            # Código incorrecto
+            r_bad = self.client.post(
+                "/api/v1/auth/validar-codigo/",
+                data=json.dumps({"recovery_token": body1["recovery_token"], "codigo": "000000" if code != "000000" else "999999"}),
+                content_type="application/json",
+            )
+            self.assertEqual(r_bad.status_code, 400)
+
+            # Código correcto
+            r2 = self.client.post(
+                "/api/v1/auth/validar-codigo/",
+                data=json.dumps({"recovery_token": body1["recovery_token"], "codigo": code}),
+                content_type="application/json",
+            )
+            self.assertEqual(r2.status_code, 200, r2.content)
+            reset_token = r2.json()["reset_token"]
+
+            # Nueva contraseña
+            r3 = self.client.post(
+                "/api/v1/auth/nueva-contrasena/",
+                data=json.dumps(
+                    {
+                        "reset_token": reset_token,
+                        "nueva_contrasena": "NuevaPassword123!",
+                        "confirmar_contrasena": "NuevaPassword123!",
+                    }
+                ),
+                content_type="application/json",
+            )
+            self.assertEqual(r3.status_code, 200, r3.content)
+            self.assertTrue(r3.json()["ok"])
+
+            # Login con la nueva contraseña
+            r_login = self.client.post(
+                "/api/v1/auth/login/",
+                data=json.dumps({"username": "admin_mobile", "password": "NuevaPassword123!"}),
+                content_type="application/json",
+            )
+            self.assertEqual(r_login.status_code, 200, r_login.content)
+
+    def test_profile_update_photo_and_password(self):
+        token, user_data = self._login()
+        self.assertEqual(user_data["primer_nombre"], "Ana")
+        self.assertEqual(user_data["apellido_paterno"], "Pérez")
+
+        headers = {"HTTP_AUTHORIZATION": f"Bearer {token}"}
+
+        # 1. Actualizar correo y teléfono
+        r_datos = self.client.post(
+            "/api/v1/auth/perfil/datos/",
+            data=json.dumps({"email": "ana.perez@laserena.cl", "telefono": "+56 9 8765 4321"}),
+            content_type="application/json",
+            **headers,
+        )
+        self.assertEqual(r_datos.status_code, 200, r_datos.content)
+        self.assertEqual(r_datos.json()["user"]["email"], "ana.perez@laserena.cl")
+        self.assertIn("8765", r_datos.json()["user"]["telefono"])
+
+        # 2. Subir foto de perfil
+        r_foto = self.client.post(
+            "/api/v1/auth/perfil/foto/",
+            data={"foto": _make_test_image("perfil.png")},
+            **headers,
+        )
+        self.assertEqual(r_foto.status_code, 200, r_foto.content)
+        self.assertTrue(bool(r_foto.json()["user"]["foto_url"]))
+
+        # 3. Cambiar contraseña (actual incorrecta falla, correcta funciona)
+        r_pw_bad = self.client.post(
+            "/api/v1/auth/perfil/password/",
+            data=json.dumps(
+                {
+                    "password_actual": "Incorrecta99!",
+                    "password_nueva": "SeguraNueva123!",
+                    "password_confirmacion": "SeguraNueva123!",
+                }
+            ),
+            content_type="application/json",
+            **headers,
+        )
+        self.assertEqual(r_pw_bad.status_code, 400)
+
+        r_pw_ok = self.client.post(
+            "/api/v1/auth/perfil/password/",
+            data=json.dumps(
+                {
+                    "password_actual": "Password123!",
+                    "password_nueva": "SeguraNueva123!",
+                    "password_confirmacion": "SeguraNueva123!",
+                }
+            ),
+            content_type="application/json",
+            **headers,
+        )
+        self.assertEqual(r_pw_ok.status_code, 200, r_pw_ok.content)
+        self.assertTrue(r_pw_ok.json()["ok"])

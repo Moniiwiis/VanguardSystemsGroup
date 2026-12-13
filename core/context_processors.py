@@ -89,6 +89,7 @@ def global_context(request):
         'puede_eliminar': es_admin or es_coordinador or es_delegado,
         'puede_ingresar_atencion': not (es_consultor or es_cliente),
         'puede_cambiar_estado_atencion': not (es_consultor or es_cliente),
+        'puede_importar_excel': es_admin or es_coordinador or es_delegado,
         # Módulos permitidos en el menú lateral:
         'ver_inicio': not es_cliente,
         'ver_delegaciones': es_admin,

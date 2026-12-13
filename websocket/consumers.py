@@ -188,11 +188,15 @@ class TechnicalSupportConsumer(JsonWebsocketConsumer):
             return
         from .services import publish_support_message
         try:
-            publish_support_message(self.scope['user'], message)
-        except PermissionError:
+            publish_support_message(
+                self.scope['user'],
+                message,
+                session=self.scope.get('session'),
+            )
+        except PermissionError as exc:
             self.send_json({
                 'type': 'support_error',
-                'message': 'No tienes permiso para usar Soporte Técnico.',
+                'message': str(exc) or 'No tienes permiso para usar Soporte Técnico.',
             })
 
     def support_event(self, event):

@@ -188,7 +188,25 @@ def chat_room(request):
             mark_chat_messages_read(request.user, conversation_id, actor_access=access)
         initial_messages = get_recent_chat_messages(conversation_id, request.user, actor_access=access)
 
-    can_send_message = bool(
+    prev_date_iso = None
+    for msg in initial_messages:
+        msg_date_iso = msg.get('date_iso') or ''
+        msg['show_day_notice'] = bool(not support_channel and msg_date_iso and msg_date_iso != prev_date_iso)
+        if msg_date_iso:
+            prev_date_iso = msg_date_iso
+
+    hoy = timezone.localdate()
+    hoy_iso = hoy.isoformat()
+    hoy_fecha_display = hoy.strftime('%d/%m/%Y')
+    last_msg_date_iso = initial_messages[-1].get('date_iso', '') if initial_messages else ''
+    show_today_notice_after = bool(
+        conversation_id
+        and not support_channel
+        and initial_messages
+        and last_msg_date_iso != hoy_iso
+    )
+
+    can_render_send_bar = bool(
         support_channel
         or (
             conversation_id
@@ -197,6 +215,7 @@ def chat_room(request):
             and can_contact_user(request.user, direct_contact, actor_access=access)
         )
     )
+    can_send_message = bool(can_render_send_bar and not access['audit_enabled'])
     cargos_filtro = Rol.objects.filter(estado='Activo').exclude(nombre_rol__icontains='cliente').order_by('nombre_rol')
     can_filter_delegaciones = access['es_admin'] or access['es_global']
     delegaciones_filtro = Delegacion.objects.filter(estado='Activa').order_by('id') if can_filter_delegaciones else []
@@ -235,7 +254,13 @@ def chat_room(request):
         'cargos_filtro': cargos_filtro,
         'delegaciones_filtro': delegaciones_filtro,
         'delegacion_seleccionada_chat': delegacion_seleccionada_chat,
+        'can_render_send_bar': can_render_send_bar,
         'can_send_message': can_send_message,
+        'audit_blocked_send': bool(access['audit_enabled']),
+        'hoy_iso': hoy_iso,
+        'hoy_fecha_display': hoy_fecha_display,
+        'last_msg_date_iso': last_msg_date_iso,
+        'show_today_notice_after': show_today_notice_after,
         'chat_widget_mode': request.GET.get('widget') == '1',
         'message_action_url': reverse('websocket:message_action'),
         'contact_preference_url': reverse('websocket:contact_preference', args=[0]),
@@ -249,6 +274,11 @@ def send_message(request):
     access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
+    if access['audit_enabled']:
+        return JsonResponse(
+            {'error': 'El envío de mensajes está deshabilitado mientras el Modo Supervisión esté activo.'},
+            status=403,
+        )
 
     conversation_id = request.POST.get(
         'chat_id',
@@ -298,9 +328,15 @@ def support_messages_feed(request):
 def support_send_message(request):
     if not can_access_support_channel(request.user):
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
+    access = get_chat_access(request.user, session=request.session)
+    if access['audit_enabled']:
+        return JsonResponse(
+            {'error': 'El envío de mensajes está deshabilitado mientras el Modo Supervisión esté activo.'},
+            status=403,
+        )
     message = request.POST.get('message', '')
     try:
-        payload = publish_support_message(request.user, message)
+        payload = publish_support_message(request.user, message, actor_access=access)
     except ValueError as error:
         return JsonResponse({'error': str(error)}, status=400)
     except PermissionError as error:
@@ -447,6 +483,7 @@ def contacts_feed(request):
             if other_id not in last_msg_by_contact:
                 last_msg_by_contact[other_id] = {
                     'message': msg.message,
+                    'date': timezone.localtime(msg.created_at).strftime('%d/%m/%Y'),
                     'time': timezone.localtime(msg.created_at).strftime('%H:%M'),
                     'ts': msg.created_at.timestamp(),
                     'sender_id': msg.sender_id,
@@ -479,6 +516,7 @@ def contacts_feed(request):
             'display_name': display_names.get(contact.user_id, ''),
             'has_messages': bool(last_info),
             'last_message': last_info['message'] if last_info else '',
+            'last_date': last_info['date'] if last_info else '',
             'last_time': last_info['time'] if last_info else '',
             'last_ts': last_info['ts'] if last_info else 0,
         })

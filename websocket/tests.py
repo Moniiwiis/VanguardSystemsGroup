@@ -1,9 +1,12 @@
+from datetime import timedelta
+
 from asgiref.sync import async_to_sync, sync_to_async
 from channels.testing import WebsocketCommunicator
 from config.asgi import application
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from accounts.models import Delegacion, Funcionario, FuncionarioRol, Rol, Sector
 from .models import ChatMessage, TechnicalSupportMessage
 from .services import (
@@ -578,21 +581,44 @@ class PrivateChatTests(TestCase):
         coord_user = self.create_employee(
             'coord_sender',
             '7.777.777-7',
-            None,
+            self.centro,
             self.coordinator_role,
             first_name='Coordinador',
         )
         self.client.force_login(coord_user)
         self.client.post(reverse('websocket:audit_mode'), {'enabled': 'true'})
-        conversation_id = build_direct_room_id(coord_user.pk, self.sur_worker.pk)
+        conversation_sur = build_direct_room_id(coord_user.pk, self.sur_worker.pk)
+        conversation_centro = build_direct_room_id(coord_user.pk, self.trabajador.pk)
+
+        # Con Modo Supervisión activo, puede abrir el chat de cualquier usuario pero con barra de envío deshabilitada y backend bloqueado
+        audit_page = self.client.get(reverse('websocket:chat_index'), {'contact': self.sur_worker.pk})
+        self.assertEqual(audit_page.status_code, 200)
+        self.assertContains(audit_page, 'id="audit-send-notice"')
+        self.assertTrue(audit_page.context['audit_blocked_send'])
+        self.assertFalse(audit_page.context['can_send_message'])
+
+        blocked_send = self.client.post(
+            reverse('websocket:send'),
+            {'chat_id': conversation_sur, 'message': 'Consulta privada'},
+        )
+        self.assertEqual(blocked_send.status_code, 403)
+        blocked_support = self.client.post(
+            reverse('websocket:support_send'),
+            {'message': 'Prueba soporte bloqueado'},
+        )
+        self.assertEqual(blocked_support.status_code, 403)
+        self.assertEqual(ChatMessage.objects.count(), 0)
+
+        # Al desactivar Modo Supervisión, el envío se habilita normalmente para sus chats permitidos
+        self.client.post(reverse('websocket:audit_mode'), {'enabled': 'false'})
         response = self.client.post(
             reverse('websocket:send'),
-            {'chat_id': conversation_id, 'message': 'Consulta privada'},
+            {'chat_id': conversation_centro, 'message': 'Consulta privada'},
         )
 
         self.assertEqual(response.status_code, 200)
         message = ChatMessage.objects.get()
-        self.assertEqual(message.recipient_id, self.sur_worker.pk)
+        self.assertEqual(message.recipient_id, self.trabajador.pk)
 
     def test_audit_enabled_filters_contacts_and_active_conversations_by_delegation(self):
         admin_user = self.create_employee(
@@ -982,3 +1008,42 @@ class PrivateChatTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertFalse(Rol.all_objects.filter(nombre_rol__iexact='Delegación Global').exists())
+
+    def test_chat_shows_message_date_and_daily_work_tool_supervision_notice(self):
+        self.client.force_login(self.trabajador)
+        # 1. Al iniciar una conversación vacía se muestra el aviso institucional del día actual
+        empty_page = self.client.get(reverse('websocket:chat_index'), {'contact': self.colega.pk})
+        self.assertEqual(empty_page.status_code, 200)
+        today_local = timezone.localdate()
+        self.assertContains(empty_page, 'Recuerde que este chat es una herramienta de trabajo institucional y las conversaciones pueden estar sujetas a supervisión.')
+        self.assertContains(empty_page, today_local.strftime('%d/%m/%Y'))
+
+        # 2. Dos mensajes del mismo día muestran fecha + hora y solo 1 aviso para ese día
+        yesterday = timezone.now() - timedelta(days=1)
+        yesterday_local = timezone.localtime(yesterday)
+        msg_ayer_1 = self.make_message(self.trabajador, self.colega, 'Primer mensaje de ayer')
+        msg_ayer_2 = self.make_message(self.colega, self.trabajador, 'Segundo mensaje de ayer')
+        ChatMessage.objects.filter(pk__in=[msg_ayer_1.pk, msg_ayer_2.pk]).update(created_at=yesterday)
+
+        page_with_gap = self.client.get(reverse('websocket:chat_index'), {'contact': self.colega.pk})
+        html_gap = page_with_gap.content.decode('utf-8')
+        self.assertIn(f"{yesterday_local.strftime('%d/%m/%Y')} · {yesterday_local.strftime('%H:%M')}", html_gap)
+        # Un aviso para el día de ayer y otro aviso al reabrir hoy por diferencia de >= 1 día
+        self.assertEqual(html_gap.count('class="day-supervision-notice'), 2)
+        self.assertIn(yesterday_local.strftime('%d/%m/%Y'), html_gap)
+        self.assertIn(today_local.strftime('%d/%m/%Y'), html_gap)
+
+        # 3. Al agregar un mensaje hoy, se muestra su fecha + hora y se mantienen 2 avisos (ayer y hoy)
+        self.make_message(self.trabajador, self.colega, 'Mensaje de hoy')
+        page_today = self.client.get(reverse('websocket:chat_index'), {'contact': self.colega.pk})
+        html_today = page_today.content.decode('utf-8')
+        self.assertEqual(html_today.count('class="day-supervision-notice'), 2)
+        messages_feed_resp = self.client.get(
+            reverse('websocket:messages'),
+            {'chat_id': build_direct_room_id(self.trabajador.pk, self.colega.pk)},
+        )
+        self.assertEqual(messages_feed_resp.status_code, 200)
+        self.assertEqual(
+            messages_feed_resp.json()['messages'][0]['date'],
+            yesterday_local.strftime('%d/%m/%Y'),
+        )

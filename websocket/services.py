@@ -97,6 +97,15 @@ def _support_delegation_label(user):
     )
 
 
+def _msg_timestamps(dt):
+    local_dt = timezone.localtime(dt)
+    return {
+        'date': local_dt.strftime('%d/%m/%Y'),
+        'date_iso': local_dt.strftime('%Y-%m-%d'),
+        'time': local_dt.strftime('%H:%M'),
+    }
+
+
 def get_recent_support_messages(query=''):
     messages = TechnicalSupportMessage.objects.select_related('sender')
     query = query.strip()
@@ -116,15 +125,18 @@ def get_recent_support_messages(query=''):
             'delegation': message.delegation_name,
             'username': f'{message.sender_name} - {message.delegation_name}',
             'message': message.message,
-            'time': timezone.localtime(message.created_at).strftime('%H:%M'),
+            **_msg_timestamps(message.created_at),
         }
         for message in messages.order_by('-created_at', '-id')[:200][::-1]
     ]
 
 
-def publish_support_message(user, message):
+def publish_support_message(user, message, session=None, actor_access=None):
     if not can_access_support_channel(user):
         raise PermissionError('No tienes permiso para usar Soporte Técnico.')
+    access = actor_access or get_chat_access(user, session=session)
+    if access['audit_enabled']:
+        raise PermissionError('El envío de mensajes está deshabilitado mientras el Modo Supervisión esté activo.')
     message = message.strip()
     if not 1 <= len(message) <= 300:
         raise ValueError('El mensaje debe tener entre 1 y 300 caracteres.')
@@ -145,7 +157,7 @@ def publish_support_message(user, message):
         'delegation': support_message.delegation_name,
         'username': f'{support_message.sender_name} - {support_message.delegation_name}',
         'message': support_message.message,
-        'time': timezone.localtime(support_message.created_at).strftime('%H:%M'),
+        **_msg_timestamps(support_message.created_at),
     }
     try:
         layer = get_channel_layer()
@@ -450,6 +462,7 @@ def get_active_conversations(filters=None):
             ),
             'last_message': latest.message,
             'last_sender': latest.sender.get_full_name() or latest.sender.username,
+            'last_date': timezone.localtime(latest.created_at).strftime('%d/%m/%Y'),
             'last_time': timezone.localtime(latest.created_at).strftime('%H:%M'),
             'unread_count': pair_messages.filter(leido=False).count(),
             'last_created_at': latest.created_at,
@@ -484,7 +497,7 @@ def get_recent_chat_messages(chat_id, user, session=None, actor_access=None):
             'message': message.message,
             'chat_id': chat_id,
             'conversation_id': chat_id,
-            'time': timezone.localtime(message.created_at).strftime('%H:%M'),
+            **_msg_timestamps(message.created_at),
         })
     return result
 
@@ -645,6 +658,8 @@ def register_realtime_crud_signals():
 
 def publish_chat_message(user, chat_id, message, session=None, actor_access=None):
     access = actor_access or get_chat_access(user, session=session)
+    if access['audit_enabled']:
+        raise PermissionError('El envío de mensajes está deshabilitado mientras el Modo Supervisión esté activo.')
     participants = parse_direct_room_id(chat_id)
     if not participants or user.pk not in participants or not resolve_chat_room(user, chat_id, session=session, actor_access=access):
         raise PermissionError('No tienes permiso para enviar mensajes en esta conversación.')
@@ -676,7 +691,7 @@ def publish_chat_message(user, chat_id, message, session=None, actor_access=None
         "message": message,
         "chat_id": chat_id,
         "conversation_id": chat_id,
-        "time": timezone.localtime(chat_message.created_at).strftime('%H:%M'),
+        **_msg_timestamps(chat_message.created_at),
     }
 
     try:

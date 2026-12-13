@@ -52,11 +52,16 @@
         <h2 class="text-lg font-extrabold text-slate-900">Listado de vecinos registrados</h2>
         <p class="text-xs text-slate-500 font-medium">Consulta, filtrado y administración del padrón territorial de vecinos</p>
       </div>
-      <a href="?q={{ q }}&estado={{ filtro_estado }}&orden={{ orden }}{% if delegacion_seleccionada and es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&export=excel"
-         class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
-        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
-        <span>Exportar a Excel</span>
-      </a>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        {% if permisos.puede_importar_excel %}
+          {% include "gestion/includes/btn_importar_excel.html" %}
+        {% endif %}
+        <a href="?q={{ q }}&estado={{ filtro_estado }}&orden={{ orden }}{% if delegacion_seleccionada and es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&export=excel"
+           class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+          <span>Exportar a Excel</span>
+        </a>
+      </div>
     </div>
 
     <!-- Search & Filter Card -->
@@ -490,4 +495,7 @@
     document.getElementById('modal-editar-vecino').classList.remove('hidden');
   }
 </script>
+{% if permisos.puede_importar_excel %}
+  {% include "gestion/includes/modal_importar_excel.html" with import_module="vecinos" import_module_label="Carga masiva de Padrón Vecinal (validación RUT Módulo 11 y cuenta portal VEC-)" import_columns_hint="RUT, Nombre Completo, Dirección, Teléfono, Correo, Sector, Estado, Delegación" %}
+{% endif %}
 {% endblock %}

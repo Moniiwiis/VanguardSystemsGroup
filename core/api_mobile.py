@@ -5,14 +5,22 @@ Usa tokens firmados con django.core.signing (sin dependencias externas adicional
 """
 
 import datetime
+import hashlib
+import hmac
 import json
+import logging
 import os
+import secrets
 from functools import wraps
+from smtplib import SMTPException
 from types import SimpleNamespace
 
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.core import signing
+from django.core.exceptions import ValidationError
+from django.core.mail.message import BadHeaderError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
@@ -42,15 +50,20 @@ from core.utils import (
     actualizar_atenciones_y_tubo_vencidos,
     buscar_periodo_exacto_para_fecha,
     buscar_periodo_para_fecha,
+    formatear_telefono_chileno,
     obtener_nombre_corto,
+    separar_nombre_completo,
     sincronizar_periodos_por_fechas,
+    validar_imagen_subida,
     validar_largo,
     validar_rut,
+    validar_telefono_chileno,
 )
 from core.views import (
     _adjuntar_roles_tubo_items,
     _calcular_metricas_semaforo_equipo,
     _construir_item_tubo,
+    _correo_en_uso_por_otra_cuenta,
     _estado_grupo_tubo,
     _funcionarios_municipales_qs,
     _guardar_evidencias_atencion,
@@ -58,13 +71,19 @@ from core.views import (
     _identificador_vecino,
     _items_atencion_qs,
     _normalizar_estado_tubo,
+    _send_recovery_code,
     _validate_password,
     _validar_estado_manual_objeto,
 )
 from websocket.services import publish_module_changed
 
+logger = logging.getLogger(__name__)
+
 MOBILE_TOKEN_SALT = "sgr.mobile.api.v1"
 MOBILE_TOKEN_MAX_AGE = 60 * 60 * 24 * 7  # 7 días
+MOBILE_RECOVERY_SALT = "sgr.mobile.recovery.v1"
+MOBILE_RESET_SALT = "sgr.mobile.reset.v1"
+MOBILE_RECOVERY_MAX_AGE = 600  # 10 minutos
 
 
 def _json_error(message, status=400, code=None):
@@ -150,6 +169,17 @@ def _serialize_user_session(request, user, ctx):
         if rel_foto:
             foto_url = request.build_absolute_uri(rel_foto)
 
+    if func:
+        pn, sn, ap, am = func.get_partes_nombre()
+        perfil_rut = func.get_rut()
+        perfil_telefono = func.telefono or ""
+        perfil_delegacion = func.delegacion.nombre if func.delegacion else ""
+    else:
+        pn, sn, ap, am = separar_nombre_completo(user.get_full_name() or user.first_name)
+        perfil_rut = ""
+        perfil_telefono = ""
+        perfil_delegacion = ""
+
     return {
         "id": user.id,
         "funcionario_id": func.id if func else None,
@@ -157,6 +187,14 @@ def _serialize_user_session(request, user, ctx):
         "email": user.email or "",
         "nombre_corto": ctx.get("usuario_nombre_corto") or obtener_nombre_corto(user),
         "nombre_completo": func.get_nombre_completo() if func else (user.get_full_name() or user.username),
+        "primer_nombre": pn or "",
+        "segundo_nombre": sn or "",
+        "apellido_paterno": ap or "",
+        "apellido_materno": am or "",
+        "rut": perfil_rut or "",
+        "telefono": perfil_telefono,
+        "perfil_delegacion": perfil_delegacion,
+        "perfil_sector": "",
         "rol": ctx.get("user_rol_name", "Operador"),
         "identificador": func.identificador_institucional if func else "",
         "foto_url": foto_url,
@@ -354,6 +392,316 @@ def api_mobile_cambiar_contrasena(request):
             "message": "Contraseña actualizada exitosamente.",
             "token": _create_mobile_token(request.user),
             "user": _serialize_user_session(request, request.user, ctx),
+        }
+    )
+
+
+def _hash_recovery_code(email, code):
+    raw = f"{email.lower().strip()}:{str(code).strip()}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+@csrf_exempt
+def api_mobile_recuperar_contrasena(request):
+    if request.method != "POST":
+        return _json_error("Método no permitido. Usa POST.", status=405)
+
+    data = _parse_json_body(request)
+    email = str(data.get("email") or "").strip().lower()
+    if not email:
+        return _json_error("Ingresa tu correo electrónico registrado.", status=400)
+    try:
+        validate_email(email)
+    except ValidationError:
+        return _json_error("Por favor ingresa un correo electrónico válido.", status=400)
+
+    user = User.objects.filter(email__iexact=email, is_active=True).first()
+    code_hash = ""
+    uid = None
+    if user:
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        try:
+            _send_recovery_code(user.email, code)
+        except (OSError, SMTPException, BadHeaderError):
+            logger.exception("No se pudo enviar el código de recuperación desde la API móvil.")
+            return _json_error(
+                "No fue posible enviar el correo en este momento. Verifica la configuración SMTP e inténtalo nuevamente.",
+                status=500,
+            )
+        uid = user.id
+        code_hash = _hash_recovery_code(email, code)
+
+    parts = email.split("@")
+    masked_email = f"{parts[0][0]}***@{parts[1]}" if len(parts) == 2 and parts[0] else email
+
+    recovery_token = signing.dumps(
+        {"uid": uid, "email": email, "code_hash": code_hash},
+        salt=MOBILE_RECOVERY_SALT,
+    )
+    return JsonResponse(
+        {
+            "ok": True,
+            "message": "Si la cuenta existe, recibirás un código de 6 dígitos en el correo asociado.",
+            "recovery_token": recovery_token,
+            "masked_email": masked_email,
+        }
+    )
+
+
+@csrf_exempt
+def api_mobile_validar_codigo(request):
+    if request.method != "POST":
+        return _json_error("Método no permitido. Usa POST.", status=405)
+
+    data = _parse_json_body(request)
+    recovery_token = str(data.get("recovery_token") or "").strip()
+    codigo = str(data.get("codigo") or "").strip()
+
+    if not recovery_token or not codigo:
+        return _json_error("Ingresa el código de verificación de 6 dígitos.", status=400)
+
+    try:
+        payload = signing.loads(
+            recovery_token,
+            salt=MOBILE_RECOVERY_SALT,
+            max_age=MOBILE_RECOVERY_MAX_AGE,
+        )
+    except signing.SignatureExpired:
+        return _json_error(
+            "El código de verificación ha vencido (vigencia máxima de 10 minutos). Solicita uno nuevo.",
+            status=400,
+        )
+    except signing.BadSignature:
+        return _json_error("Sesión de recuperación inválida. Inicia el proceso nuevamente.", status=400)
+
+    uid = payload.get("uid")
+    email = payload.get("email") or ""
+    expected_hash = payload.get("code_hash") or ""
+    entered_hash = _hash_recovery_code(email, codigo)
+
+    if not uid or not expected_hash or not hmac.compare_digest(expected_hash, entered_hash):
+        return _json_error("Código de verificación incorrecto. Revísalo e inténtalo nuevamente.", status=400)
+
+    reset_token = signing.dumps({"uid": uid, "email": email}, salt=MOBILE_RESET_SALT)
+    return JsonResponse(
+        {
+            "ok": True,
+            "message": "Código validado correctamente. Ahora define tu nueva contraseña.",
+            "reset_token": reset_token,
+        }
+    )
+
+
+@csrf_exempt
+def api_mobile_nueva_contrasena(request):
+    if request.method != "POST":
+        return _json_error("Método no permitido. Usa POST.", status=405)
+
+    data = _parse_json_body(request)
+    reset_token = str(data.get("reset_token") or "").strip()
+    password = str(data.get("nueva_contrasena") or "")
+    confirmation = str(data.get("confirmar_contrasena") or "")
+
+    if not reset_token:
+        return _json_error("Sesión de restablecimiento expirada. Inicia nuevamente.", status=400)
+
+    try:
+        payload = signing.loads(
+            reset_token,
+            salt=MOBILE_RESET_SALT,
+            max_age=MOBILE_RECOVERY_MAX_AGE,
+        )
+    except signing.SignatureExpired:
+        return _json_error("El tiempo para cambiar la contraseña expiró. Solicita un nuevo código.", status=400)
+    except signing.BadSignature:
+        return _json_error("Token de restablecimiento inválido.", status=400)
+
+    err = _validate_password(password)
+    if err:
+        return _json_error(err, status=400)
+    if password != confirmation:
+        return _json_error("Las contraseñas no coinciden.", status=400)
+
+    user = User.objects.filter(id=payload.get("uid"), is_active=True).first()
+    if not user:
+        return _json_error("No se encontró una cuenta activa asociada.", status=404)
+
+    user.set_password(password)
+    user.save()
+    func = Funcionario.all_objects.filter(user=user).first()
+    if func and func.debe_cambiar_contrasena:
+        func.debe_cambiar_contrasena = False
+        func.save(update_fields=["debe_cambiar_contrasena"])
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "message": "Contraseña restablecida exitosamente. Ya puedes iniciar sesión.",
+        }
+    )
+
+
+@csrf_exempt
+@mobile_api_auth()
+def api_mobile_perfil_datos(request):
+    """Actualiza correo electrónico y teléfono del usuario autenticado (misma lógica que perfil_usuario web)."""
+    if request.method != "POST":
+        return _json_error("Método no permitido. Usa POST.", status=405)
+
+    user = request.user
+    funcionario = Funcionario.all_objects.filter(user=user).first()
+    data = _parse_json_body(request)
+
+    email = str(data.get("email") or "").strip()
+    telefono = str(data.get("telefono") or "").strip()
+
+    ok, err = validar_largo(telefono, 20, "Teléfono")
+    if not ok:
+        return _json_error(err, status=400)
+    if telefono:
+        ok, err = validar_telefono_chileno(telefono)
+        if not ok:
+            return _json_error(err, status=400)
+        telefono = formatear_telefono_chileno(telefono)
+
+    if not email:
+        return _json_error("El correo electrónico es obligatorio.", status=400)
+    ok, err = validar_largo(email, 100, "Correo Electrónico")
+    if not ok:
+        return _json_error(err, status=400)
+    try:
+        validate_email(email)
+    except ValidationError:
+        return _json_error("El correo electrónico no tiene un formato válido.", status=400)
+
+    if _correo_en_uso_por_otra_cuenta(email, exclude_user_id=user.id, tipo_cuenta="staff"):
+        return _json_error("Ese correo electrónico ya pertenece a otra cuenta.", status=400)
+
+    user.email = email
+    user.save(update_fields=["email"])
+    if funcionario:
+        funcionario.telefono = telefono
+        funcionario.save(update_fields=["telefono"])
+
+    ctx = _build_mobile_context(request, user)
+    return JsonResponse(
+        {
+            "ok": True,
+            "message": "Tus datos fueron actualizados correctamente.",
+            "user": _serialize_user_session(request, user, ctx),
+        }
+    )
+
+
+@csrf_exempt
+@mobile_api_auth()
+def api_mobile_perfil_foto(request):
+    """Actualiza la foto de perfil del usuario autenticado (recorta cuadrado 1:1 a 400x400 si es necesario)."""
+    if request.method != "POST":
+        return _json_error("Método no permitido. Usa POST multipart.", status=405)
+
+    user = request.user
+    foto_file = request.FILES.get("foto") or request.FILES.get("imagen")
+    if not foto_file:
+        return _json_error("No se seleccionó ninguna imagen para guardar.", status=400)
+
+    funcionario = Funcionario.all_objects.filter(user=user).first()
+    if not funcionario:
+        del_def = Delegacion.objects.first()
+        funcionario = Funcionario.objects.create(
+            user=user,
+            identificador_institucional=f"FUN-{user.id:04d}",
+            delegacion=del_def,
+        )
+
+    # Validar y normalizar a cuadrado 1:1 (igual que Croppr.js en la web)
+    import io
+    from django.core.files.base import ContentFile
+    from PIL import Image, ImageOps
+
+    try:
+        foto_file.seek(0)
+        img = Image.open(foto_file)
+        img = ImageOps.exif_transpose(img)
+        if img.mode not in ("RGB", "RGBA"):
+            img = img.convert("RGB")
+        w, h = img.size
+        side = min(w, h)
+        left = (w - side) // 2
+        top = (h - side) // 2
+        img = img.crop((left, top, left + side, top + side))
+        if side > 512:
+            img = img.resize((512, 512), Image.Resampling.LANCZOS)
+
+        buf = io.BytesIO()
+        if img.mode == "RGBA":
+            img.save(buf, format="PNG", optimize=True)
+            ext = "png"
+        else:
+            img.save(buf, format="JPEG", quality=88, optimize=True)
+            ext = "jpg"
+        raw_bytes = buf.getvalue()
+        if len(raw_bytes) > 2 * 1024 * 1024:
+            return _json_error("La fotografía supera el límite máximo de 2 MiB.", status=400)
+
+        file_name = f"avatar_{user.username}_{timezone.now().strftime('%Y%m%d%H%M%S')}.{ext}"
+        c_file = ContentFile(raw_bytes, name=file_name)
+        valido, err = validar_imagen_subida(c_file, max_mb=2)
+        if not valido:
+            return _json_error(err or "Imagen inválida.", status=400)
+
+        funcionario.foto.save(file_name, c_file, save=True)
+    except Exception:
+        logger.exception("Error procesando foto de perfil desde la app móvil.")
+        return _json_error("No se pudo procesar la imagen seleccionada. Usa formato JPG o PNG.", status=400)
+
+    ctx = _build_mobile_context(request, user)
+    return JsonResponse(
+        {
+            "ok": True,
+            "message": "¡Foto de perfil actualizada exitosamente!",
+            "user": _serialize_user_session(request, user, ctx),
+        }
+    )
+
+
+@csrf_exempt
+@mobile_api_auth()
+def api_mobile_perfil_password(request):
+    """Cambio de contraseña voluntario desde Mi Perfil (pide contraseña actual + nueva + confirmación)."""
+    if request.method != "POST":
+        return _json_error("Método no permitido. Usa POST.", status=405)
+
+    user = request.user
+    funcionario = Funcionario.all_objects.filter(user=user).first()
+    data = _parse_json_body(request)
+
+    current_pw = str(data.get("password_actual") or "")
+    new_pw1 = str(data.get("password_nueva") or "")
+    new_pw2 = str(data.get("password_confirmacion") or "")
+
+    if not user.check_password(current_pw):
+        return _json_error("La contraseña actual no es correcta.", status=400)
+    if new_pw1 != new_pw2:
+        return _json_error("Las nuevas contraseñas no coinciden.", status=400)
+
+    err_pw = _validate_password(new_pw1)
+    if err_pw:
+        return _json_error(err_pw, status=400)
+
+    user.set_password(new_pw1)
+    user.save()
+    if funcionario and funcionario.debe_cambiar_contrasena:
+        funcionario.debe_cambiar_contrasena = False
+        funcionario.save(update_fields=["debe_cambiar_contrasena"])
+
+    ctx = _build_mobile_context(request, user)
+    return JsonResponse(
+        {
+            "ok": True,
+            "message": "¡Contraseña actualizada exitosamente!",
+            "token": _create_mobile_token(user),
+            "user": _serialize_user_session(request, user, ctx),
         }
     )
 

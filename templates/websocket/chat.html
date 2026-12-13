@@ -282,6 +282,14 @@
         </div>
         <ul id="messages" class="space-y-2.5" aria-live="polite" aria-relevant="additions">
           {% for m in initial_messages %}
+          {% if m.show_day_notice %}
+          <li class="day-supervision-notice flex flex-col items-center gap-1.5 my-2" data-notice-date="{{ m.date_iso }}">
+            <span class="px-3 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-bold text-slate-600 shadow-sm">{{ m.date }}</span>
+            <div class="max-w-lg rounded-xl bg-amber-50/95 border border-amber-200/90 px-3.5 py-2 text-center text-[10px] leading-snug text-amber-900 shadow-sm">
+              <span class="font-bold">Aviso institucional:</span> Recuerde que este chat es una herramienta de trabajo institucional y las conversaciones pueden estar sujetas a supervisión.
+            </div>
+          </li>
+          {% endif %}
           <li data-msg-id="{{ m.id }}" class="flex {% if m.sender_id == alignment_user_id %}justify-end{% else %}justify-start{% endif %}">
             <div class="max-w-[88%] sm:max-w-[72%] px-3.5 py-2.5 shadow-sm {% if m.sender_id == alignment_user_id %}chat-message-own bg-[#C41230] text-white{% else %}chat-message-other bg-white text-slate-800 border border-slate-200/80{% endif %}">
               {% if conversation_read_only or is_support_channel %}<div class="mb-1 text-[10px] font-extrabold {% if m.sender_id == alignment_user_id %}text-white/80{% else %}text-[#C41230]{% endif %}">{{ m.username }}</div>{% endif %}
@@ -297,14 +305,22 @@
               </div>
               {% endif %}
               <div class="mt-1 flex items-center justify-end gap-1 text-[9px] {% if m.sender_id == alignment_user_id %}text-white/70{% else %}text-slate-400{% endif %}">
-                <time>{{ m.time }}</time>
+                <time>{% if m.date %}{{ m.date }} · {% endif %}{{ m.time }}</time>
                 {% if m.sender_id == alignment_user_id %}<i data-lucide="check-check" class="w-3 h-3"></i>{% endif %}
               </div>
             </div>
           </li>
           {% empty %}
           {% if conversation_id %}
-          <li id="empty-messages" class="py-16 text-center">
+          {% if not is_support_channel %}
+          <li class="day-supervision-notice flex flex-col items-center gap-1.5 my-2" data-notice-date="{{ hoy_iso }}">
+            <span class="px-3 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-bold text-slate-600 shadow-sm">{{ hoy_fecha_display }}</span>
+            <div class="max-w-lg rounded-xl bg-amber-50/95 border border-amber-200/90 px-3.5 py-2 text-center text-[10px] leading-snug text-amber-900 shadow-sm">
+              <span class="font-bold">Aviso institucional:</span> Recuerde que este chat es una herramienta de trabajo institucional y las conversaciones pueden estar sujetas a supervisión.
+            </div>
+          </li>
+          {% endif %}
+          <li id="empty-messages" class="py-12 text-center">
             <div class="mx-auto w-14 h-14 rounded-2xl bg-white/80 border border-white text-[#C41230] flex items-center justify-center shadow-sm">
               <i data-lucide="message-circle" class="w-6 h-6"></i>
             </div>
@@ -313,24 +329,39 @@
           </li>
           {% endif %}
           {% endfor %}
+          {% if show_today_notice_after %}
+          <li class="day-supervision-notice flex flex-col items-center gap-1.5 my-2" data-notice-date="{{ hoy_iso }}">
+            <span class="px-3 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-bold text-slate-600 shadow-sm">{{ hoy_fecha_display }}</span>
+            <div class="max-w-lg rounded-xl bg-amber-50/95 border border-amber-200/90 px-3.5 py-2 text-center text-[10px] leading-snug text-amber-900 shadow-sm">
+              <span class="font-bold">Aviso institucional:</span> Recuerde que este chat es una herramienta de trabajo institucional y las conversaciones pueden estar sujetas a supervisión.
+            </div>
+          </li>
+          {% endif %}
         </ul>
       </div>
 
       <div id="chat-error" class="hidden mx-4 mt-2 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800" role="alert"></div>
       <div id="chat-local-notice" class="hidden mx-4 mt-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" role="status" aria-live="polite"></div>
       <form id="chat-actions-csrf" class="hidden">{% csrf_token %}</form>
-      {% if can_send_message %}
+      {% if can_render_send_bar %}
       <footer class="px-3 sm:px-5 py-3 bg-white border-t border-slate-200">
+        <div id="audit-send-notice" class="{% if not audit_blocked_send %}hidden {% endif %}mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900 flex items-center gap-2">
+          <i data-lucide="eye" class="w-3.5 h-3.5 shrink-0 text-amber-700"></i>
+          <span>Modo Supervisión activo: la barra de envío está deshabilitada mientras supervisas. Desactívalo para volver a escribir.</span>
+        </div>
         <form id="chat-form" action="{% if is_support_channel %}{{ support_send_url }}{% else %}{% url 'websocket:send' %}{% endif %}" class="flex items-end gap-2.5">
           {% csrf_token %}
-          <div class="flex-1 flex items-end gap-2 px-4 py-2 rounded-[22px] bg-slate-100 border border-transparent focus-within:bg-white focus-within:border-red-200 focus-within:ring-2 focus-within:ring-red-50 transition-colors">
+          <div id="chat-input-wrapper" class="flex-1 flex items-end gap-2 px-4 py-2 rounded-[22px] bg-slate-100 border border-transparent focus-within:bg-white focus-within:border-red-200 focus-within:ring-2 focus-within:ring-red-50 transition-colors {% if audit_blocked_send %}opacity-60{% endif %}">
             <i data-lucide="smile" class="hidden sm:block w-5 h-5 mb-1 text-slate-400"></i>
             <textarea id="message" name="message" maxlength="300" required rows="1" autocomplete="off"
-                      placeholder="{% if is_support_channel %}Describe la falla o el archivo perdido…{% else %}Escribe un mensaje privado…{% endif %}"
-                      class="chat-scroll resize-none flex-1 max-h-28 py-1.5 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"></textarea>
+                      {% if audit_blocked_send %}disabled{% endif %}
+                      data-default-placeholder="{% if is_support_channel %}Describe la falla o el archivo perdido…{% else %}Escribe un mensaje privado…{% endif %}"
+                      placeholder="{% if audit_blocked_send %}Envío deshabilitado en Modo Supervisión{% elif is_support_channel %}Describe la falla o el archivo perdido…{% else %}Escribe un mensaje privado…{% endif %}"
+                      class="chat-scroll resize-none flex-1 max-h-28 py-1.5 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed"></textarea>
           </div>
           <button type="submit" id="send" title="Enviar mensaje" aria-label="Enviar mensaje"
-                  class="w-11 h-11 shrink-0 rounded-full bg-[#C41230] hover:bg-[#8B1D19] disabled:opacity-50 text-white flex items-center justify-center shadow-md shadow-red-900/15 transition-all hover:scale-105">
+                  {% if audit_blocked_send %}disabled{% endif %}
+                  class="w-11 h-11 shrink-0 rounded-full bg-[#C41230] hover:bg-[#8B1D19] disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center justify-center shadow-md shadow-red-900/15 transition-all hover:scale-105">
             <i data-lucide="send" class="w-[18px] h-[18px]"></i>
           </button>
         </form>
@@ -363,6 +394,10 @@ document.addEventListener('DOMContentLoaded', function() {
   const statusLabel = document.getElementById('chat-status');
   const statusDot = document.getElementById('chat-status-dot');
   const renderedIds = new Set(Array.from(messagesList.querySelectorAll('[data-msg-id]')).map((item) => item.dataset.msgId));
+  const initialDayNotices = messagesList.querySelectorAll('.day-supervision-notice');
+  let lastRenderedDateIso = initialDayNotices.length
+    ? (initialDayNotices[initialDayNotices.length - 1].dataset.noticeDate || '')
+    : '';
   const conversation = document.getElementById('chat-conversation');
   const chatId = conversation.dataset.chatId;
   const activeContactId = conversation.dataset.contactId;
@@ -421,6 +456,29 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
+  function createDayNoticeElement(dateLabel, dateIso) {
+    const li = document.createElement('li');
+    li.className = 'day-supervision-notice flex flex-col items-center gap-1.5 my-2';
+    li.dataset.noticeDate = dateIso || '';
+    if (dateLabel) {
+      const dateBadge = document.createElement('span');
+      dateBadge.className = 'px-3 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-bold text-slate-600 shadow-sm';
+      dateBadge.textContent = dateLabel;
+      li.appendChild(dateBadge);
+    }
+    const noticeBox = document.createElement('div');
+    noticeBox.className = 'max-w-lg rounded-xl bg-amber-50/95 border border-amber-200/90 px-3.5 py-2 text-center text-[10px] leading-snug text-amber-900 shadow-sm';
+    const strong = document.createElement('span');
+    strong.className = 'font-bold';
+    strong.textContent = 'Aviso institucional: ';
+    noticeBox.append(
+      strong,
+      document.createTextNode('Recuerde que este chat es una herramienta de trabajo institucional y las conversaciones pueden estar sujetas a supervisión.')
+    );
+    li.appendChild(noticeBox);
+    return li;
+  }
+
   function renderMessage(data) {
     if (!data || data.chat_id !== chatId) return;
     if (data.type === 'chat_message_updated') {
@@ -445,6 +503,10 @@ document.addEventListener('DOMContentLoaded', function() {
     if (emptyMessage) emptyMessage.remove();
     const emptySelection = document.getElementById('empty-selection');
     if (emptySelection) emptySelection.classList.add('hidden');
+    if (!supportChannel && data.date_iso && data.date_iso !== lastRenderedDateIso) {
+      messagesList.appendChild(createDayNoticeElement(data.date || '', data.date_iso));
+      lastRenderedDateIso = data.date_iso;
+    }
     const ownMessage = String(data.sender_id) === alignmentUserId;
     const li = document.createElement('li');
     li.dataset.msgId = String(data.id);
@@ -484,7 +546,7 @@ document.addEventListener('DOMContentLoaded', function() {
     meta.className = 'mt-1 flex items-center justify-end gap-1 text-[9px] ' +
       (ownMessage ? 'text-white/70' : 'text-slate-400');
     const time = document.createElement('time');
-    time.textContent = data.time || '';
+    time.textContent = [data.date, data.time].filter(Boolean).join(' · ');
     meta.appendChild(time);
     if (String(data.sender_id) === currentUserId) {
       const checks = document.createElement('span');
@@ -577,10 +639,10 @@ document.addEventListener('DOMContentLoaded', function() {
     name.className = 'min-w-0 truncate text-xs font-extrabold text-slate-800 group-hover:text-[#C41230]';
     name.textContent = contact.display_name || fullName;
     topRow.appendChild(name);
-    if (contact.last_time) {
+    if (contact.last_time || contact.last_date) {
       const timeEl = document.createElement('span');
       timeEl.className = 'text-[9px] font-semibold text-slate-400 shrink-0';
-      timeEl.textContent = contact.last_time;
+      timeEl.textContent = [contact.last_date, contact.last_time].filter(Boolean).join(' · ');
       topRow.appendChild(timeEl);
     }
     const sub = document.createElement('span');
@@ -683,7 +745,23 @@ document.addEventListener('DOMContentLoaded', function() {
   const auditModeThumb = document.getElementById('audit-mode-thumb');
   let directoryMode = 'active';
 
+  function syncAuditSendBar() {
+    const auditSendNotice = document.getElementById('audit-send-notice');
+    const inputWrapper = document.getElementById('chat-input-wrapper');
+    if (auditSendNotice) auditSendNotice.classList.toggle('hidden', !auditEnabled);
+    if (inputWrapper) inputWrapper.classList.toggle('opacity-60', auditEnabled);
+    if (input) {
+      input.disabled = auditEnabled;
+      const defaultPlaceholder = input.dataset.defaultPlaceholder || '';
+      input.placeholder = auditEnabled
+        ? 'Envío deshabilitado en Modo Supervisión'
+        : defaultPlaceholder;
+    }
+    if (sendButton) sendButton.disabled = auditEnabled;
+  }
+
   function syncAuditModeUI() {
+    syncAuditSendBar();
     if (!auditModeBtn) return;
     auditModeBtn.setAttribute('aria-checked', auditEnabled ? 'true' : 'false');
     auditModeBtn.className = 'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#C41230]/40 ' +
@@ -1055,6 +1133,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (form) {
     form.addEventListener('submit', async function(event) {
       event.preventDefault();
+      if (auditEnabled) return;
       const message = input.value.trim();
       if (!message) return;
       sendButton.disabled = true;
@@ -1081,7 +1160,7 @@ document.addEventListener('DOMContentLoaded', function() {
         errorBox.textContent = error.message;
         errorBox.classList.remove('hidden');
       } finally {
-        sendButton.disabled = false;
+        sendButton.disabled = auditEnabled;
       }
     });
     input.addEventListener('input', function() {

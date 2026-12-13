@@ -180,6 +180,9 @@
             <span>Canva</span>
           </a>
         </div>
+        {% if puede_editar_cartas and permisos.puede_importar_excel %}
+          {% include "gestion/includes/btn_importar_excel.html" %}
+        {% endif %}
         <a href="?{{ query_export }}{% if query_export %}&{% endif %}export=excel"
            class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center gap-2 shadow-sm shrink-0">
           <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
@@ -799,4 +802,7 @@
     }
   }
 </script>
+{% if puede_editar_cartas and permisos.puede_importar_excel %}
+  {% include "gestion/includes/modal_importar_excel.html" with import_module="cartas" import_module_label="Carga masiva de Cartas (compatible con hojas TUBO CARTAS / CARTAS)" import_columns_hint="Fecha, N° Carta, Para, Remite, Fono Contacto, Actividad o Tema, Fecha Actividad, Encargado Seguimiento, Estado, Pronunciamiento, Derivada a, Observación, Unidad, Delegación" %}
+{% endif %}
 {% endblock %}

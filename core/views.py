@@ -8982,4 +8982,75 @@ def gestion_felicitaciones_reclamos_eliminar(request, reg_id):
     return redirect('gestion_felicitaciones_reclamos')
 
 
+# --- 17. IMPORTACIÓN MASIVA DESDE EXCEL ---
+
+@login_required
+def gestion_importar_excel(request, modulo):
+    from core.excel_import import IMPORT_MODULE_SPECS, ejecutar_importacion_excel
+
+    spec = IMPORT_MODULE_SPECS.get(modulo)
+    if not spec:
+        messages.error(request, "Módulo de importación no reconocido.")
+        return redirect('gestion_inicio')
+
+    ctx = global_context(request)
+    if ctx['permisos'].get('es_cliente'):
+        return redirect('portal_cliente')
+    if not ctx['permisos'].get('puede_importar_excel'):
+        messages.error(request, "Acceso denegado: Solo Delegados, Coordinadores y Administradores pueden importar registros desde Excel.")
+        return redirect(spec['redirect_url_name'])
+
+    if request.method == 'POST':
+        try:
+            creados, actualizados, omitidos, errores = ejecutar_importacion_excel(
+                request,
+                modulo,
+                ctx.get('delegacion_activa'),
+                ctx['permisos'].get('es_admin', False),
+            )
+            resumen = (
+                f"Importación en {spec['label']}: {creados} creados, "
+                f"{actualizados} actualizados, {omitidos} omitidos."
+            )
+            if errores:
+                muestra_err = " | ".join(errores[:3])
+                extra = f" (+{len(errores) - 3} filas con error)" if len(errores) > 3 else ""
+                if creados == 0 and actualizados == 0:
+                    messages.error(request, f"{resumen} Detalle: {muestra_err}{extra}")
+                else:
+                    messages.warning(request, f"{resumen} Errores en {len(errores)} filas: {muestra_err}{extra}")
+            else:
+                messages.success(request, resumen)
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        except Exception as exc:
+            messages.error(request, f"No fue posible procesar el archivo Excel: {exc}")
+
+    return redirect(spec['redirect_url_name'])
+
+
+@login_required
+def gestion_importar_plantilla_excel(request, modulo):
+    from core.excel_import import IMPORT_MODULE_SPECS
+
+    spec = IMPORT_MODULE_SPECS.get(modulo)
+    if not spec:
+        messages.error(request, "Módulo no reconocido.")
+        return redirect('gestion_inicio')
+    ctx = global_context(request)
+    if ctx['permisos'].get('es_cliente'):
+        return redirect('portal_cliente')
+    if not ctx['permisos'].get('puede_importar_excel'):
+        messages.error(request, "Acceso denegado.")
+        return redirect(spec['redirect_url_name'])
+
+    return export_to_excel_xlsx(
+        spec['template_filename'],
+        spec['sheet_title'],
+        spec['headers'],
+        [spec['example_row']],
+    )
+
+
+
 

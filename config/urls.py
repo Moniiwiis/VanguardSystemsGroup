@@ -130,6 +130,10 @@ urlpatterns = [
     path('gestion/felicitaciones-reclamos/', views.gestion_felicitaciones_reclamos, name='gestion_felicitaciones_reclamos'),
     path('gestion/felicitaciones-reclamos/<int:reg_id>/editar/', views.gestion_felicitaciones_reclamos_editar, name='gestion_felicitaciones_reclamos_editar'),
     path('gestion/felicitaciones-reclamos/<int:reg_id>/eliminar/', views.gestion_felicitaciones_reclamos_eliminar, name='gestion_felicitaciones_reclamos_eliminar'),
+
+    # 17. Importación masiva desde Excel (.xlsx) y plantillas
+    path('gestion/importar/<str:modulo>/', views.gestion_importar_excel, name='gestion_importar_excel'),
+    path('gestion/importar/<str:modulo>/plantilla/', views.gestion_importar_plantilla_excel, name='gestion_importar_plantilla_excel'),
 ]
 
 from django.views.static import serve
