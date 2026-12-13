@@ -225,3 +225,97 @@ class ChatNotificationsConsumer(JsonWebsocketConsumer):
     def chat_notification(self, event):
         self.send_json(event["payload"])
 
+
+class MobileSyncConsumer(JsonWebsocketConsumer):
+    """
+    Consumer WebSocket autenticado por token móvil para sincronización automática
+    en tiempo real de Tubo, Atenciones y Reportes en la app Android.
+    """
+
+    def connect(self):
+        from urllib.parse import parse_qs
+        from django.contrib.auth.models import User
+        from django.core import signing
+        from accounts.models import Funcionario, FuncionarioRol
+        from core.api_mobile import MOBILE_TOKEN_MAX_AGE, MOBILE_TOKEN_SALT
+
+        qs = parse_qs((self.scope.get("query_string") or b"").decode("utf-8", errors="ignore"))
+        token = (qs.get("token") or [""])[0].strip()
+        delegacion_param = (qs.get("delegacion") or [""])[0].strip()
+
+        if not token:
+            for k, v in self.scope.get("headers", []):
+                if k.lower() == b"authorization":
+                    hdr = v.decode("utf-8", errors="ignore").strip()
+                    if hdr.lower().startswith("bearer "):
+                        token = hdr[7:].strip()
+                    break
+
+        if not token:
+            self.close(code=4401)
+            return
+
+        try:
+            payload = signing.loads(token, salt=MOBILE_TOKEN_SALT, max_age=MOBILE_TOKEN_MAX_AGE)
+        except signing.BadSignature:
+            self.close(code=4401)
+            return
+
+        user = User.objects.filter(id=payload.get("uid"), is_active=True).first()
+        if not user:
+            self.close(code=4401)
+            return
+
+        func = Funcionario.all_objects.filter(user=user).select_related("delegacion").first()
+        es_cliente = False
+        es_admin = bool(user.is_superuser)
+        if func:
+            f_rol = FuncionarioRol.objects.filter(funcionario=func).select_related("rol").first()
+            if f_rol and f_rol.rol:
+                rol_lower = f_rol.rol.nombre_rol.lower()
+                if "cliente" in rol_lower:
+                    es_cliente = True
+                elif rol_lower in ("administrador", "superadministrador") or "coordinador" in rol_lower:
+                    es_admin = True
+        if es_cliente:
+            self.close(code=4403)
+            return
+
+        if es_admin and delegacion_param.isdigit():
+            org_id = delegacion_param
+        elif func and func.delegacion_id:
+            org_id = str(func.delegacion_id)
+        elif es_admin:
+            org_id = "global"
+        else:
+            org_id = "general"
+
+        self.subscribed_groups = []
+        for modulo in ("atenciones", "tubo", "reportes"):
+            for suffix in {org_id, "global"} | ({"all"} if es_admin else set()):
+                grp = f"crud_{modulo}_{suffix}"
+                if grp not in self.subscribed_groups:
+                    self.subscribed_groups.append(grp)
+                    async_to_sync(self.channel_layer.group_add)(grp, self.channel_name)
+
+        self.accept()
+        self.send_json({
+            "type": "connection_established",
+            "status": "connected",
+            "org_id": org_id,
+        })
+
+    def disconnect(self, close_code):
+        for grp in getattr(self, "subscribed_groups", []):
+            async_to_sync(self.channel_layer.group_discard)(grp, self.channel_name)
+
+    def crud_event(self, event):
+        payload = event.get("payload") or {}
+        self.send_json({
+            "type": "sync_required",
+            "modulo": payload.get("modulo") or event.get("modulo", ""),
+            "action": payload.get("action") or event.get("action", ""),
+            "record_id": payload.get("record_id") or event.get("record_id"),
+        })
+
+

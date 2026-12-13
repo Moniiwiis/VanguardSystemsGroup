@@ -16,13 +16,14 @@ from smtplib import SMTPException
 from types import SimpleNamespace
 
 from django.contrib.auth import authenticate
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.mail.message import BadHeaderError
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -32,6 +33,7 @@ from accounts.models import Delegacion, Funcionario, FuncionarioRol, Sector
 from activities.models import (
     Actividad,
     AtencionCiudadana,
+    Evidencia,
     ValidacionEvidencia,
     get_or_create_actividad_para_atencion,
     get_or_create_actividad_para_compromiso,
@@ -171,14 +173,28 @@ def _serialize_user_session(request, user, ctx):
 
     if func:
         pn, sn, ap, am = func.get_partes_nombre()
+        if not any((pn, sn, ap, am)):
+            pn, sn, ap, am = separar_nombre_completo(user.get_full_name() or user.first_name or "")
         perfil_rut = func.get_rut()
         perfil_telefono = func.telefono or ""
-        perfil_delegacion = func.delegacion.nombre if func.delegacion else ""
+        if func.delegacion:
+            perfil_delegacion = func.delegacion.nombre
+        elif ctx.get("delegacion_activa"):
+            perfil_delegacion = ctx["delegacion_activa"].nombre
+        elif permisos.get("es_admin"):
+            perfil_delegacion = "Global (Todas las delegaciones)"
+        else:
+            perfil_delegacion = "Comuna de La Serena"
     else:
         pn, sn, ap, am = separar_nombre_completo(user.get_full_name() or user.first_name)
         perfil_rut = ""
         perfil_telefono = ""
-        perfil_delegacion = ""
+        if ctx.get("delegacion_activa"):
+            perfil_delegacion = ctx["delegacion_activa"].nombre
+        elif permisos.get("es_admin"):
+            perfil_delegacion = "Global (Todas las delegaciones)"
+        else:
+            perfil_delegacion = "Comuna de La Serena"
 
     return {
         "id": user.id,
@@ -583,6 +599,9 @@ def api_mobile_perfil_datos(request):
         funcionario.telefono = telefono
         funcionario.save(update_fields=["telefono"])
 
+    del_id_ws = funcionario.delegacion_id if (funcionario and funcionario.delegacion_id) else "global"
+    transaction.on_commit(lambda: publish_module_changed("usuarios", del_id_ws, "update", user.id))
+
     ctx = _build_mobile_context(request, user)
     return JsonResponse(
         {
@@ -654,6 +673,9 @@ def api_mobile_perfil_foto(request):
     except Exception:
         logger.exception("Error procesando foto de perfil desde la app móvil.")
         return _json_error("No se pudo procesar la imagen seleccionada. Usa formato JPG o PNG.", status=400)
+
+    del_id_ws = funcionario.delegacion_id if funcionario.delegacion_id else "global"
+    transaction.on_commit(lambda: publish_module_changed("usuarios", del_id_ws, "update", user.id))
 
     ctx = _build_mobile_context(request, user)
     return JsonResponse(
@@ -772,7 +794,16 @@ def _serialize_tubo_item(request, it, ctx, validaciones_by_act_id=None):
             "fecha": val_obj.updated_at.isoformat() if val_obj.updated_at else "",
         }
 
-    estado_ev = it.get("estado_evidencia") or "Pendiente"
+    raw_estado_ev = it.get("estado_evidencia") or "Pendiente"
+    has_any_ev = bool(evidencias_list)
+    if raw_estado_ev.lower() == "aprobado":
+        estado_ev = "Aprobado"
+    elif raw_estado_ev.lower() == "rechazado":
+        estado_ev = "Rechazado"
+    elif has_any_ev:
+        estado_ev = "Pendiente"
+    else:
+        estado_ev = "Sin evidencias"
     can_audit_role = bool(es_admin or es_coordinador or es_delegado)
     can_validate = bool(can_audit_role and same_delegacion and has_before and has_after)
     can_upload = bool(
@@ -989,10 +1020,23 @@ def api_mobile_tubo_list(request):
         resp_uid = int(filtro_responsable)
         items_filtrados = [it for it in items_filtrados if it["usuario_responsable_id"] == resp_uid]
 
-    if filtro_evidencia in {"pendiente", "aprobado", "rechazado"}:
-        items_filtrados = [
-            it for it in items_filtrados if (it.get("estado_evidencia") or "Pendiente").lower() == filtro_evidencia
-        ]
+    if filtro_evidencia in {"sin_evidencias", "pendiente", "aprobado", "rechazado"}:
+        def _ev_bucket(it):
+            est = (it.get("estado_evidencia") or "Pendiente").lower()
+            if est == "aprobado":
+                return "aprobado"
+            if est == "rechazado":
+                return "rechazado"
+            act = it.get("actividad")
+            has_any = False
+            if act is not None:
+                has_any = any(
+                    bool((ev.imagen and str(ev.imagen.name).strip()) or (ev.archivo and str(ev.archivo.name).strip()))
+                    for ev in act.evidencias.all()
+                )
+            return "pendiente" if has_any else "sin_evidencias"
+
+        items_filtrados = [it for it in items_filtrados if _ev_bucket(it) == filtro_evidencia]
 
     orden = request.GET.get("orden", "-fecha_registro").strip()
     if orden == "fecha_registro":
@@ -1998,3 +2042,33 @@ def api_mobile_reportes(request):
             },
         }
     )
+
+
+@login_required
+def api_web_sync_version(request):
+    """
+    Endpoint liviano para que la web detecte cambios hechos desde la app móvil u otros workers
+    (funciona incluso en Gunicorn WSGI / múltiples workers con InMemoryChannelLayer).
+    """
+    timestamps = [
+        AtencionCiudadana.all_objects.aggregate(m=Max("updated_at"))["m"],
+        CompromisoAgenda.all_objects.aggregate(m=Max("updated_at"))["m"],
+        Evidencia.all_objects.aggregate(m=Max("updated_at"))["m"],
+        ValidacionEvidencia.all_objects.aggregate(m=Max("updated_at"))["m"],
+        AjusteDesempenio.all_objects.aggregate(m=Max("updated_at"))["m"],
+        ConfiguracionMeta.all_objects.aggregate(m=Max("updated_at"))["m"],
+        Funcionario.all_objects.filter(user=request.user).aggregate(m=Max("updated_at"))["m"],
+    ]
+    counts = [
+        AtencionCiudadana.objects.count(),
+        CompromisoAgenda.objects.count(),
+        Evidencia.objects.count(),
+        ValidacionEvidencia.objects.count(),
+    ]
+    raw_sig = "|".join(
+        [ts.isoformat() if ts else "0" for ts in timestamps] + [str(c) for c in counts]
+    )
+    version = hashlib.md5(raw_sig.encode("utf-8")).hexdigest()[:16]
+    resp = JsonResponse({"ok": True, "v": version})
+    resp["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return resp

@@ -315,3 +315,36 @@ class MobileApiV1Tests(TestCase):
         )
         self.assertEqual(r_pw_ok.status_code, 200, r_pw_ok.content)
         self.assertTrue(r_pw_ok.json()["ok"])
+
+    def test_web_sync_version_changes_after_mobile_mutation(self):
+        token, _ = self._login()
+        headers = {
+            "HTTP_AUTHORIZATION": f"Bearer {token}",
+            "HTTP_X_DELEGACION_ID": str(self.delegacion.id),
+        }
+        self.client.force_login(self.user)
+
+        v1_resp = self.client.get("/gestion/api/sync-version/")
+        self.assertEqual(v1_resp.status_code, 200)
+        v1 = v1_resp.json()["v"]
+
+        fecha_comp = (timezone.localdate() + datetime.timedelta(days=3)).isoformat()
+        create_resp = self.client.post(
+            "/api/v1/tubo/sector/crear/",
+            data=json.dumps(
+                {
+                    "descripcion": "Compromiso creado desde celular",
+                    "fecha_compromiso": fecha_comp,
+                    "sector_id": self.sector.id,
+                    "origen": "INT",
+                }
+            ),
+            content_type="application/json",
+            **headers,
+        )
+        self.assertEqual(create_resp.status_code, 201, create_resp.content)
+
+        v2_resp = self.client.get("/gestion/api/sync-version/")
+        self.assertEqual(v2_resp.status_code, 200)
+        v2 = v2_resp.json()["v"]
+        self.assertNotEqual(v1, v2)

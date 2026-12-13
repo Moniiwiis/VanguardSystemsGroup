@@ -1823,6 +1823,13 @@
                   curGrids[idx].innerHTML = gr.innerHTML;
                 }
               });
+
+              // Sincronizar avatar de perfil si fue actualizado desde el celular
+              const newAvatar = doc.getElementById('avatar-preview-actual');
+              const curAvatar = document.getElementById('avatar-preview-actual');
+              if (newAvatar && curAvatar && newAvatar.getAttribute('src') !== curAvatar.getAttribute('src')) {
+                curAvatar.setAttribute('src', newAvatar.getAttribute('src'));
+              }
             }
 
             if (window.lucide) lucide.createIcons();
@@ -1857,6 +1864,41 @@
       }
 
       connectGlobalCrudWS();
+
+      // Respaldo liviano basado en BD (funciona incluso en Gunicorn WSGI / múltiples workers sin Redis)
+      let lastSyncVersion = null;
+      let syncPollInFlight = false;
+      function verificarCambiosRemotos() {
+        if (document.hidden || syncPollInFlight) return;
+        const modalAbierto = document.querySelector('.fixed.inset-0:not(.hidden), dialog[open]');
+        const tagActivo = (document.activeElement && document.activeElement.tagName) || '';
+        if (modalAbierto || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagActivo)) return;
+
+        syncPollInFlight = true;
+        fetch('/gestion/api/sync-version/', {
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+          cache: 'no-store'
+        })
+          .then(res => res.ok ? res.json() : null)
+          .then(data => {
+            if (!data || !data.ok || !data.v) return;
+            if (lastSyncVersion === null) {
+              lastSyncVersion = data.v;
+            } else if (data.v !== lastSyncVersion) {
+              lastSyncVersion = data.v;
+              actualizarVistaSinRecargar();
+            }
+          })
+          .catch(() => {})
+          .finally(() => { syncPollInFlight = false; });
+      }
+
+      verificarCambiosRemotos();
+      setInterval(verificarCambiosRemotos, 5000);
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) verificarCambiosRemotos();
+      });
     });
 
     // SweetAlert2 Flash Messages

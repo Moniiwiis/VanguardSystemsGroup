@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from core import views
+from core import views, api_mobile
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -30,6 +30,7 @@ urlpatterns = [
     path('gestion/api/subatenciones/<int:tipo_id>/', views.api_subatenciones, name='api_subatenciones'),
     path('gestion/api/sectores/<int:delegacion_id>/', views.api_sectores_por_delegacion, name='api_sectores'),
     path('gestion/api/vecino-por-rut/', views.api_buscar_vecino_por_rut, name='api_buscar_vecino_por_rut'),
+    path('gestion/api/sync-version/', api_mobile.api_web_sync_version, name='api_web_sync_version'),
 
     # Inicio
     path('', views.gestion_inicio, name='gestion_inicio'),
