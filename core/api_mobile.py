@@ -33,6 +33,7 @@ from accounts.models import Delegacion, Funcionario, FuncionarioRol, Sector
 from activities.models import (
     Actividad,
     AtencionCiudadana,
+    AuditoriaValidacionEvidencia,
     Evidencia,
     ValidacionEvidencia,
     get_or_create_actividad_para_atencion,
@@ -850,6 +851,8 @@ def _serialize_tubo_item(request, it, ctx, validaciones_by_act_id=None):
         "has_after": has_after,
         "evidencias": evidencias_list,
         "validacion": validacion_data,
+        "auditoria_rechazo": actividad.auditoria_rechazo_actual() if actividad is not None else None,
+        "auditoria_historial": actividad.historial_auditoria_evidencia() if actividad is not None else [],
         "usuario_responsable_id": it.get("usuario_responsable_id"),
         "responsable_nombre": it.get("responsable_nombre") or "Sin asignar",
         "responsable_username": it.get("responsable_username") or "",
@@ -1671,7 +1674,7 @@ def api_mobile_tubo_validar_evidencia(request, tipo, obj_id):
     data = _parse_json_body(request)
     resultado = str(data.get("resultado") or data.get("resultado_evidencia") or "").strip()
     codigo_ref = obj.codigo_atencion if tipo == "atencion" else obj.get_codigo_tubo()
-    observaciones = str(data.get("observaciones") or f"Validación de evidencia para {codigo_ref}").strip()
+    razon = str(data.get("motivo_rechazo") or data.get("observaciones") or "").strip()
 
     if resultado not in {"Aprobado", "Rechazado"}:
         return _json_error("El resultado debe ser 'Aprobado' o 'Rechazado'.", status=400)
@@ -1685,6 +1688,14 @@ def api_mobile_tubo_validar_evidencia(request, tipo, obj_id):
             status=400,
         )
 
+    if resultado == "Rechazado" and not razon:
+        return _json_error(
+            "Debes indicar la razón o motivo del rechazo de la evidencia para registrar la auditoría.",
+            status=400,
+        )
+
+    observaciones = razon or f"Validación de evidencia para {codigo_ref}"
+
     val, _ = ValidacionEvidencia.objects.get_or_create(
         actividad=actividad,
         defaults={
@@ -1697,6 +1708,13 @@ def api_mobile_tubo_validar_evidencia(request, tipo, obj_id):
     val.verificador = funcionario_actual
     val.observaciones = observaciones
     val.save()
+
+    AuditoriaValidacionEvidencia.objects.create(
+        actividad=actividad,
+        verificador=funcionario_actual,
+        resultado=resultado,
+        razon=observaciones,
+    )
 
     if resultado == "Aprobado" and obj.estado in ["Registrada", "Pendiente", "En proceso", "Vencida"]:
         obj.estado = "Resuelta"

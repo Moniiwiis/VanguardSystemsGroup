@@ -6234,6 +6234,354 @@ class PlanillaReportesYPermisosTests(TestCase):
         self.assertTrue(Carta.objects.filter(numero='IMP-2026-01', delegacion=self.del1).exists())
 
 
+class AuditoriaRechazoPorVencerYFiltroEvidenciaTests(TestCase):
+    def setUp(self):
+        from accounts.models import Delegacion, Funcionario, FuncionarioRol, Rol
+        from configuration.models import ItemMedicion, Periodo, SubAtencion, TipoAtencion
+
+        self.del1 = Delegacion.objects.create(nombre='Delegación Centro Audit', codigo='DEL801', estado='Activa')
+        self.rol_coord, _ = Rol.objects.get_or_create(nombre_rol='Coordinador', defaults={'estado': 'Activo'})
+        self.coord_user = User.objects.create_user(
+            username='coord_aud', first_name='Laura', last_name='Rojas', password='Password123!'
+        )
+        self.f_coord = Funcionario.objects.create(
+            user=self.coord_user,
+            identificador_institucional='COO-AUD-1',
+            delegacion=self.del1,
+            estado='Activo',
+            telefono='+56 9 7777 8888',
+        )
+        FuncionarioRol.objects.create(funcionario=self.f_coord, rol=self.rol_coord)
+
+        hoy = timezone.localdate()
+        self.periodo = Periodo.objects.create(
+            fecha_inicio=hoy - datetime.timedelta(days=75),
+            fecha_termino=hoy + datetime.timedelta(days=10),
+            dias_computables=85,
+            estado='Abierto',
+        )
+        self.tipo = TipoAtencion.objects.create(nombre='Infraestructura Audit', estado='Activo')
+        self.sub = SubAtencion.objects.create(nombre='Luminaria Audit', tipo_atencion=self.tipo, estado='Activo')
+        self.item, _ = ItemMedicion.objects.get_or_create(
+            codigo='IT006',
+            defaults={'nombre_item': 'Soluciones al ingreso al tubo', 'estado': 'Activo'},
+        )
+        self.client.force_login(self.coord_user)
+
+    def test_rechazo_requiere_razon_y_registra_auditoria_y_filtros_evidencia(self):
+        from io import BytesIO
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from activities.models import AtencionCiudadana, AuditoriaValidacionEvidencia, Evidencia, ValidacionEvidencia
+
+        hoy = timezone.localdate()
+        at_rej = AtencionCiudadana.objects.create(
+            solicitante='Camila Rechazo',
+            telefono_contacto='+56 9 1111 2222',
+            delegacion=self.del1,
+            periodo=self.periodo,
+            item=self.item,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            descripcion='Requerimiento con evidencia rechazada',
+            usuario_responsable=self.coord_user,
+            creado_por=self.coord_user,
+            va_a_tubo=True,
+            fecha_compromiso=hoy + datetime.timedelta(days=2),
+            estado='Pendiente',
+        )
+        at_sin = AtencionCiudadana.objects.create(
+            solicitante='Pedro Sin Evidencia',
+            telefono_contacto='+56 9 3333 4444',
+            delegacion=self.del1,
+            periodo=self.periodo,
+            item=self.item,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            descripcion='Requerimiento sin fotos',
+            usuario_responsable=self.coord_user,
+            creado_por=self.coord_user,
+            va_a_tubo=True,
+            fecha_compromiso=hoy + datetime.timedelta(days=8),
+            estado='Pendiente',
+        )
+
+        buf = BytesIO()
+        Image.new('RGB', (16, 16), color='blue').save(buf, format='PNG')
+        self.client.post(
+            reverse('gestion_atenciones_subir_evidencia', args=[at_rej.id]),
+            {'momento': 'antes', 'imagenes': [SimpleUploadedFile('a.png', buf.getvalue(), content_type='image/png')]},
+        )
+        buf.seek(0)
+        self.client.post(
+            reverse('gestion_atenciones_subir_evidencia', args=[at_rej.id]),
+            {'momento': 'despues', 'imagenes': [SimpleUploadedFile('d.png', buf.getvalue(), content_type='image/png')]},
+        )
+
+        # Rechazar SIN razón debe bloquear y no guardar auditoría
+        self.client.post(
+            reverse('gestion_atenciones_validar_evidencia', args=[at_rej.id]),
+            {'resultado_evidencia': 'Rechazado', 'observaciones': ''},
+        )
+        self.assertFalse(ValidacionEvidencia.objects.filter(actividad=at_rej.actividad).exists())
+
+        # Rechazar CON razón registra ValidacionEvidencia + AuditoriaValidacionEvidencia
+        razon_txt = 'La foto del después está desenfocada y falta vista general.'
+        self.client.post(
+            reverse('gestion_atenciones_validar_evidencia', args=[at_rej.id]),
+            {'resultado_evidencia': 'Rechazado', 'observaciones': razon_txt},
+        )
+        aud = AuditoriaValidacionEvidencia.objects.filter(actividad=at_rej.actividad, resultado='Rechazado').first()
+        self.assertIsNotNone(aud)
+        self.assertEqual(aud.razon, razon_txt)
+
+        # Verificar filtros por estado de evidencia en Atenciones y en Tubo
+        r_at_rej = self.client.get(reverse('gestion_atenciones') + '?evidencia=rechazado')
+        ids_at_rej = [a.id for a in r_at_rej.context['atenciones']]
+        self.assertEqual(ids_at_rej, [at_rej.id])
+        self.assertContains(r_at_rej, 'La foto del después está desenfocada')
+
+        r_tubo_sin = self.client.get(reverse('gestion_tubo') + '?evidencia=sin_evidencia')
+        ids_tubo_sin = [it['id'] for it in r_tubo_sin.context['atenciones_tubo']]
+        self.assertEqual(ids_tubo_sin, [at_sin.id])
+
+        # Subir nueva evidencia deja estado pendiente pero conserva la auditoría histórica del rechazo
+        buf.seek(0)
+        self.client.post(
+            reverse('gestion_atenciones_subir_evidencia', args=[at_rej.id]),
+            {'momento': 'despues', 'imagenes': [SimpleUploadedFile('d2.png', buf.getvalue(), content_type='image/png')]},
+        )
+        r_tubo_pend = self.client.get(reverse('gestion_tubo') + '?evidencia=pendiente')
+        self.assertContains(r_tubo_pend, at_rej.codigo_atencion)
+        self.assertContains(r_tubo_pend, 'Último rechazo:')
+
+    def test_aviso_por_vencer_diferenciado_telefonos_y_orden_primero_en_tablas(self):
+        from activities.models import AtencionCiudadana
+
+        hoy = timezone.localdate()
+        # Atención regular (expira por fin de trimestre en 10 días)
+        at_reg = AtencionCiudadana.objects.create(
+            solicitante='Marta Vecina Regular',
+            telefono_contacto='+56 9 5555 1111',
+            delegacion=self.del1,
+            periodo=self.periodo,
+            item=self.item,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            descripcion='Atención normal en trimestre por terminar',
+            usuario_responsable=self.coord_user,
+            creado_por=self.coord_user,
+            va_a_tubo=False,
+            estado='Pendiente',
+        )
+        # Atención en Tubo NO por vencer (otro período futuro lejano)
+        from configuration.models import Periodo
+        per_fut = Periodo.objects.create(
+            fecha_inicio=hoy + datetime.timedelta(days=11),
+            fecha_termino=hoy + datetime.timedelta(days=100),
+            dias_computables=89,
+            estado='Abierto',
+        )
+        at_tubo_lejano = AtencionCiudadana.objects.create(
+            solicitante='Carlos Lejano',
+            telefono_contacto='+56 9 6666 2222',
+            delegacion=self.del1,
+            periodo=per_fut,
+            item=self.item,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            descripcion='Compromiso lejano',
+            usuario_responsable=self.coord_user,
+            creado_por=self.coord_user,
+            va_a_tubo=True,
+            fecha_compromiso=hoy + datetime.timedelta(days=45),
+            estado='Registrada',
+        )
+        # Atención en Tubo POR VENCER (en 3 días), creada ANTES que at_tubo_lejano
+        at_tubo_urgente = AtencionCiudadana.objects.create(
+            solicitante='Lucía Urgente Tubo',
+            telefono_contacto='+56 9 9999 0000',
+            delegacion=self.del1,
+            periodo=self.periodo,
+            item=self.item,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            descripcion='Compromiso urgente en 3 días',
+            usuario_responsable=self.coord_user,
+            creado_por=self.coord_user,
+            va_a_tubo=True,
+            fecha_compromiso=hoy + datetime.timedelta(days=3),
+            estado='Pendiente',
+        )
+        # Re-crear un registro más reciente en Atenciones fuera de urgencia (estado Cancelada no vence)
+        at_cancelada = AtencionCiudadana.objects.create(
+            solicitante='Registro Cancelado Reciente',
+            telefono_contacto='+56 9 0000 0001',
+            delegacion=self.del1,
+            periodo=self.periodo,
+            item=self.item,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            descripcion='No está por vencer porque está cancelada',
+            usuario_responsable=self.coord_user,
+            creado_por=self.coord_user,
+            va_a_tubo=False,
+            estado='Cancelada',
+        )
+
+        r_at = self.client.get(reverse('gestion_atenciones'))
+        self.assertEqual(r_at.status_code, 200)
+        aviso = r_at.context['aviso_por_vencer']
+        self.assertTrue(aviso['hay_aviso'])
+        self.assertEqual(aviso['total_tubo'], 1)
+        self.assertEqual(aviso['total_atenciones'], 1)
+        self.assertContains(r_at, 'En Tubo: 1')
+        self.assertContains(r_at, 'Atenciones: 1')
+        self.assertContains(r_at, '+56 9 9999 0000')
+        self.assertContains(r_at, '+56 9 5555 1111')
+        self.assertContains(r_at, 'contacte con el solicitante para modificar fechas')
+        self.assertContains(r_at, 'complete las atenciones o contacte con el solicitante para crear un compromiso de fecha')
+
+        # En Atenciones (tabla), at_reg / at_tubo_urgente deben aparecer ANTES que at_cancelada (más reciente pero no por vencer)
+        page_at_ids = [a.id for a in r_at.context['atenciones']]
+        self.assertLess(page_at_ids.index(at_tubo_urgente.id), page_at_ids.index(at_cancelada.id))
+        self.assertLess(page_at_ids.index(at_reg.id), page_at_ids.index(at_cancelada.id))
+
+        # Compromiso en Tubo dentro del trimestre por terminar, pero con fecha > 10 días (hoy + 12): NO debe alertar en Tubo (solo por fecha de compromiso <= 10 días)
+        at_tubo_trim_no_urg = AtencionCiudadana.objects.create(
+            solicitante='Diego Mismo Trimestre',
+            telefono_contacto='+56 9 4444 3333',
+            delegacion=self.del1,
+            periodo=self.periodo,
+            item=self.item,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            descripcion='En Tubo mismo trimestre pero a 12 días',
+            usuario_responsable=self.coord_user,
+            creado_por=self.coord_user,
+            va_a_tubo=True,
+            fecha_compromiso=hoy + datetime.timedelta(days=12),
+            estado='Pendiente',
+        )
+
+        # En Tubo sin filtro de período (?periodo=), at_tubo_urgente debe aparecer ANTES que at_tubo_lejano y total_tubo sigue siendo 1
+        r_tubo = self.client.get(reverse('gestion_tubo') + '?periodo=')
+        self.assertEqual(r_tubo.status_code, 200)
+        self.assertEqual(r_tubo.context['aviso_por_vencer']['total_tubo'], 1)
+        tubo_ids = [it['id'] for it in r_tubo.context['atenciones_tubo']]
+        self.assertLess(tubo_ids.index(at_tubo_urgente.id), tubo_ids.index(at_tubo_lejano.id))
+        self.assertLess(tubo_ids.index(at_tubo_urgente.id), tubo_ids.index(at_tubo_trim_no_urg.id))
+
+        # Scoping por responsable: un Operador solo ve avisos de sus propios registros, no de otros funcionarios;
+        # Coordinador/Delegado/Admin sí ven propios + equipo para notificarles.
+        from accounts.models import Funcionario, FuncionarioRol, Rol
+        rol_op, _ = Rol.objects.get_or_create(nombre_rol='Operador', defaults={'estado': 'Activo'})
+        op_user = User.objects.create_user(
+            username='op_pv_user', first_name='Rosa', last_name='Operadora', password='Password123!'
+        )
+        f_op = Funcionario.objects.create(
+            user=op_user, identificador_institucional='OPE-PV-1', delegacion=self.del1, estado='Activo'
+        )
+        FuncionarioRol.objects.create(funcionario=f_op, rol=rol_op)
+
+        at_op_urgente = AtencionCiudadana.objects.create(
+            solicitante='Vecino de Rosa',
+            telefono_contacto='+56 9 8888 7777',
+            delegacion=self.del1,
+            periodo=self.periodo,
+            item=self.item,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            descripcion='Atención asignada a operadora en trimestre por cerrar',
+            usuario_responsable=op_user,
+            creado_por=op_user,
+            va_a_tubo=False,
+            estado='Pendiente',
+        )
+
+        # Coordinador ve sus propios registros (1 tubo, 1 atencion) y un contador resumido por funcionario (Rosa Operadora: 1) con enlace Notificar al chat
+        r_coord2 = self.client.get(reverse('gestion_atenciones'))
+        av_coord = r_coord2.context['aviso_por_vencer']
+        self.assertTrue(av_coord['ver_todos'])
+        self.assertEqual(av_coord['total_tubo'], 1)
+        self.assertEqual(av_coord['total_atenciones'], 1)
+        self.assertEqual(av_coord['total_equipo'], 1)
+        self.assertEqual(len(av_coord['equipo_por_vencer']), 1)
+        eq_rosa = av_coord['equipo_por_vencer'][0]
+        self.assertEqual(eq_rosa['user_id'], op_user.id)
+        self.assertEqual(eq_rosa['nombre'], 'Rosa Operadora')
+        self.assertEqual(eq_rosa['total'], 1)
+        self.assertTrue(eq_rosa['puede_notificar'])
+        self.assertIn(f"contact={op_user.id}", eq_rosa['chat_url'])
+        self.assertContains(r_coord2, 'Rosa Operadora')
+        self.assertContains(r_coord2, 'Ver equipo (1)')
+        self.assertContains(r_coord2, 'Notificar')
+        # El botón Notificar vive solo dentro del modal (#modal-aviso-por-vencer), no en el banner superior
+        html_coord2 = r_coord2.content.decode('utf-8')
+        banner_chunk = html_coord2.split('id="modal-aviso-por-vencer"')[0]
+        self.assertNotIn('>Notificar<', banner_chunk)
+        self.assertEqual([x['id'] for x in av_coord['items_atenciones']], [at_reg.id])
+        self.assertEqual([x['id'] for x in av_coord['items_tubo']], [at_tubo_urgente.id])
+
+        # Al hacer clic en Notificar lleva directo al chat privado con Rosa Operadora y borrador mencionando el módulo correspondiente
+        r_chat_notif = self.client.get(eq_rosa['chat_url'])
+        self.assertEqual(r_chat_notif.status_code, 200)
+        self.assertEqual(r_chat_notif.context['direct_contact'].id, op_user.id)
+        self.assertContains(r_chat_notif, 'Hola Rosa Operadora')
+        self.assertContains(r_chat_notif, 'Por favor revisar en Atenciones.')
+
+        # Operador solo ve aviso de la suya (at_op_urgente), NO at_tubo_urgente ni contador de equipo
+        self.client.force_login(op_user)
+        r_op = self.client.get(reverse('gestion_atenciones'))
+        av_op = r_op.context['aviso_por_vencer']
+        self.assertFalse(av_op['ver_todos'])
+        self.assertEqual(av_op['total_tubo'], 0)
+        self.assertEqual(av_op['total_atenciones'], 1)
+        self.assertEqual(av_op['equipo_por_vencer'], [])
+        self.assertEqual([x['id'] for x in av_op['items_atenciones']], [at_op_urgente.id])
+        op_at_por_vencer = [a.id for a in r_op.context['atenciones'] if a.por_vencer_info]
+        self.assertEqual(op_at_por_vencer, [at_op_urgente.id])
+        self.assertEqual(r_op.context['atenciones'][0].id, at_op_urgente.id)
+
+        # Umbral exacto de 10 días en ambos casos:
+        # 1) Si un compromiso en Tubo vence exactamente en 10 días (hoy + 10), SÍ alerta
+        at_tubo_10d = AtencionCiudadana.objects.create(
+            solicitante='Pedro Limite Diez Dias',
+            telefono_contacto='+56 9 1212 3434',
+            delegacion=self.del1,
+            periodo=self.periodo,
+            item=self.item,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            descripcion='Compromiso exactamente a 10 días',
+            usuario_responsable=op_user,
+            creado_por=op_user,
+            va_a_tubo=True,
+            fecha_compromiso=hoy + datetime.timedelta(days=10),
+            estado='Pendiente',
+        )
+        r_op_10 = self.client.get(reverse('gestion_tubo') + '?periodo=')
+        self.assertEqual(r_op_10.context['aviso_por_vencer']['total_tubo'], 1)
+        self.assertEqual([x['id'] for x in r_op_10.context['aviso_por_vencer']['items_tubo']], [at_tubo_10d.id])
+
+        # 2) Si el período termina en 11 días (> 10 días), trimestre_por_cambiar pasa a False y las atenciones sin plazo cercano NO alertan
+        self.periodo.fecha_termino = hoy + datetime.timedelta(days=11)
+        self.periodo.save(update_fields=['fecha_termino'])
+        r_op_11 = self.client.get(reverse('gestion_atenciones'))
+        av_11 = r_op_11.context['aviso_por_vencer']
+        self.assertFalse(av_11['trimestre_por_cambiar'])
+        self.assertEqual(av_11['total_atenciones'], 0)
+        self.assertEqual(av_11['total_tubo'], 1)
+
+        # 3) Para Coordinador cuando Rosa solo tiene 1 compromiso en Tubo, el borrador menciona exactamente 'Por favor revisar en Tubo.'
+        self.client.force_login(self.coord_user)
+        r_coord_tubo_msg = self.client.get(reverse('gestion_atenciones'))
+        eq_rosa_tubo = [x for x in r_coord_tubo_msg.context['aviso_por_vencer']['equipo_por_vencer'] if x['user_id'] == op_user.id][0]
+        self.assertEqual(eq_rosa_tubo['total'], 1)
+        self.assertIn('Por+favor+revisar+en+Tubo.', eq_rosa_tubo['chat_url'])
+
+
+
 
 
 

@@ -216,6 +216,11 @@ def chat_room(request):
         )
     )
     can_send_message = bool(can_render_send_bar and not access['audit_enabled'])
+    prefill_message = (
+        request.GET.get('draft', '').strip()[:300]
+        if (can_send_message and direct_contact and not support_channel)
+        else ''
+    )
     cargos_filtro = Rol.objects.filter(estado='Activo').exclude(nombre_rol__icontains='cliente').order_by('nombre_rol')
     can_filter_delegaciones = access['es_admin'] or access['es_global']
     delegaciones_filtro = Delegacion.objects.filter(estado='Activa').order_by('id') if can_filter_delegaciones else []
@@ -256,6 +261,7 @@ def chat_room(request):
         'delegacion_seleccionada_chat': delegacion_seleccionada_chat,
         'can_render_send_bar': can_render_send_bar,
         'can_send_message': can_send_message,
+        'prefill_message': prefill_message,
         'audit_blocked_send': bool(access['audit_enabled']),
         'hoy_iso': hoy_iso,
         'hoy_fecha_display': hoy_fecha_display,

@@ -598,10 +598,283 @@
         <i data-lucide="panel-left-open" class="w-4 h-4"></i>
         <span>Mostrar menú</span>
       </button>
+      {% if aviso_por_vencer and aviso_por_vencer.hay_aviso and not permisos.es_cliente and request.resolver_match.url_name != 'chat_en_vivo' %}
+      <section id="sgr-aviso-por-vencer-banner"
+               data-dismiss-key="sgr_aviso_pv_{{ aviso_por_vencer.total_tubo }}_{{ aviso_por_vencer.total_atenciones }}_{{ aviso_por_vencer.total_equipo }}_{{ aviso_por_vencer.fecha_fin_trimestre|date:'Ymd' }}"
+               class="rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50/70 to-rose-50/60 p-4 shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="space-y-2 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                <i data-lucide="bell-ring" class="w-3.5 h-3.5 text-[#C41230]"></i>
+                <span>Aviso de vencimiento próximo</span>
+              </span>
+              {% if aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_atenciones > 0 or aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_equipo_atenciones > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
+                <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+                <span>Cambio de trimestre en {{ aviso_por_vencer.dias_restantes_trimestre }} día(s) ({{ aviso_por_vencer.fecha_fin_trimestre|date:"d/m/Y" }})</span>
+              </span>
+              {% endif %}
+              {% if aviso_por_vencer.total_general > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-white text-slate-800 border border-slate-200">
+                Total por vencer: {{ aviso_por_vencer.total_general }}
+              </span>
+              {% endif %}
+              {% if aviso_por_vencer.total_tubo > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-red-100 text-[#8B1D19] border border-red-200">
+                En Tubo: {{ aviso_por_vencer.total_tubo }}
+              </span>
+              {% endif %}
+              {% if aviso_por_vencer.total_atenciones > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                Atenciones: {{ aviso_por_vencer.total_atenciones }}
+              </span>
+              {% endif %}
+              {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white border border-slate-900">
+                Equipo por vencer: {{ aviso_por_vencer.total_equipo }} ({{ aviso_por_vencer.total_funcionarios_equipo }} funcionario/s)
+              </span>
+              {% endif %}
+            </div>
+            {% if aviso_por_vencer.total_general > 0 %}
+            <div class="text-xs text-slate-700 space-y-0.5 leading-snug">
+              {% if aviso_por_vencer.total_tubo > 0 %}
+              <p><strong class="text-[#8B1D19]">Compromisos en Tubo ({{ aviso_por_vencer.total_tubo }}):</strong> {{ aviso_por_vencer.mensaje_tubo }}</p>
+              {% endif %}
+              {% if aviso_por_vencer.total_atenciones > 0 %}
+              <p><strong class="text-amber-900">Atenciones ({{ aviso_por_vencer.total_atenciones }}):</strong> {{ aviso_por_vencer.mensaje_atenciones }}</p>
+              {% endif %}
+            </div>
+            {% endif %}
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            {% if aviso_por_vencer.total_general > 0 %}
+            <button type="button" onclick="abrirModalAvisoPorVencer()"
+                    class="px-3.5 py-2 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+              <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
+              <span>Ver listado y contactos ({{ aviso_por_vencer.total_general }})</span>
+            </button>
+            {% endif %}
+            {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
+            <button type="button" onclick="abrirModalAvisoPorVencer('equipo')"
+                    class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+              <i data-lucide="users" class="w-3.5 h-3.5"></i>
+              <span>Ver equipo ({{ aviso_por_vencer.total_equipo }})</span>
+            </button>
+            {% endif %}
+            {% if aviso_por_vencer.total_tubo > 0 %}
+            <a href="{% url 'gestion_tubo' %}"
+               class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold transition-all">
+              Ir al Tubo
+            </a>
+            {% endif %}
+            {% if aviso_por_vencer.total_atenciones > 0 %}
+            <a href="{% url 'gestion_atenciones' %}"
+               class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold transition-all">
+              Ir a Atenciones
+            </a>
+            {% endif %}
+            <button type="button" onclick="ocultarAvisoPorVencer()" title="Ocultar aviso en esta sesión"
+                    class="p-2 rounded-xl bg-white/80 hover:bg-white text-slate-500 hover:text-slate-800 border border-slate-200 transition-all cursor-pointer">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+      {% endif %}
       {% block content %}{% endblock %}
     </main>
 
   </div>
+
+  {% if aviso_por_vencer and aviso_por_vencer.hay_aviso and not permisos.es_cliente %}
+  <!-- Modal Global de Detalle: Compromisos y Atenciones por Vencer -->
+  <div id="modal-aviso-por-vencer" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl w-full max-w-4xl max-h-[88vh] overflow-y-auto shadow-2xl border border-slate-200 p-6 sm:p-7 space-y-5">
+      <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+        <div class="space-y-1">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-[#C41230]"></i>
+            <span>Seguimiento Preventivo de Vencimientos</span>
+          </span>
+          <h3 class="text-lg font-extrabold text-slate-900">
+            {% if aviso_por_vencer.total_general > 0 %}
+              Tus requerimientos próximos a vencer ({{ aviso_por_vencer.total_general }})
+            {% else %}
+              Vencimientos próximos del equipo ({{ aviso_por_vencer.total_equipo }})
+            {% endif %}
+          </h3>
+          <p class="text-xs text-slate-500">
+            {% if aviso_por_vencer.total_general > 0 %}
+              Tuyos: <strong class="text-[#C41230]">{{ aviso_por_vencer.total_tubo }} en Tubo</strong> · <strong class="text-amber-800">{{ aviso_por_vencer.total_atenciones }} en Atenciones</strong>
+            {% endif %}
+            {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
+              {% if aviso_por_vencer.total_general > 0 %} · {% endif %}Equipo: <strong class="text-slate-900">{{ aviso_por_vencer.total_equipo }} requerimiento(s)</strong> en <strong>{{ aviso_por_vencer.total_funcionarios_equipo }}</strong> funcionario(s)
+            {% endif %}
+            {% if aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_atenciones > 0 %} · Cierre de período: <strong>{{ aviso_por_vencer.fecha_fin_trimestre|date:"d/m/Y" }}</strong> (en {{ aviso_por_vencer.dias_restantes_trimestre }} día(s)){% endif %}
+          </p>
+        </div>
+        <button type="button" onclick="document.getElementById('modal-aviso-por-vencer').classList.add('hidden')"
+                class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      {% if aviso_por_vencer.total_tubo > 0 %}
+      <div class="space-y-2.5">
+        <div class="p-3 rounded-2xl bg-red-50/70 border border-red-200 text-xs text-[#8B1D19] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <strong class="block text-sm">Tus compromisos en Tubo por vencer ({{ aviso_por_vencer.total_tubo }})</strong>
+            <span>{{ aviso_por_vencer.mensaje_tubo }}</span>
+          </div>
+          <a href="{% url 'gestion_tubo' %}" class="px-3 py-1.5 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white font-extrabold text-[11px] shrink-0 text-center">
+            Abrir Tubo
+          </a>
+        </div>
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50 text-[11px] font-bold uppercase text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="py-2 px-3">Código</th>
+                <th class="py-2 px-3">Solicitante</th>
+                <th class="py-2 px-3">Teléfono de contacto</th>
+                <th class="py-2 px-3">Plazo / Motivo</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for pv in aviso_por_vencer.items_tubo %}
+              <tr class="hover:bg-slate-50/70">
+                <td class="py-2 px-3 font-mono font-bold text-[#C41230] whitespace-nowrap">
+                  {{ pv.codigo }}
+                  {% if pv.codigo_secundario %}<span class="block text-[10px] text-slate-400">{{ pv.codigo_secundario }}</span>{% endif %}
+                </td>
+                <td class="py-2 px-3 font-bold text-slate-900">{{ pv.solicitante }}</td>
+                <td class="py-2 px-3 font-mono whitespace-nowrap">
+                  {% if pv.telefono %}
+                    <a href="tel:{{ pv.telefono }}" class="inline-flex items-center gap-1 font-bold text-[#C41230] hover:underline">
+                      <i data-lucide="phone" class="w-3 h-3"></i><span>{{ pv.telefono }}</span>
+                    </a>
+                  {% else %}
+                    <span class="text-slate-400 italic">Sin teléfono registrado</span>
+                  {% endif %}
+                </td>
+                <td class="py-2 px-3 whitespace-nowrap">
+                  <span class="font-mono font-bold text-slate-900 block">{{ pv.fecha_limite_str }}</span>
+                  <span class="text-[10px] font-extrabold text-amber-800">{{ pv.motivo_aviso }}</span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if aviso_por_vencer.total_atenciones > 0 %}
+      <div class="space-y-2.5">
+        <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <strong class="block text-sm">Tus atenciones por vencer ({{ aviso_por_vencer.total_atenciones }})</strong>
+            <span>{{ aviso_por_vencer.mensaje_atenciones }}</span>
+          </div>
+          <a href="{% url 'gestion_atenciones' %}" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px] shrink-0 text-center">
+            Abrir Atenciones
+          </a>
+        </div>
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50 text-[11px] font-bold uppercase text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="py-2 px-3">Código</th>
+                <th class="py-2 px-3">Solicitante</th>
+                <th class="py-2 px-3">Teléfono de contacto</th>
+                <th class="py-2 px-3">Cierre / Motivo</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for pv in aviso_por_vencer.items_atenciones %}
+              <tr class="hover:bg-slate-50/70">
+                <td class="py-2 px-3 font-mono font-bold text-[#C41230] whitespace-nowrap">{{ pv.codigo }}</td>
+                <td class="py-2 px-3 font-bold text-slate-900">{{ pv.solicitante }}</td>
+                <td class="py-2 px-3 font-mono whitespace-nowrap">
+                  {% if pv.telefono %}
+                    <a href="tel:{{ pv.telefono }}" class="inline-flex items-center gap-1 font-bold text-[#C41230] hover:underline">
+                      <i data-lucide="phone" class="w-3 h-3"></i><span>{{ pv.telefono }}</span>
+                    </a>
+                  {% else %}
+                    <span class="text-slate-400 italic">Sin teléfono registrado</span>
+                  {% endif %}
+                </td>
+                <td class="py-2 px-3 whitespace-nowrap">
+                  <span class="font-mono font-bold text-slate-900 block">{{ pv.fecha_limite_str }}</span>
+                  <span class="text-[10px] font-extrabold text-amber-800">{{ pv.motivo_aviso }}</span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if aviso_por_vencer.ver_todos and aviso_por_vencer.equipo_por_vencer %}
+      <div id="modal-equipo-por-vencer" class="space-y-2.5">
+        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <strong class="block text-sm text-slate-900">Resumen por funcionario ({{ aviso_por_vencer.total_equipo }} por vencer)</strong>
+            <span>Notifica directamente por el chat interno a los funcionarios que tienen requerimientos próximos a vencer.</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50 text-[11px] font-bold uppercase text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="py-2 px-3">Funcionario</th>
+                <th class="py-2 px-3 text-center">En Tubo</th>
+                <th class="py-2 px-3 text-center">Atenciones</th>
+                <th class="py-2 px-3 text-center">Total por vencer</th>
+                <th class="py-2 px-3 text-right">Notificar</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for f in aviso_por_vencer.equipo_por_vencer %}
+              <tr class="hover:bg-slate-50/70">
+                <td class="py-2 px-3 font-bold text-slate-900">{{ f.nombre }}</td>
+                <td class="py-2 px-3 text-center font-mono font-semibold text-[#C41230]">{{ f.total_tubo }}</td>
+                <td class="py-2 px-3 text-center font-mono font-semibold text-amber-800">{{ f.total_atenciones }}</td>
+                <td class="py-2 px-3 text-center">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white">
+                    {{ f.total }}
+                  </span>
+                </td>
+                <td class="py-2 px-3 text-right whitespace-nowrap">
+                  {% if f.puede_notificar %}
+                  <a href="{{ f.chat_url }}"
+                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-[11px] font-extrabold shadow-2xs transition-colors">
+                    <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                    <span>Notificar</span>
+                  </a>
+                  {% else %}
+                  <span class="text-[11px] text-slate-400 italic">Sin usuario para chat</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="flex justify-end pt-2 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('modal-aviso-por-vencer').classList.add('hidden')"
+                class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
 
   <!-- Footer Institucional Oficial -->
   <footer class="bg-[#1B0D12] text-white border-t border-red-900/40 py-6 px-3 sm:px-5 lg:px-8 mt-auto">
@@ -1120,6 +1393,84 @@
       });
       return false;
     }
+
+    function confirmarRechazoEvidencia(event, form) {
+      if (!form) return true;
+      if (form.dataset.auditConfirmed === '1') {
+        return true;
+      }
+      if (event) event.preventDefault();
+      Swal.fire({
+        title: 'Auditoría de rechazo de evidencia',
+        text: 'Ingresa la razón o motivo por el cual se rechaza la evidencia (quedará registrada en la auditoría).',
+        icon: 'warning',
+        input: 'textarea',
+        inputLabel: 'Razón del rechazo *',
+        inputPlaceholder: 'Ej: La fotografía del después no corresponde al punto intervenido o está borrosa...',
+        inputAttributes: { maxlength: 500, rows: 3 },
+        showCancelButton: true,
+        confirmButtonColor: '#C41230',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Registrar rechazo',
+        cancelButtonText: 'Cancelar',
+        customClass: { popup: 'rounded-3xl font-sans' },
+        inputValidator: (value) => {
+          if (!value || !value.trim()) {
+            return 'Debes indicar la razón del rechazo para auditar.';
+          }
+          return null;
+        }
+      }).then((result) => {
+        if (result.isConfirmed && result.value) {
+          let obsInput = form.querySelector('input[name="observaciones"]');
+          if (!obsInput) {
+            obsInput = document.createElement('input');
+            obsInput.type = 'hidden';
+            obsInput.name = 'observaciones';
+            form.appendChild(obsInput);
+          }
+          obsInput.value = result.value.trim();
+          form.dataset.auditConfirmed = '1';
+          form.submit();
+        }
+      });
+      return false;
+    }
+
+    function abrirModalAvisoPorVencer(seccion) {
+      const m = document.getElementById('modal-aviso-por-vencer');
+      if (m) {
+        m.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+        if (seccion === 'equipo') {
+          const secEq = document.getElementById('modal-equipo-por-vencer');
+          if (secEq) {
+            secEq.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }
+      }
+    }
+
+    function ocultarAvisoPorVencer() {
+      const banner = document.getElementById('sgr-aviso-por-vencer-banner');
+      if (!banner) return;
+      const key = banner.dataset.dismissKey;
+      if (key) {
+        try { sessionStorage.setItem(key, '1'); } catch (e) {}
+      }
+      banner.classList.add('hidden');
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      const banner = document.getElementById('sgr-aviso-por-vencer-banner');
+      if (banner && banner.dataset.dismissKey) {
+        try {
+          if (sessionStorage.getItem(banner.dataset.dismissKey) === '1') {
+            banner.classList.add('hidden');
+          }
+        } catch (e) {}
+      }
+    });
 
     // Límite global de 1000 caracteres para todos los campos de texto extenso / descripciones
     document.addEventListener('DOMContentLoaded', function() {

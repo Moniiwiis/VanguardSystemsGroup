@@ -26,6 +26,19 @@
         </div>
       {% endfor %}
     </div>
+    {% if a.auditoria_evidencia_list %}
+    <div id="auditoria-evidencias-atencion-{{ a.id }}" class="hidden">
+      {% for aud in a.auditoria_evidencia_list %}
+        <div class="p-2 rounded-lg border text-[11px] {% if aud.resultado == 'Rechazado' %}bg-red-50/80 border-red-200 text-red-900{% else %}bg-emerald-50/70 border-emerald-200 text-emerald-900{% endif %}">
+          <div class="flex items-center justify-between gap-2 font-extrabold">
+            <span>{% if aud.resultado == 'Rechazado' %}Rechazo auditado{% else %}Aprobación{% endif %} · {{ aud.verificador }}</span>
+            <span class="font-mono text-[10px] opacity-80">{{ aud.fecha }}</span>
+          </div>
+          {% if aud.razon %}<p class="mt-0.5 text-[11px] leading-snug"><strong>Razón:</strong> {{ aud.razon }}</p>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+    {% endif %}
   {% endif %}
 
   <div class="flex items-center justify-between gap-2">

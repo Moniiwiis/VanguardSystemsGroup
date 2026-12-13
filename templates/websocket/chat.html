@@ -357,7 +357,7 @@
                       {% if audit_blocked_send %}disabled{% endif %}
                       data-default-placeholder="{% if is_support_channel %}Describe la falla o el archivo perdido…{% else %}Escribe un mensaje privado…{% endif %}"
                       placeholder="{% if audit_blocked_send %}Envío deshabilitado en Modo Supervisión{% elif is_support_channel %}Describe la falla o el archivo perdido…{% else %}Escribe un mensaje privado…{% endif %}"
-                      class="chat-scroll resize-none flex-1 max-h-28 py-1.5 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed"></textarea>
+                      class="chat-scroll resize-none flex-1 max-h-28 py-1.5 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed">{{ prefill_message }}</textarea>
           </div>
           <button type="submit" id="send" title="Enviar mensaje" aria-label="Enviar mensaje"
                   {% if audit_blocked_send %}disabled{% endif %}

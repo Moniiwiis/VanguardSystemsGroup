@@ -1,6 +1,7 @@
 import uuid
 import datetime
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 from django.core.exceptions import ValidationError
 from core.models import BaseModel
@@ -138,10 +139,88 @@ class Actividad(BaseModel):
         super().save(*args, **kwargs)
 
     def estado_validacion(self):
-        val = ValidacionEvidencia.objects.filter(actividad=self).order_by('-created_at').first()
+        prefetched = getattr(self, '_prefetched_objects_cache', {}).get('validacionevidencia_set')
+        if prefetched is not None:
+            val = max(prefetched, key=lambda v: (v.updated_at or v.created_at, v.id or 0)) if prefetched else None
+        else:
+            val = ValidacionEvidencia.objects.filter(actividad=self).order_by('-updated_at', '-id').first()
         if not val:
             return 'Pendiente'
         return val.resultado
+
+    def tiene_evidencias_archivos(self):
+        prefetched = getattr(self, '_prefetched_objects_cache', {}).get('evidencias')
+        if prefetched is not None:
+            return any(bool(e.imagen) or bool(e.archivo) for e in prefetched)
+        return self.evidencias.filter(Q(imagen__gt='') | Q(archivo__gt='')).exists()
+
+    def auditoria_rechazo_actual(self):
+        """Retorna el último registro de auditoría de rechazo (o fallback desde ValidacionEvidencia) para mostrar la razón."""
+        prefetched_aud = getattr(self, '_prefetched_objects_cache', {}).get('auditorias_validacion')
+        if prefetched_aud is not None:
+            rechazos = [a for a in prefetched_aud if (a.resultado or '').lower() == 'rechazado']
+            aud = max(rechazos, key=lambda a: (a.created_at, a.id or 0)) if rechazos else None
+        else:
+            aud = (
+                AuditoriaValidacionEvidencia.objects.select_related('verificador__user')
+                .filter(actividad=self, resultado__iexact='Rechazado')
+                .order_by('-created_at', '-id')
+                .first()
+            )
+        if aud:
+            return {
+                'razon': aud.razon or '',
+                'verificador': aud.verificador.get_nombre_corto() if aud.verificador_id else 'Supervisor',
+                'fecha': aud.created_at.strftime('%d/%m/%Y %H:%M') if aud.created_at else '',
+                'resultado': aud.resultado,
+            }
+        # Fallback si existiera ValidacionEvidencia Rechazada previa a AuditoriaValidacionEvidencia
+        prefetched_val = getattr(self, '_prefetched_objects_cache', {}).get('validacionevidencia_set')
+        if prefetched_val is not None:
+            rejs = [v for v in prefetched_val if (v.resultado or '').lower() == 'rechazado']
+            val = max(rejs, key=lambda v: (v.updated_at or v.created_at, v.id or 0)) if rejs else None
+        else:
+            val = (
+                ValidacionEvidencia.objects.select_related('verificador__user')
+                .filter(actividad=self, resultado__iexact='Rechazado')
+                .order_by('-updated_at', '-id')
+                .first()
+            )
+        if val:
+            fecha_ref = val.updated_at or val.created_at
+            return {
+                'razon': val.observaciones or '',
+                'verificador': val.verificador.get_nombre_corto() if val.verificador_id else 'Supervisor',
+                'fecha': fecha_ref.strftime('%d/%m/%Y %H:%M') if fecha_ref else '',
+                'resultado': val.resultado,
+            }
+        return None
+
+    def historial_auditoria_evidencia(self):
+        """Lista cronológica inversa de auditorías (rechazos y aprobaciones) de la actividad."""
+        prefetched_aud = getattr(self, '_prefetched_objects_cache', {}).get('auditorias_validacion')
+        if prefetched_aud is not None:
+            auds = sorted(prefetched_aud, key=lambda a: (a.created_at, a.id or 0), reverse=True)
+        else:
+            auds = list(
+                AuditoriaValidacionEvidencia.objects.select_related('verificador__user')
+                .filter(actividad=self)
+                .order_by('-created_at', '-id')
+            )
+        salida = [
+            {
+                'resultado': a.resultado,
+                'razon': a.razon or '',
+                'verificador': a.verificador.get_nombre_corto() if a.verificador_id else 'Supervisor',
+                'fecha': a.created_at.strftime('%d/%m/%Y %H:%M') if a.created_at else '',
+            }
+            for a in auds
+        ]
+        if not salida:
+            fallback = self.auditoria_rechazo_actual()
+            if fallback:
+                salida.append(fallback)
+        return salida
 
     def tiene_evidencias_completas(self):
         evis = self.evidencias.filter(
@@ -185,6 +264,23 @@ class ValidacionEvidencia(BaseModel):
         db_table = 'activities_evidence_validation'
         verbose_name = "Evidence Validation"
         verbose_name_plural = "Evidence Validations"
+
+
+class AuditoriaValidacionEvidencia(BaseModel):
+    """Bitácora histórica inmutable de aprobaciones y rechazos de evidencia con razón de auditoría."""
+    actividad = models.ForeignKey(Actividad, on_delete=models.CASCADE, related_name='auditorias_validacion')
+    verificador = models.ForeignKey("accounts.Funcionario", on_delete=models.RESTRICT)
+    resultado = models.CharField(max_length=30)
+    razon = models.TextField(blank=True, default='', verbose_name="Razón de auditoría")
+
+    class Meta:
+        db_table = 'activities_evidence_validation_audit'
+        verbose_name = "Evidence Validation Audit"
+        verbose_name_plural = "Evidence Validation Audits"
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f"{self.actividad.codigo_evidencia_unico} · {self.resultado}"
 
 class AtencionSocialGestion(BaseModel):
     actividad = models.ForeignKey(Actividad, on_delete=models.CASCADE)
@@ -460,6 +556,40 @@ class AtencionCiudadana(BaseModel):
         if self.actividad:
             return self.actividad.estado_validacion()
         return "Pendiente"
+
+    def tiene_evidencias_archivos(self):
+        if not self.actividad_id:
+            return False
+        return self.actividad.tiene_evidencias_archivos()
+
+    def estado_evidencia_filtro_key(self):
+        est = (self.estado_evidencia() or '').strip().lower()
+        if est == 'aprobado':
+            return 'aprobado'
+        if est == 'rechazado':
+            return 'rechazado'
+        if self.tiene_evidencias_archivos():
+            return 'pendiente'
+        return 'sin_evidencia'
+
+    def auditoria_rechazo(self):
+        if not self.actividad_id:
+            return None
+        return self.actividad.auditoria_rechazo_actual()
+
+    def historial_auditoria_evidencia(self):
+        if not self.actividad_id:
+            return []
+        return self.actividad.historial_auditoria_evidencia()
+
+    def telefono_solicitante_display(self):
+        if self.vecino_id and self.vecino.telefono:
+            return self.vecino.telefono
+        if self.telefono_contacto:
+            return self.telefono_contacto
+        if self.organizacion_id and self.organizacion.telefono_contacto:
+            return self.organizacion.telefono_contacto
+        return ''
 
     def tiene_evidencias_completas(self):
         if not self.actividad_id:

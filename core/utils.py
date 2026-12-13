@@ -861,3 +861,325 @@ def actualizar_atenciones_y_tubo_vencidos(hoy=None):
 
     return vencidas_at + vencidas_comp
 
+
+DIAS_AVISO_COMPROMISO_POR_VENCER = 10
+DIAS_AVISO_CAMBIO_TRIMESTRE = 10
+
+
+def normalizar_estado_evidencia_key(tiene_archivos, estado_validacion):
+    """Mapea estado de validación y presencia de archivos al filtro unificado de evidencias."""
+    est = (estado_validacion or '').strip().lower()
+    if est == 'aprobado':
+        return 'aprobado'
+    if est == 'rechazado':
+        return 'rechazado'
+    if tiene_archivos:
+        return 'pendiente'
+    return 'sin_evidencia'
+
+
+def obtener_rango_trimestre(fecha=None):
+    """Retorna (numero_trimestre, etiqueta, fecha_inicio, fecha_termino)."""
+    fecha = fecha or timezone.localdate()
+    q = ((fecha.month - 1) // 3) + 1
+    mes_inicio = (q - 1) * 3 + 1
+    mes_fin = q * 3
+    dia_fin = calendar.monthrange(fecha.year, mes_fin)[1]
+    f_ini = datetime.date(fecha.year, mes_inicio, 1)
+    f_fin = datetime.date(fecha.year, mes_fin, dia_fin)
+    etiqueta = f"Trimestre {q} - {f_ini.strftime('%d-%m-%Y')} a {f_fin.strftime('%d-%m-%Y')}"
+    return q, etiqueta, f_ini, f_fin
+
+
+def construir_resumen_por_vencer(
+    delegacion_activa=None,
+    es_admin=False,
+    hoy=None,
+    periodo_actual=None,
+    usuario=None,
+    ver_todos=False,
+):
+    """
+    Calcula compromisos en Tubo y Atenciones regulares próximos a vencer (anticipación de 10 días):
+    - Para Tubo (Atenciones en Tubo y Compromisos Sectoriales): exclusivamente por proximidad de `fecha_compromiso`.
+    - Para Atenciones regulares (fuera de Tubo): por cierre próximo de trimestre/período o plazo cercano.
+    - Alcance por usuario:
+      * Todos los perfiles ven en detalle únicamente sus propios registros por vencer (`items_tubo` / `items_atenciones`).
+      * Administrador, Coordinador y Delegado (`ver_todos=True`) reciben además un contador resumido por
+        funcionario de su equipo (`equipo_por_vencer`) con enlace directo al chat para notificarlos.
+    """
+    from urllib.parse import urlencode
+    from django.urls import NoReverseMatch, reverse
+    from activities.models import AtencionCiudadana
+    from agenda.models import CompromisoAgenda
+    from websocket.services import can_contact_user, get_chat_access
+
+    hoy = hoy or timezone.localdate()
+    _, trim_label, trim_ini, trim_fin = obtener_rango_trimestre(hoy)
+    if periodo_actual is None:
+        periodo_actual = buscar_periodo_para_fecha(hoy)
+
+    if periodo_actual and periodo_actual.fecha_termino and periodo_actual.fecha_termino >= hoy:
+        fecha_fin = periodo_actual.fecha_termino
+        fin_label = periodo_actual.get_trimestre_label() if hasattr(periodo_actual, 'get_trimestre_label') else trim_label
+        periodo_id_activo = periodo_actual.id
+    else:
+        fecha_fin = trim_fin
+        fin_label = trim_label
+        periodo_id_activo = periodo_actual.id if periodo_actual else None
+
+    dias_restantes_trimestre = (fecha_fin - hoy).days
+    trimestre_por_cambiar = 0 <= dias_restantes_trimestre <= DIAS_AVISO_CAMBIO_TRIMESTRE
+    fecha_limite_aviso = hoy + datetime.timedelta(days=DIAS_AVISO_COMPROMISO_POR_VENCER)
+
+    def _vacio():
+        return {
+            'hay_aviso': False,
+            'ver_todos': bool(ver_todos),
+            'trimestre_por_cambiar': trimestre_por_cambiar,
+            'fecha_fin_trimestre': fecha_fin,
+            'dias_restantes_trimestre': dias_restantes_trimestre,
+            'trimestre_label': fin_label,
+            'total_tubo': 0,
+            'total_atenciones': 0,
+            'total_general': 0,
+            'total_equipo': 0,
+            'total_equipo_tubo': 0,
+            'total_equipo_atenciones': 0,
+            'total_funcionarios_equipo': 0,
+            'mensaje_tubo': "Estos son tus compromisos en tubo que están por vencer; contacte con el solicitante para modificar fechas.",
+            'mensaje_atenciones': "Estas son tus atenciones que están por vencer ante el cambio de trimestre; complete las atenciones o contacte con el solicitante para crear un compromiso de fecha.",
+            'items_tubo': [],
+            'items_atenciones': [],
+            'equipo_por_vencer': [],
+            'tubo_atencion_ids': set(),
+            'tubo_sector_ids': set(),
+            'atencion_regular_ids': set(),
+            'atencion_all_ids': set(),
+        }
+
+    if not es_admin and not delegacion_activa:
+        return _vacio()
+
+    usuario_id = getattr(usuario, 'id', None) if (usuario and getattr(usuario, 'is_authenticated', False)) else None
+    if not ver_todos and not usuario_id:
+        return _vacio()
+
+    estados_activos = ['Registrada', 'Pendiente', 'En proceso']
+    at_qs = AtencionCiudadana.objects.filter(estado__in=estados_activos).select_related(
+        'delegacion', 'vecino', 'organizacion', 'usuario_responsable', 'usuario_responsable__funcionario', 'periodo'
+    )
+    sec_qs = CompromisoAgenda.objects.filter(
+        estado__in=estados_activos
+    ).filter(
+        Q(sector__isnull=False) | Q(delegacion__isnull=False)
+    ).select_related('delegacion', 'responsable__user', 'actividad_origen', 'sector', 'periodo')
+
+    if delegacion_activa:
+        at_qs = at_qs.filter(delegacion=delegacion_activa)
+        sec_qs = sec_qs.filter(delegacion=delegacion_activa)
+
+    if not ver_todos:
+        at_qs = at_qs.filter(usuario_responsable_id=usuario_id)
+        sec_qs = sec_qs.filter(responsable__user_id=usuario_id)
+
+    items_tubo = []
+    items_atenciones = []
+    tubo_atencion_ids = set()
+    tubo_sector_ids = set()
+    atencion_regular_ids = set()
+    equipo_map = {}
+
+    def _acumular_equipo(resp_user, resp_nombre, es_tubo):
+        uid = getattr(resp_user, 'id', None)
+        key = (uid or 0, resp_nombre)
+        entry = equipo_map.get(key)
+        if entry is None:
+            entry = {
+                'user_id': uid,
+                'user_obj': resp_user,
+                'nombre': resp_nombre,
+                'total_tubo': 0,
+                'total_atenciones': 0,
+                'total': 0,
+            }
+            equipo_map[key] = entry
+        if es_tubo:
+            entry['total_tubo'] += 1
+        else:
+            entry['total_atenciones'] += 1
+        entry['total'] += 1
+
+    for at in at_qs:
+        tel = at.telefono_solicitante_display() or ''
+        resp_nom = obtener_nombre_corto(at.usuario_responsable) if at.usuario_responsable_id else 'Sin asignar'
+        es_mio = bool(usuario_id and at.usuario_responsable_id == usuario_id)
+        del_nom = at.delegacion.nombre if at.delegacion_id else ''
+        if at.va_a_tubo:
+            f_comp = at.fecha_compromiso
+            if f_comp and hoy <= f_comp <= fecha_limite_aviso:
+                if es_mio:
+                    dias_rest = max(0, (f_comp - hoy).days)
+                    motivo_aviso = f"Compromiso en {dias_rest} día(s)" if dias_rest > 0 else "Compromiso vence hoy"
+                    tubo_atencion_ids.add(at.id)
+                    items_tubo.append({
+                        'origen_tipo': 'atencion',
+                        'id': at.id,
+                        'codigo': at.get_codigo_tubo(),
+                        'codigo_secundario': at.codigo_atencion,
+                        'solicitante': at.solicitante,
+                        'telefono': tel,
+                        'delegacion': del_nom,
+                        'responsable': resp_nom,
+                        'es_mio': True,
+                        'estado': at.estado,
+                        'fecha_limite': f_comp,
+                        'fecha_limite_str': f_comp.strftime('%d/%m/%Y'),
+                        'dias_restantes': dias_rest,
+                        'motivo_aviso': motivo_aviso,
+                        'es_por_cambio_trimestre': False,
+                    })
+                elif ver_todos:
+                    _acumular_equipo(at.usuario_responsable, resp_nom, es_tubo=True)
+        else:
+            f_comp = at.fecha_compromiso
+            por_fecha = bool(f_comp and hoy <= f_comp <= fecha_limite_aviso)
+            created_dt = at.created_at
+            created_d = timezone.localdate(created_dt) if (created_dt and timezone.is_aware(created_dt)) else (created_dt.date() if isinstance(created_dt, datetime.datetime) else created_dt)
+            en_periodo_actual = (
+                (periodo_id_activo and at.periodo_id == periodo_id_activo)
+                or (not at.periodo_id and created_d and trim_ini <= created_d <= fecha_fin)
+            )
+            por_trim = bool(trimestre_por_cambiar and en_periodo_actual)
+            if por_fecha or por_trim:
+                if es_mio:
+                    fecha_ref = f_comp or fecha_fin
+                    dias_rest = max(0, (fecha_ref - hoy).days)
+                    motivo_aviso = (
+                        f"Cierre de trimestre en {dias_restantes_trimestre} día(s)"
+                        if trimestre_por_cambiar else f"Plazo en {dias_rest} día(s)"
+                    )
+                    atencion_regular_ids.add(at.id)
+                    items_atenciones.append({
+                        'origen_tipo': 'atencion',
+                        'id': at.id,
+                        'codigo': at.codigo_atencion,
+                        'codigo_secundario': '',
+                        'solicitante': at.solicitante,
+                        'telefono': tel,
+                        'delegacion': del_nom,
+                        'responsable': resp_nom,
+                        'es_mio': True,
+                        'estado': at.estado,
+                        'fecha_limite': fecha_ref,
+                        'fecha_limite_str': fecha_ref.strftime('%d/%m/%Y') if fecha_ref else 'Fin trimestre',
+                        'dias_restantes': dias_rest,
+                        'motivo_aviso': motivo_aviso,
+                        'es_por_cambio_trimestre': por_trim,
+                    })
+                elif ver_todos:
+                    _acumular_equipo(at.usuario_responsable, resp_nom, es_tubo=False)
+
+    for comp in sec_qs:
+        f_comp = comp.fecha_comprometida
+        if f_comp and hoy <= f_comp <= fecha_limite_aviso:
+            resp_user = comp.responsable.user if (comp.responsable_id and comp.responsable.user_id) else None
+            resp_user_id = resp_user.id if resp_user else None
+            es_mio_sec = bool(usuario_id and resp_user_id == usuario_id)
+            resp_nom = comp.responsable.get_nombre_corto() if comp.responsable_id else 'Sin asignar'
+            if es_mio_sec:
+                dias_rest = max(0, (f_comp - hoy).days)
+                tel_sec = ''
+                if comp.actividad_origen_id and comp.actividad_origen.contacto_telefono:
+                    tel_sec = comp.actividad_origen.contacto_telefono
+                elif comp.responsable_id and comp.responsable.telefono:
+                    tel_sec = comp.responsable.telefono
+                motivo_aviso = f"Compromiso en {dias_rest} día(s)" if dias_rest > 0 else "Compromiso vence hoy"
+                tubo_sector_ids.add(comp.id)
+                items_tubo.append({
+                    'origen_tipo': 'sector',
+                    'id': comp.id,
+                    'codigo': comp.get_codigo_tubo(),
+                    'codigo_secundario': comp.get_codigo_sector(),
+                    'solicitante': comp.solicitante,
+                    'telefono': tel_sec,
+                    'delegacion': comp.delegacion.nombre if comp.delegacion_id else '',
+                    'responsable': resp_nom,
+                    'es_mio': True,
+                    'estado': comp.estado,
+                    'fecha_limite': f_comp,
+                    'fecha_limite_str': f_comp.strftime('%d/%m/%Y'),
+                    'dias_restantes': dias_rest,
+                    'motivo_aviso': motivo_aviso,
+                    'es_por_cambio_trimestre': False,
+                })
+            elif ver_todos:
+                _acumular_equipo(resp_user, resp_nom, es_tubo=True)
+
+    items_tubo.sort(key=lambda x: (x['dias_restantes'], x['fecha_limite'], x['id']))
+    items_atenciones.sort(key=lambda x: (x['dias_restantes'], x['fecha_limite'], x['id']))
+
+    equipo_por_vencer = []
+    if ver_todos and equipo_map:
+        try:
+            chat_base_url = reverse('websocket:chat_index')
+        except NoReverseMatch:
+            chat_base_url = '/chat/'
+        actor_chat_access = get_chat_access(usuario) if usuario_id else None
+        for entry in sorted(equipo_map.values(), key=lambda x: (-x['total'], x['nombre'].lower())):
+            u_obj = entry['user_obj']
+            uid = entry['user_id']
+            puede_notificar = bool(
+                usuario_id
+                and uid
+                and u_obj is not None
+                and can_contact_user(usuario, u_obj, actor_access=actor_chat_access)
+            )
+            partes = []
+            modulos = []
+            if entry['total_tubo']:
+                partes.append(f"{entry['total_tubo']} en Tubo")
+                modulos.append("Tubo")
+            if entry['total_atenciones']:
+                partes.append(f"{entry['total_atenciones']} en Atenciones")
+                modulos.append("Atenciones")
+            detalle = " y ".join(partes)
+            modulo_txt = " y ".join(modulos) or "el módulo correspondiente"
+            unidad = "requerimiento" if entry['total'] == 1 else "requerimientos"
+            prox_txt = "próximo" if entry['total'] == 1 else "próximos"
+            draft = f"Hola {entry['nombre']}, tienes {entry['total']} {unidad} {prox_txt} a vencer ({detalle}). Por favor revisar en {modulo_txt}."[:300]
+            chat_url = f"{chat_base_url}?{urlencode({'contact': uid, 'draft': draft})}" if puede_notificar else ''
+            equipo_por_vencer.append({
+                'user_id': uid,
+                'nombre': entry['nombre'],
+                'total_tubo': entry['total_tubo'],
+                'total_atenciones': entry['total_atenciones'],
+                'total': entry['total'],
+                'puede_notificar': puede_notificar,
+                'chat_url': chat_url,
+            })
+
+    total_equipo_tubo = sum(e['total_tubo'] for e in equipo_por_vencer)
+    total_equipo_atenciones = sum(e['total_atenciones'] for e in equipo_por_vencer)
+    total_equipo = total_equipo_tubo + total_equipo_atenciones
+
+    res = _vacio()
+    res.update({
+        'hay_aviso': bool(items_tubo or items_atenciones or equipo_por_vencer),
+        'total_tubo': len(items_tubo),
+        'total_atenciones': len(items_atenciones),
+        'total_general': len(items_tubo) + len(items_atenciones),
+        'total_equipo': total_equipo,
+        'total_equipo_tubo': total_equipo_tubo,
+        'total_equipo_atenciones': total_equipo_atenciones,
+        'total_funcionarios_equipo': len(equipo_por_vencer),
+        'items_tubo': items_tubo,
+        'items_atenciones': items_atenciones,
+        'equipo_por_vencer': equipo_por_vencer,
+        'tubo_atencion_ids': tubo_atencion_ids,
+        'tubo_sector_ids': tubo_sector_ids,
+        'atencion_regular_ids': atencion_regular_ids,
+        'atencion_all_ids': tubo_atencion_ids | atencion_regular_ids,
+    })
+    return res
+

@@ -1,7 +1,12 @@
 from django.conf import settings
 from django.utils import timezone
 from accounts.models import Delegacion, Funcionario, FuncionarioRol, Rol
-from core.utils import buscar_periodo_para_fecha, obtener_nombre_corto, obtener_trimestre
+from core.utils import (
+    buscar_periodo_para_fecha,
+    construir_resumen_por_vencer,
+    obtener_nombre_corto,
+    obtener_trimestre,
+)
 
 def global_context(request):
     hoy = timezone.localdate()
@@ -110,6 +115,31 @@ def global_context(request):
     nombre_corto = obtener_nombre_corto(funcionario or request.user)
     periodo_activo_global = buscar_periodo_para_fecha(hoy)
 
+    aviso_por_vencer = None
+    path_actual = getattr(request, 'path', '') or ''
+    if (
+        not es_cliente
+        and getattr(request, 'method', 'GET') == 'GET'
+        and not path_actual.startswith(('/api/', '/static/', '/media/', '/ws/'))
+        and request.headers.get('X-Requested-With') != 'XMLHttpRequest'
+    ):
+        del_key = delegacion_activa.id if delegacion_activa else None
+        ver_todos_pv = bool(es_admin or es_coordinador or es_delegado)
+        cache_key = (del_key, es_admin, request.user.id, ver_todos_pv, hoy)
+        cached = getattr(request, '_sgr_aviso_por_vencer_cache', None)
+        if cached and cached.get('key') == cache_key:
+            aviso_por_vencer = cached['val']
+        else:
+            aviso_por_vencer = construir_resumen_por_vencer(
+                delegacion_activa=delegacion_activa,
+                es_admin=es_admin,
+                hoy=hoy,
+                periodo_actual=periodo_activo_global,
+                usuario=request.user,
+                ver_todos=ver_todos_pv,
+            )
+            request._sgr_aviso_por_vencer_cache = {'key': cache_key, 'val': aviso_por_vencer}
+
     return {
         'funcionario_actual': funcionario,
         'usuario_nombre_corto': nombre_corto,
@@ -123,4 +153,5 @@ def global_context(request):
         'trimestre_actual_num': trimestre_actual_num,
         'trimestre_actual_label': trimestre_actual_label,
         'periodo_activo_global': periodo_activo_global,
+        'aviso_por_vencer': aviso_por_vencer,
     }

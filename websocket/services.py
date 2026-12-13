@@ -256,7 +256,7 @@ def can_contact_user(user, contact, actor_access=None, session=None):
         and funcionario.delegacion_id == contact_funcionario.delegacion_id
     )
     if access['es_admin']:
-        return contact_is_admin or same_delegation
+        return True
     if contact_is_admin and access['es_delegado']:
         return True
     if same_delegation:

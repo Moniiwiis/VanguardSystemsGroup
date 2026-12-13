@@ -17,7 +17,7 @@ from django.core.mail.message import BadHeaderError
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Case, Exists, IntegerField, OuterRef, Q, Subquery, Value, When
 from django.utils import timezone
 from django.http import JsonResponse, HttpResponseForbidden
 
@@ -34,9 +34,10 @@ from core.utils import (
     sincronizar_periodos_por_fechas,
     ESTADOS_ATENCION_VALIDOS, ESTADOS_ATENCION_MANUALES,
     determinar_estado_inicial_atencion, actualizar_atenciones_y_tubo_vencidos,
+    construir_resumen_por_vencer, normalizar_estado_evidencia_key,
 )
 from activities.models import (
-    Actividad, Evidencia, ValidacionEvidencia, Vecino,
+    Actividad, Evidencia, ValidacionEvidencia, AuditoriaValidacionEvidencia, Vecino,
     AtencionCiudadana, OrganizacionComunitaria, FelicitacionReclamo,
     FelicitacionReclamoAdjunto,
     get_or_create_actividad_para_atencion, get_or_create_actividad_para_compromiso
@@ -3973,6 +3974,9 @@ def gestion_atenciones(request):
     q = request.GET.get('q', '').strip()
     filtro_tipo = request.GET.get('tipo', '').strip()
     filtro_estado = request.GET.get('estado', '').strip()
+    filtro_evidencia = request.GET.get('evidencia', '').strip().lower()
+    if filtro_evidencia not in ('sin_evidencia', 'pendiente', 'aprobado', 'rechazado'):
+        filtro_evidencia = ''
     periodo_actual = ctx.get('periodo_activo_global') or buscar_periodo_para_fecha()
     periodo_actual_id = str(periodo_actual.id) if periodo_actual else ''
     if 'periodo' in request.GET:
@@ -3987,7 +3991,11 @@ def gestion_atenciones(request):
     qs_base = AtencionCiudadana.objects.select_related(
         'delegacion', 'item', 'periodo', 'tipo_atencion', 'sub_atencion', 'usuario_responsable', 'creado_por',
         'vecino', 'vecino__sector', 'organizacion', 'organizacion__sector', 'actividad'
-    ).prefetch_related('actividad__evidencias')
+    ).prefetch_related(
+        'actividad__evidencias',
+        'actividad__validacionevidencia_set__verificador__user',
+        'actividad__auditorias_validacion__verificador__user',
+    )
 
     # Scoping territorial por perfil (si no es admin global, se restringe a su delegación activa)
     if not ctx['permisos']['es_admin']:
@@ -4057,11 +4065,44 @@ def gestion_atenciones(request):
         qs = qs.filter(tipo_atencion__nombre__iexact=filtro_tipo)
     if filtro_estado:
         qs = qs.filter(estado__iexact=filtro_estado)
+    if filtro_evidencia:
+        latest_val_subq = (
+            ValidacionEvidencia.objects.filter(actividad_id=OuterRef('actividad_id'))
+            .order_by('-updated_at', '-id')
+            .values('resultado')[:1]
+        )
+        has_ev_subq = Evidencia.objects.filter(
+            actividad_id=OuterRef('actividad_id')
+        ).filter(Q(imagen__gt='') | Q(archivo__gt=''))
+        qs = qs.annotate(_val_res=Subquery(latest_val_subq), _tiene_ev=Exists(has_ev_subq))
+        if filtro_evidencia == 'aprobado':
+            qs = qs.filter(_val_res__iexact='Aprobado')
+        elif filtro_evidencia == 'rechazado':
+            qs = qs.filter(_val_res__iexact='Rechazado')
+        elif filtro_evidencia == 'pendiente':
+            qs = qs.filter(_tiene_ev=True).exclude(_val_res__iexact='Aprobado').exclude(_val_res__iexact='Rechazado')
+        elif filtro_evidencia == 'sin_evidencia':
+            qs = qs.filter(_tiene_ev=False).exclude(_val_res__iexact='Aprobado').exclude(_val_res__iexact='Rechazado')
     if filtro_responsable.isdigit():
         qs = qs.filter(usuario_responsable_id=int(filtro_responsable))
 
+    aviso_tabla_at = ctx.get('aviso_por_vencer')
+    if not aviso_tabla_at or (ctx['permisos']['es_admin'] and (delegacion_seleccionada != del_activa)):
+        aviso_tabla_at = construir_resumen_por_vencer(
+            delegacion_activa=delegacion_seleccionada if ctx['permisos']['es_admin'] else del_activa,
+            es_admin=ctx['permisos']['es_admin'],
+            periodo_actual=periodo_actual,
+            usuario=request.user,
+            ver_todos=puede_ver_colaboradores,
+        )
+    por_vencer_at_map = {
+        it['id']: it
+        for it in (aviso_tabla_at.get('items_atenciones', []) + [x for x in aviso_tabla_at.get('items_tubo', []) if x.get('origen_tipo') == 'atencion'])
+    }
+    por_vencer_at_ids = list(por_vencer_at_map.keys())
+
     orden_opciones = [
-        ('-created_at', 'Más recientes'),
+        ('-created_at', 'Por vencer / Más recientes'),
         ('created_at', 'Más antiguas'),
         ('solicitante', 'Solicitante A-Z'),
         ('-solicitante', 'Solicitante Z-A'),
@@ -4069,6 +4110,14 @@ def gestion_atenciones(request):
         ('tipo_atencion__nombre', 'Tipo de atención'),
     ]
     qs, orden = _apply_list_ordering(qs, request, orden_opciones, '-created_at')
+    if orden == '-created_at' and por_vencer_at_ids:
+        qs = qs.annotate(
+            _por_vencer_prio=Case(
+                When(id__in=por_vencer_at_ids, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        ).order_by('_por_vencer_prio', '-created_at', '-id')
 
     page_size = _get_page_size(request)
     export_mode = request.GET.get('export', '').strip()
@@ -4151,6 +4200,9 @@ def gestion_atenciones(request):
         roles_por_usuario.setdefault(user_id, []).append(rol_nombre)
     for atencion in atenciones_a_anotar:
         atencion.responsable_rol = ', '.join(roles_por_usuario.get(atencion.usuario_responsable_id, [])) or 'Sin rol registrado'
+        atencion.por_vencer_info = por_vencer_at_map.get(atencion.id)
+        atencion.auditoria_rechazo_data = atencion.auditoria_rechazo()
+        atencion.auditoria_evidencia_list = atencion.historial_auditoria_evidencia()
 
     canvas_ingresados = [a for a in atenciones_canvas if _estado_grupo_atencion(a.estado) == 'ingresado']
     canvas_pendientes = [a for a in atenciones_canvas if _estado_grupo_atencion(a.estado) == 'pendiente']
@@ -4273,7 +4325,9 @@ def gestion_atenciones(request):
         'q': q,
         'filtro_tipo': filtro_tipo,
         'filtro_estado': filtro_estado,
+        'filtro_evidencia': filtro_evidencia,
         'filtro_responsable': filtro_responsable,
+        'aviso_modulo_atenciones': aviso_tabla_at,
         'tab': tab,
         'vista': vista,
         'puede_ver_colaboradores': puede_ver_colaboradores,
@@ -4598,7 +4652,7 @@ def _procesar_validacion_evidencia_objeto(
     redirect_target = request.META.get('HTTP_REFERER') or default_redirect
     if request.method == 'POST':
         resultado = request.POST.get('resultado_evidencia', 'Aprobado').strip()
-        observaciones = request.POST.get('observaciones', f'Validación de evidencia para {codigo_ref}').strip()
+        razon = (request.POST.get('motivo_rechazo') or request.POST.get('observaciones') or '').strip()
         if resultado not in {'Aprobado', 'Rechazado'}:
             messages.error(request, "El resultado de validación no es válido.")
             return redirect(redirect_target)
@@ -4613,18 +4667,34 @@ def _procesar_validacion_evidencia_objeto(
             )
             return redirect(redirect_target)
 
+        if resultado == 'Rechazado' and not razon:
+            messages.error(
+                request,
+                "Debes ingresar la razón o motivo del rechazo de la evidencia para registrar la auditoría.",
+            )
+            return redirect(redirect_target)
+
+        observaciones_val = razon or f'Validación de evidencia para {codigo_ref}'
+
         val, _ = ValidacionEvidencia.objects.get_or_create(
             actividad=actividad,
             defaults={
                 'verificador': funcionario_actual,
                 'resultado': resultado,
-                'observaciones': observaciones,
+                'observaciones': observaciones_val,
             },
         )
         val.resultado = resultado
         val.verificador = funcionario_actual
-        val.observaciones = observaciones
+        val.observaciones = observaciones_val
         val.save()
+
+        AuditoriaValidacionEvidencia.objects.create(
+            actividad=actividad,
+            verificador=funcionario_actual,
+            resultado=resultado,
+            razon=observaciones_val,
+        )
 
         if resultado == 'Aprobado' and obj.estado in ['Registrada', 'Pendiente', 'En proceso', 'Vencida']:
             obj.estado = 'Resuelta'
@@ -4634,7 +4704,16 @@ def _procesar_validacion_evidencia_objeto(
         publish_module_changed("atenciones", del_id_ws, "update", obj.id)
         publish_module_changed("tubo", del_id_ws, "update", obj.id)
 
-        messages.success(request, f"¡Evidencia {actividad.codigo_evidencia_unico} ({codigo_ref}) validada como '{resultado}'! El Semáforo se ha actualizado.")
+        if resultado == 'Rechazado':
+            messages.warning(
+                request,
+                f"Evidencia {actividad.codigo_evidencia_unico} ({codigo_ref}) rechazada. Auditoría registrada: {observaciones_val}"
+            )
+        else:
+            messages.success(
+                request,
+                f"¡Evidencia {actividad.codigo_evidencia_unico} ({codigo_ref}) validada como '{resultado}'! El Semáforo se ha actualizado."
+            )
 
     return redirect(redirect_target)
 
@@ -7378,6 +7457,11 @@ def _construir_item_tubo(origen_tipo, obj):
             telefono_val = obj.organizacion.telefono_contacto
 
         estado_val = _normalizar_estado_tubo(obj.estado)
+        estado_evi_str = obj.estado_evidencia()
+        tiene_evi_arch = obj.tiene_evidencias_archivos()
+        evi_key = normalizar_estado_evidencia_key(tiene_evi_arch, estado_evi_str)
+        aud_rechazo = obj.auditoria_rechazo()
+        aud_hist = obj.historial_auditoria_evidencia()
         return {
             'item_tipo': 'atencion',
             'es_atencion': True,
@@ -7401,7 +7485,11 @@ def _construir_item_tubo(origen_tipo, obj):
             'descripcion': obj.descripcion,
             'actividad': obj.actividad,
             'evidencia_codigo': obj.get_evidencia_codigo(),
-            'estado_evidencia': obj.estado_evidencia(),
+            'estado_evidencia': estado_evi_str,
+            'tiene_evidencia_archivos': tiene_evi_arch,
+            'evidencia_estado_key': evi_key,
+            'auditoria_rechazo': aud_rechazo,
+            'auditoria_evidencia_list': aud_hist,
             'usuario_responsable': resp_user,
             'usuario_responsable_id': obj.usuario_responsable_id,
             'responsable_nombre': obtener_nombre_corto(resp_user) if resp_user else 'Sin asignar',
@@ -7430,8 +7518,12 @@ def _construir_item_tubo(origen_tipo, obj):
     resp_user = obj.responsable.user if obj.responsable_id else None
     creador = obj.creado_por
     sec_nom = obj.sector.nombre if obj.sector_id else (obj.territorio or (obj.delegacion.nombre if obj.delegacion_id else 'Delegación Municipal'))
-    telefono_sec = ''
     actividad_comp = obj.actividad_origen if getattr(obj, 'actividad_origen_id', None) else None
+    telefono_sec = ''
+    if actividad_comp and actividad_comp.contacto_telefono:
+        telefono_sec = actividad_comp.contacto_telefono
+    elif obj.responsable_id and obj.responsable.telefono:
+        telefono_sec = obj.responsable.telefono
     estado_val = _normalizar_estado_tubo(obj.estado)
     from activities.models import _extraer_sufijo_codigo
     cod_tubo_sec = obj.get_codigo_tubo()
@@ -7441,6 +7533,11 @@ def _construir_item_tubo(origen_tipo, obj):
         if (actividad_comp and actividad_comp.codigo_evidencia_unico)
         else f"EVI-{sufijo_sec}"
     )
+    estado_evi_sec = actividad_comp.estado_validacion() if actividad_comp else 'Pendiente'
+    tiene_evi_sec = actividad_comp.tiene_evidencias_archivos() if actividad_comp else False
+    evi_key_sec = normalizar_estado_evidencia_key(tiene_evi_sec, estado_evi_sec)
+    aud_rechazo_sec = actividad_comp.auditoria_rechazo_actual() if actividad_comp else None
+    aud_hist_sec = actividad_comp.historial_auditoria_evidencia() if actividad_comp else []
     return {
         'item_tipo': 'sector',
         'es_atencion': False,
@@ -7465,7 +7562,11 @@ def _construir_item_tubo(origen_tipo, obj):
         'descripcion': obj.observacion or '',
         'actividad': actividad_comp,
         'evidencia_codigo': evi_codigo,
-        'estado_evidencia': actividad_comp.estado_validacion() if actividad_comp else 'Pendiente',
+        'estado_evidencia': estado_evi_sec,
+        'tiene_evidencia_archivos': tiene_evi_sec,
+        'evidencia_estado_key': evi_key_sec,
+        'auditoria_rechazo': aud_rechazo_sec,
+        'auditoria_evidencia_list': aud_hist_sec,
         'usuario_responsable': resp_user,
         'usuario_responsable_id': resp_user.id if resp_user else None,
         'responsable_nombre': obtener_nombre_corto(resp_user) if resp_user else 'Sin asignar',
@@ -7650,14 +7751,22 @@ def gestion_tubo(request):
     qs_at = AtencionCiudadana.objects.filter(va_a_tubo=True).select_related(
         'delegacion', 'item', 'periodo', 'tipo_atencion', 'sub_atencion', 'usuario_responsable', 'creado_por',
         'vecino', 'vecino__sector', 'organizacion', 'organizacion__sector', 'actividad'
-    ).prefetch_related('actividad__evidencias')
+    ).prefetch_related(
+        'actividad__evidencias',
+        'actividad__validacionevidencia_set__verificador__user',
+        'actividad__auditorias_validacion__verificador__user',
+    )
 
     qs_sec = CompromisoAgenda.objects.filter(
         Q(sector__isnull=False) | Q(delegacion__isnull=False)
     ).select_related(
-        'delegacion', 'periodo', 'sector', 'organizacion', 'organizacion__sector', 'responsable__user', 'creado_por',
+        'delegacion', 'item', 'periodo', 'sector', 'organizacion', 'organizacion__sector', 'responsable__user', 'creado_por',
         'actividad_origen',
-    ).prefetch_related('actividad_origen__evidencias')
+    ).prefetch_related(
+        'actividad_origen__evidencias',
+        'actividad_origen__validacionevidencia_set__verificador__user',
+        'actividad_origen__auditorias_validacion__verificador__user',
+    )
 
     if not es_admin:
         if del_activa:
@@ -7717,6 +7826,24 @@ def gestion_tubo(request):
     filtro_estado = request.GET.get('estado', '').strip()
     filtro_origen = request.GET.get('origen', '').strip()
     filtro_responsable = request.GET.get('responsable', '').strip()
+    filtro_evidencia = request.GET.get('evidencia', '').strip().lower()
+    if filtro_evidencia not in ('sin_evidencia', 'pendiente', 'aprobado', 'rechazado'):
+        filtro_evidencia = ''
+
+    aviso_tabla_tubo = ctx.get('aviso_por_vencer')
+    if not aviso_tabla_tubo or (es_admin and (delegacion_seleccionada != del_activa)):
+        aviso_tabla_tubo = construir_resumen_por_vencer(
+            delegacion_activa=delegacion_seleccionada if es_admin else del_activa,
+            es_admin=es_admin,
+            periodo_actual=periodo_actual,
+            usuario=request.user,
+            ver_todos=puede_ver_colaboradores,
+        )
+    por_vencer_tubo_map = {
+        (it['origen_tipo'], it['id']): it for it in aviso_tabla_tubo.get('items_tubo', [])
+    }
+    for it in items_base:
+        it['por_vencer_info'] = por_vencer_tubo_map.get((it['item_tipo'], it['id']))
 
     items_filtrados = list(items_base)
     if q:
@@ -7745,12 +7872,15 @@ def gestion_tubo(request):
         orig_low = filtro_origen.lower()
         items_filtrados = [it for it in items_filtrados if it['origen'].lower() == orig_low]
 
+    if filtro_evidencia:
+        items_filtrados = [it for it in items_filtrados if it.get('evidencia_estado_key') == filtro_evidencia]
+
     if filtro_responsable and filtro_responsable.isdigit():
         resp_uid = int(filtro_responsable)
         items_filtrados = [it for it in items_filtrados if it['usuario_responsable_id'] == resp_uid]
 
     orden_opciones = [
-        ('-fecha_registro', 'Fecha: recientes primero'),
+        ('-fecha_registro', 'Por vencer / Recientes primero'),
         ('fecha_registro', 'Fecha: antiguas primero'),
         ('fecha_compromiso', 'Compromiso: más próximo'),
         ('-fecha_compromiso', 'Compromiso: más lejano'),
@@ -7772,7 +7902,13 @@ def gestion_tubo(request):
     elif orden == 'estado':
         items_filtrados.sort(key=lambda it: it['estado'].lower())
     else:
-        items_filtrados.sort(key=lambda it: it['created_at'], reverse=True)
+        items_filtrados.sort(
+            key=lambda it: (
+                0 if it.get('por_vencer_info') else 1,
+                it['por_vencer_info']['dias_restantes'] if it.get('por_vencer_info') else 99999,
+                -it['created_at'].timestamp() if it.get('created_at') else 0,
+            )
+        )
 
     # Exportación a Excel/CSV independiente para Requerimientos en Tubo
     export_mode = request.GET.get('export', '').strip()
@@ -7967,7 +8103,9 @@ def gestion_tubo(request):
         'q': q,
         'filtro_estado': filtro_estado,
         'filtro_origen': filtro_origen,
+        'filtro_evidencia': filtro_evidencia,
         'filtro_responsable': filtro_responsable,
+        'aviso_modulo_tubo': aviso_tabla_tubo,
         'orden': orden,
         'orden_opciones': orden_opciones,
         'page_size': page_size,
