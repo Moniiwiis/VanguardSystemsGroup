@@ -304,8 +304,133 @@
         {% endif %}
       </div>
 
-      <!-- Derecha: Identificación de Usuario, Rol y Salir (Wireframe C3-C6) -->
+      <!-- Derecha: Notificaciones, Identificación de Usuario, Rol y Salir (Wireframe C3-C6) -->
       <div class="flex items-center gap-3 shrink-0 min-w-0 text-xs order-2 sm:order-3">
+        {% if not permisos.es_cliente %}
+        <!-- Campana de Notificaciones de Vencimiento -->
+        <div class="relative" id="sgr-notificaciones-wrapper">
+          <button type="button"
+                  id="btn-notificaciones-vencimiento"
+                  onclick="togglePanelNotificaciones(event)"
+                  aria-expanded="false"
+                  aria-controls="panel-notificaciones-vencimiento"
+                  title="Notificaciones de vencimiento"
+                  class="relative p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer flex items-center justify-center">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            {% if aviso_por_vencer and aviso_por_vencer.hay_aviso %}
+              {% with total_notif=aviso_por_vencer.total_general|add:aviso_por_vencer.total_equipo %}
+              <span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-300 text-[#8B1D19] text-[10px] font-extrabold leading-[18px] text-center shadow ring-2 ring-[#C41230]">
+                {% if total_notif > 99 %}99+{% else %}{{ total_notif }}{% endif %}
+              </span>
+              {% endwith %}
+            {% endif %}
+          </button>
+
+          <div id="panel-notificaciones-vencimiento"
+               class="hidden absolute right-0 mt-2.5 w-[320px] sm:w-[400px] max-w-[92vw] bg-white rounded-2xl shadow-2xl border border-slate-200 text-slate-800 z-50 overflow-hidden">
+            <div class="px-4 py-3 bg-gradient-to-r from-[#8B1D19] to-[#C41230] text-white flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <i data-lucide="bell-ring" class="w-4 h-4 shrink-0 text-amber-200"></i>
+                <span class="font-extrabold text-xs tracking-wide truncate">Notificaciones de vencimiento</span>
+              </div>
+              <button type="button" onclick="cerrarPanelNotificaciones()" title="Cerrar panel"
+                      class="p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            {% if aviso_por_vencer and aviso_por_vencer.hay_aviso %}
+            <div class="p-4 space-y-3">
+              <div class="flex flex-wrap items-center gap-1.5">
+                {% if aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_atenciones > 0 or aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_equipo_atenciones > 0 %}
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
+                  <i data-lucide="calendar-clock" class="w-3 h-3"></i>
+                  <span>Cambio de trimestre en {{ aviso_por_vencer.dias_restantes_trimestre }} día(s) ({{ aviso_por_vencer.fecha_fin_trimestre|date:"d/m/Y" }})</span>
+                </span>
+                {% endif %}
+                {% if aviso_por_vencer.total_general > 0 %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-800 border border-slate-200">
+                  Total por vencer: {{ aviso_por_vencer.total_general }}
+                </span>
+                {% endif %}
+                {% if aviso_por_vencer.total_tubo > 0 %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-red-100 text-[#8B1D19] border border-red-200">
+                  En Tubo: {{ aviso_por_vencer.total_tubo }}
+                </span>
+                {% endif %}
+                {% if aviso_por_vencer.total_atenciones > 0 %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                  Atenciones: {{ aviso_por_vencer.total_atenciones }}
+                </span>
+                {% endif %}
+                {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white">
+                  Equipo por vencer: {{ aviso_por_vencer.total_equipo }} ({{ aviso_por_vencer.total_funcionarios_equipo }} funcionario/s)
+                </span>
+                {% endif %}
+              </div>
+
+              {% if aviso_por_vencer.total_general > 0 %}
+              <div class="text-xs text-slate-700 space-y-1.5 leading-snug bg-amber-50/70 border border-amber-200/80 rounded-xl p-3">
+                {% if aviso_por_vencer.total_tubo > 0 %}
+                <p><strong class="text-[#8B1D19]">Compromisos en Tubo ({{ aviso_por_vencer.total_tubo }}):</strong> {{ aviso_por_vencer.mensaje_tubo }}</p>
+                {% endif %}
+                {% if aviso_por_vencer.total_atenciones > 0 %}
+                <p><strong class="text-amber-900">Atenciones ({{ aviso_por_vencer.total_atenciones }}):</strong> {{ aviso_por_vencer.mensaje_atenciones }}</p>
+                {% endif %}
+              </div>
+              {% elif aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
+              <p class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                No tienes requerimientos propios próximos a vencer; revisa <strong>Ver equipo</strong> para notificar a tus funcionarios por el chat.
+              </p>
+              {% endif %}
+
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                {% if aviso_por_vencer.total_general > 0 %}
+                <button type="button" onclick="cerrarPanelNotificaciones(); abrirModalAvisoPorVencer();"
+                        class="flex-1 px-3 py-2 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                  <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
+                  <span>Ver listado y contactos ({{ aviso_por_vencer.total_general }})</span>
+                </button>
+                {% endif %}
+                {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
+                <button type="button" onclick="cerrarPanelNotificaciones(); abrirModalAvisoPorVencer('equipo');"
+                        class="flex-1 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                  <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                  <span>Ver equipo ({{ aviso_por_vencer.total_equipo }})</span>
+                </button>
+                {% endif %}
+              </div>
+
+              {% if aviso_por_vencer.total_tubo > 0 or aviso_por_vencer.total_atenciones > 0 %}
+              <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
+                {% if aviso_por_vencer.total_tubo > 0 %}
+                <a href="{% url 'gestion_tubo' %}"
+                   class="flex-1 text-center px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold transition-colors">
+                  Ir al Tubo
+                </a>
+                {% endif %}
+                {% if aviso_por_vencer.total_atenciones > 0 %}
+                <a href="{% url 'gestion_atenciones' %}"
+                   class="flex-1 text-center px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold transition-colors">
+                  Ir a Atenciones
+                </a>
+                {% endif %}
+              </div>
+              {% endif %}
+            </div>
+            {% else %}
+            <div class="p-6 text-center space-y-1.5">
+              <div class="mx-auto w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+              </div>
+              <p class="text-xs font-extrabold text-slate-800">Sin vencimientos próximos</p>
+              <p class="text-[11px] text-slate-500">No tienes compromisos ni atenciones próximos a vencer en los próximos 10 días.</p>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
         <a href="{% url 'perfil_usuario' %}" title="{{ usuario_nombre_corto|default:request.user.username }}" class="flex items-center gap-2 min-w-0 group hover:opacity-90 transition-opacity">
           {% if funcionario_actual and funcionario_actual.foto %}
             <img src="{{ funcionario_actual.foto.url }}" alt="{{ request.user.username }}" class="w-8 h-8 rounded-full object-cover ring-2 ring-white/40 shadow-sm shrink-0" />
@@ -598,106 +723,6 @@
         <i data-lucide="panel-left-open" class="w-4 h-4"></i>
         <span>Mostrar menú</span>
       </button>
-      {% if aviso_por_vencer and aviso_por_vencer.hay_aviso and not permisos.es_cliente and request.resolver_match.url_name != 'chat_en_vivo' %}
-      <section id="sgr-aviso-por-vencer-banner"
-               data-dismiss-key="sgr_aviso_pv_{{ aviso_por_vencer.total_tubo }}_{{ aviso_por_vencer.total_atenciones }}_{{ aviso_por_vencer.total_equipo }}_{{ aviso_por_vencer.fecha_fin_trimestre|date:'Ymd' }}"
-               style="display:none"
-               class="hidden rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50/70 to-rose-50/60 p-4 shadow-sm">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div class="space-y-2 min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
-                <i data-lucide="bell-ring" class="w-3.5 h-3.5 text-[#C41230]"></i>
-                <span>Aviso de vencimiento próximo</span>
-              </span>
-              {% if aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_atenciones > 0 or aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_equipo_atenciones > 0 %}
-              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
-                <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
-                <span>Cambio de trimestre en {{ aviso_por_vencer.dias_restantes_trimestre }} día(s) ({{ aviso_por_vencer.fecha_fin_trimestre|date:"d/m/Y" }})</span>
-              </span>
-              {% endif %}
-              {% if aviso_por_vencer.total_general > 0 %}
-              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-white text-slate-800 border border-slate-200">
-                Total por vencer: {{ aviso_por_vencer.total_general }}
-              </span>
-              {% endif %}
-              {% if aviso_por_vencer.total_tubo > 0 %}
-              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-red-100 text-[#8B1D19] border border-red-200">
-                En Tubo: {{ aviso_por_vencer.total_tubo }}
-              </span>
-              {% endif %}
-              {% if aviso_por_vencer.total_atenciones > 0 %}
-              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
-                Atenciones: {{ aviso_por_vencer.total_atenciones }}
-              </span>
-              {% endif %}
-              {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
-              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white border border-slate-900">
-                Equipo por vencer: {{ aviso_por_vencer.total_equipo }} ({{ aviso_por_vencer.total_funcionarios_equipo }} funcionario/s)
-              </span>
-              {% endif %}
-            </div>
-            {% if aviso_por_vencer.total_general > 0 %}
-            <div class="text-xs text-slate-700 space-y-0.5 leading-snug">
-              {% if aviso_por_vencer.total_tubo > 0 %}
-              <p><strong class="text-[#8B1D19]">Compromisos en Tubo ({{ aviso_por_vencer.total_tubo }}):</strong> {{ aviso_por_vencer.mensaje_tubo }}</p>
-              {% endif %}
-              {% if aviso_por_vencer.total_atenciones > 0 %}
-              <p><strong class="text-amber-900">Atenciones ({{ aviso_por_vencer.total_atenciones }}):</strong> {{ aviso_por_vencer.mensaje_atenciones }}</p>
-              {% endif %}
-            </div>
-            {% endif %}
-          </div>
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
-            {% if aviso_por_vencer.total_general > 0 %}
-            <button type="button" onclick="abrirModalAvisoPorVencer()"
-                    class="px-3.5 py-2 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
-              <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
-              <span>Ver listado y contactos ({{ aviso_por_vencer.total_general }})</span>
-            </button>
-            {% endif %}
-            {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
-            <button type="button" onclick="abrirModalAvisoPorVencer('equipo')"
-                    class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
-              <i data-lucide="users" class="w-3.5 h-3.5"></i>
-              <span>Ver equipo ({{ aviso_por_vencer.total_equipo }})</span>
-            </button>
-            {% endif %}
-            {% if aviso_por_vencer.total_tubo > 0 %}
-            <a href="{% url 'gestion_tubo' %}"
-               class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold transition-all">
-              Ir al Tubo
-            </a>
-            {% endif %}
-            {% if aviso_por_vencer.total_atenciones > 0 %}
-            <a href="{% url 'gestion_atenciones' %}"
-               class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold transition-all">
-              Ir a Atenciones
-            </a>
-            {% endif %}
-            <button type="button" onclick="ocultarAvisoPorVencer()" title="Ocultar aviso en esta sesión"
-                    class="p-2 rounded-xl bg-white/80 hover:bg-white text-slate-500 hover:text-slate-800 border border-slate-200 transition-all cursor-pointer">
-              <i data-lucide="x" class="w-3.5 h-3.5"></i>
-            </button>
-          </div>
-        </div>
-      </section>
-      <script>
-        (function() {
-          var b = document.getElementById('sgr-aviso-por-vencer-banner');
-          if (!b) return;
-          var dismissed = false;
-          try { dismissed = !!(b.dataset.dismissKey && sessionStorage.getItem(b.dataset.dismissKey) === '1'); } catch (e) {}
-          if (!dismissed) {
-            b.style.display = '';
-            b.classList.remove('hidden');
-          } else {
-            b.style.display = 'none';
-            b.classList.add('hidden');
-          }
-        })();
-      </script>
-      {% endif %}
       {% block content %}{% endblock %}
     </main>
 
@@ -1467,16 +1492,36 @@
       }
     }
 
-    function ocultarAvisoPorVencer() {
-      const banner = document.getElementById('sgr-aviso-por-vencer-banner');
-      if (!banner) return;
-      const key = banner.dataset.dismissKey;
-      if (key) {
-        try { sessionStorage.setItem(key, '1'); } catch (e) {}
-      }
-      banner.style.display = 'none';
-      banner.classList.add('hidden');
+    function togglePanelNotificaciones(ev) {
+      if (ev) ev.stopPropagation();
+      const panel = document.getElementById('panel-notificaciones-vencimiento');
+      const btn = document.getElementById('btn-notificaciones-vencimiento');
+      if (!panel) return;
+      const opening = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden');
+      if (btn) btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      if (opening && window.lucide) lucide.createIcons();
     }
+
+    function cerrarPanelNotificaciones() {
+      const panel = document.getElementById('panel-notificaciones-vencimiento');
+      const btn = document.getElementById('btn-notificaciones-vencimiento');
+      if (panel) panel.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    document.addEventListener('click', function(ev) {
+      const wrap = document.getElementById('sgr-notificaciones-wrapper');
+      if (wrap && !wrap.contains(ev.target)) {
+        cerrarPanelNotificaciones();
+      }
+    });
+
+    document.addEventListener('keydown', function(ev) {
+      if (ev.key === 'Escape') {
+        cerrarPanelNotificaciones();
+      }
+    });
 
     // Límite global de 1000 caracteres para todos los campos de texto extenso / descripciones
     document.addEventListener('DOMContentLoaded', function() {

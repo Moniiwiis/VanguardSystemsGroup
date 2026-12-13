@@ -6512,10 +6512,13 @@ class AuditoriaRechazoPorVencerYFiltroEvidenciaTests(TestCase):
         self.assertEqual(eq_rosa['total'], 1)
         self.assertTrue(eq_rosa['puede_notificar'])
         self.assertIn(f"contact={op_user.id}", eq_rosa['chat_url'])
+        self.assertContains(r_coord2, 'id="btn-notificaciones-vencimiento"')
+        self.assertContains(r_coord2, 'id="panel-notificaciones-vencimiento"')
+        self.assertNotContains(r_coord2, 'id="sgr-aviso-por-vencer-banner"')
         self.assertContains(r_coord2, 'Rosa Operadora')
         self.assertContains(r_coord2, 'Ver equipo (1)')
         self.assertContains(r_coord2, 'Notificar')
-        # El botón Notificar vive solo dentro del modal (#modal-aviso-por-vencer), no en el banner superior
+        # El botón Notificar vive solo dentro del modal (#modal-aviso-por-vencer), no en el panel de la campana
         html_coord2 = r_coord2.content.decode('utf-8')
         banner_chunk = html_coord2.split('id="modal-aviso-por-vencer"')[0]
         self.assertNotIn('>Notificar<', banner_chunk)
