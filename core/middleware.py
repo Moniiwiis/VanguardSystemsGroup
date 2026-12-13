@@ -35,7 +35,7 @@ class CustomErrorPagesMiddleware:
             return response
         if getattr(response, '_is_custom_error_page', False):
             return response
-        if request.path.startswith(_get_asset_prefixes()) or request.path.startswith('/gestion/api/'):
+        if request.path.startswith(_get_asset_prefixes()) or request.path.startswith('/gestion/api/') or request.path.startswith('/api/'):
             return response
         if response.get('Content-Type', '').startswith('application/json'):
             return response
@@ -60,6 +60,8 @@ class PasswordChangeRequiredMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        if request.path.startswith('/api/'):
+            return self.get_response(request)
         if request.user.is_authenticated:
             must_change_password = Funcionario.objects.filter(
                 user=request.user,

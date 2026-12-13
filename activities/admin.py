@@ -4,7 +4,7 @@ from core.admin import BaseScopedModelAdmin
 from .models import (
     Actividad, Evidencia, ValidacionEvidencia,
     AtencionSocialGestion, AtencionCiudadana,
-    Vecino, TipoGestion
+    Vecino,
 )
 
 class EvidenciaInline(admin.TabularInline):
@@ -148,10 +148,10 @@ class AtencionCiudadanaAdmin(BaseScopedModelAdmin):
 
 @admin.register(Vecino)
 class VecinoAdmin(BaseScopedModelAdmin):
-    list_display = ('rut', 'nombre', 'delegacion', 'telefono', 'territorio', 'tipo_gestion', 'estado', 'created_at')
+    list_display = ('rut', 'nombre', 'delegacion', 'telefono', 'territorio', 'estado', 'created_at')
     search_fields = ('rut', 'nombre', 'telefono', 'direccion', 'territorio')
-    list_filter = ('delegacion', 'estado', 'tipo_gestion', 'created_at')
-    list_select_related = ('delegacion', 'tipo_gestion')
+    list_filter = ('delegacion', 'estado', 'created_at')
+    list_select_related = ('delegacion',)
     readonly_fields = ('created_at', 'updated_at')
 
     def get_queryset(self, request):
@@ -161,10 +161,3 @@ class VecinoAdmin(BaseScopedModelAdmin):
         if hasattr(request.user, 'funcionario') and request.user.funcionario.delegacion:
             return qs.filter(delegacion=request.user.funcionario.delegacion)
         return qs
-
-@admin.register(TipoGestion)
-class TipoGestionAdmin(BaseScopedModelAdmin):
-    list_display = ('nombre', 'estado', 'created_at')
-    search_fields = ('nombre', 'descripcion')
-    list_filter = ('estado', 'created_at')
-    readonly_fields = ('created_at', 'updated_at')

@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from core import views
+from core import views, api_mobile
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -29,6 +29,8 @@ urlpatterns = [
     path('gestion/cambiar-delegacion/<int:del_id>/', views.cambiar_delegacion_view, name='cambiar_delegacion'),
     path('gestion/api/subatenciones/<int:tipo_id>/', views.api_subatenciones, name='api_subatenciones'),
     path('gestion/api/sectores/<int:delegacion_id>/', views.api_sectores_por_delegacion, name='api_sectores'),
+    path('gestion/api/vecino-por-rut/', views.api_buscar_vecino_por_rut, name='api_buscar_vecino_por_rut'),
+    path('gestion/api/sync-version/', api_mobile.api_web_sync_version, name='api_web_sync_version'),
 
     # Inicio
     path('', views.gestion_inicio, name='gestion_inicio'),
@@ -72,6 +74,7 @@ urlpatterns = [
 
     # 7. Atenciones
     path('gestion/atenciones/', views.gestion_atenciones, name='gestion_atenciones'),
+    path('gestion/api/atenciones-pendientes/', views.api_atenciones_pendientes, name='api_atenciones_pendientes'),
     path('gestion/atenciones/<int:atencion_id>/editar/', views.gestion_atenciones_editar, name='gestion_atenciones_editar'),
     path('gestion/atenciones/<int:atencion_id>/eliminar/', views.gestion_atenciones_eliminar, name='gestion_atenciones_eliminar'),
     path('gestion/atenciones/<int:atencion_id>/estado/', views.gestion_atenciones_estado, name='gestion_atenciones_estado'),
@@ -80,12 +83,7 @@ urlpatterns = [
     path('gestion/evidencias/<int:actividad_id>/validar/', views.gestion_evidencias_validar, name='gestion_evidencias_validar'),
     path('gestion/metas/<int:meta_id>/simular-evidencia/', views.gestion_metas_simular_evidencia, name='gestion_metas_simular_evidencia'),
 
-    # 8. Tipo de Gestión
-    path('gestion/tipo-gestion/', views.gestion_tipo_gestion, name='gestion_tipo_gestion'),
-    path('gestion/tipo-gestion/<int:tg_id>/editar/', views.gestion_tipo_gestion_editar, name='gestion_tipo_gestion_editar'),
-    path('gestion/tipo-gestion/<int:tg_id>/eliminar/', views.gestion_tipo_gestion_eliminar, name='gestion_tipo_gestion_eliminar'),
-
-    # 9. Vecinos CRUD
+    # 8. Vecinos CRUD
     path('gestion/vecinos/', views.gestion_vecinos, name='gestion_vecinos'),
     path('gestion/vecinos/<int:vecino_id>/editar/', views.gestion_vecinos_editar, name='gestion_vecinos_editar'),
     path('gestion/vecinos/<int:vecino_id>/eliminar/', views.gestion_vecinos_eliminar, name='gestion_vecinos_eliminar'),
@@ -128,6 +126,15 @@ urlpatterns = [
     path('gestion/tubo/sector/<int:compromiso_id>/validar-evidencia/', views.gestion_tubo_sector_validar_evidencia, name='gestion_tubo_sector_validar_evidencia'),
     path('gestion/tubo/sector/<int:compromiso_id>/evidencia/', views.gestion_tubo_sector_subir_evidencia, name='gestion_tubo_sector_subir_evidencia'),
     path('gestion/tubo/sector/<int:compromiso_id>/eliminar/', views.gestion_tubo_sector_eliminar, name='gestion_tubo_sector_eliminar'),
+
+    # 16. Felicitaciones y Reclamos (Gestión Territorial conectado a Reportes)
+    path('gestion/felicitaciones-reclamos/', views.gestion_felicitaciones_reclamos, name='gestion_felicitaciones_reclamos'),
+    path('gestion/felicitaciones-reclamos/<int:reg_id>/editar/', views.gestion_felicitaciones_reclamos_editar, name='gestion_felicitaciones_reclamos_editar'),
+    path('gestion/felicitaciones-reclamos/<int:reg_id>/eliminar/', views.gestion_felicitaciones_reclamos_eliminar, name='gestion_felicitaciones_reclamos_eliminar'),
+
+    # 17. Importación masiva desde Excel (.xlsx) y plantillas
+    path('gestion/importar/<str:modulo>/', views.gestion_importar_excel, name='gestion_importar_excel'),
+    path('gestion/importar/<str:modulo>/plantilla/', views.gestion_importar_plantilla_excel, name='gestion_importar_plantilla_excel'),
 ]
 
 from django.views.static import serve
@@ -144,4 +151,8 @@ handler404 = 'core.views.error_404'
 handler500 = 'core.views.error_500'
 
 # Módulo independiente Tubo de Cartas / Oficina de Partes.
-urlpatterns += [path('gestion/tubo-cartas/', include('cartas.urls'))]
+urlpatterns += [
+    path('gestion/tubo-cartas/', include('cartas.urls')),
+    # API REST JSON v1 para la app móvil Android SGR
+    path('api/v1/', include('core.api_urls')),
+]

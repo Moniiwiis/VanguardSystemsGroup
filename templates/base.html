@@ -51,8 +51,13 @@
       display: none !important;
     }
     html.sgr-sidebar-collapsed #appLayoutContainer,
-    html.sgr-sidebar-collapsed #appHeaderInner {
-      max-width: 1480px !important;
+    html.sgr-sidebar-collapsed #appHeaderInner,
+    html.sgr-sidebar-collapsed footer > div {
+      max-width: 100% !important;
+    }
+    html.sgr-sidebar-collapsed main {
+      width: 100% !important;
+      max-width: 100% !important;
     }
     html.sgr-sidebar-collapsed [data-sidebar-icon-open] {
       display: none !important;
@@ -60,16 +65,41 @@
     html.sgr-sidebar-collapsed [data-sidebar-icon-closed] {
       display: inline-flex !important;
     }
-    /* Tablas consistentes: al estar el menú desplegado mantienen su ancho legible con scroll horizontal */
-    @media (min-width: 768px) {
-      html:not(.sgr-sidebar-collapsed) .overflow-x-auto > table {
-        min-width: min(1180px, calc(100vw - 4rem));
-      }
+    #btnShowSidebar {
+      display: none !important;
     }
-    /* Barra de desplazamiento horizontal limpia para tablas */
+    html.sgr-sidebar-collapsed #btnShowSidebar {
+      display: inline-flex !important;
+    }
+    /* Tablas adaptables a cualquier ancho con desplazamiento horizontal limpio sin desbordar tarjetas */
+    html, body {
+      max-width: 100%;
+      overflow-x: clip;
+    }
+    main, aside, header, footer {
+      min-width: 0;
+      max-width: 100%;
+    }
     .overflow-x-auto {
+      max-width: 100%;
       scrollbar-width: thin;
       scrollbar-color: rgba(196, 18, 48, 0.35) rgba(15, 23, 42, 0.05);
+    }
+    /* Tablas de listado: conservan el ancho completo original de su tarjeta con celdas compactas */
+    .sgr-table-card {
+      width: 100%;
+    }
+    .sgr-table-card .overflow-x-auto > table th,
+    .sgr-table-card .overflow-x-auto > table td {
+      padding: 0.625rem 0.75rem;
+    }
+    input[type="date"].sgr-date-picker {
+      cursor: pointer;
+      padding-right: 2.25rem !important;
+    }
+    input[type="date"].sgr-date-picker::-webkit-calendar-picker-indicator {
+      display: none !important;
+      -webkit-appearance: none;
     }
     .overflow-x-auto::-webkit-scrollbar {
       height: 8px;
@@ -114,12 +144,13 @@
       background-color: #FDF6F6;
       color: #241016;
     }
-    /* Roll en descripciones para visualización limpia sin romper tablas */
+    /* Roll en descripciones y observaciones para visualización limpia con barra de scroll sin romper tablas */
     .desc-roll {
       max-height: 4.8rem;
       overflow-y: auto;
       padding-right: 0.25rem;
       word-break: break-word;
+      overflow-wrap: anywhere;
       font-size: 0.8125rem;
       line-height: 1.35;
     }
@@ -167,13 +198,13 @@
       margin-top: 0 !important;
       margin-bottom: 0 !important;
     }
-    .chat-widget-mode { overflow: hidden; }
+    .chat-widget-mode { overflow: hidden !important; background: #ffffff !important; }
     .chat-widget-mode > header,
-    .chat-widget-mode > footer { display: none; }
-    .chat-widget-mode > div.flex-1 { height: 100vh; padding: 0; }
-    .chat-widget-mode > div.flex-1 > aside { display: none; }
-    .chat-widget-mode > div.flex-1 > main { padding: .5rem; }
-    .chat-widget-mode .chat-layout { height: calc(100vh - 1rem); min-height: 0; }
+    .chat-widget-mode > footer { display: none !important; }
+    .chat-widget-mode > div.flex-1 { height: 100vh !important; max-width: 100% !important; padding: 0 !important; gap: 0 !important; }
+    .chat-widget-mode > div.flex-1 > aside { display: none !important; }
+    .chat-widget-mode > div.flex-1 > main { padding: 0 !important; gap: 0 !important; height: 100vh !important; min-height: 0 !important; }
+    .chat-widget-mode .chat-layout { height: 100vh !important; min-height: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
   </style>
   {% block extra_head %}{% endblock %}
 </head>
@@ -181,36 +212,23 @@
 
   <!-- TopBar Oficial de la Ilustre Municipalidad de La Serena (Wireframes C3-C6) -->
   <header class="sticky top-0 z-40 shadow-md text-white" style="background: linear-gradient(90deg, #8B1D19 0%, #C41230 60%, #DB3334 100%);">
-    <div id="appHeaderInner" class="max-w-[1440px] mx-auto px-4 md:px-8 py-2.5 flex items-center justify-between gap-4">
+    <div id="appHeaderInner" class="max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
       
-      <!-- Izquierda: Botón Ocultar/Mostrar Menú + Logo y Marca Institucional -->
-      <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
-        <button type="button"
-                id="btnToggleSidebar"
-                data-sidebar-toggle
-                aria-expanded="true"
-                aria-controls="appSidebar"
-                title="Ocultar / mostrar menú lateral"
-                class="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 text-white border border-white/25 transition-all cursor-pointer shadow-sm">
-          <i data-lucide="panel-left-close" data-sidebar-icon-open class="w-4 h-4"></i>
-          <i data-lucide="panel-left-open" data-sidebar-icon-closed class="w-4 h-4 hidden"></i>
-          <span class="hidden lg:inline text-[11px] font-bold tracking-wide" data-sidebar-label>Ocultar menú</span>
-        </button>
-
+      <!-- Izquierda: Logo y Marca Institucional -->
+      <div class="flex items-center gap-2.5 sm:gap-3 shrink-0 order-1">
         <a href="{% if permisos.es_cliente %}{% url 'portal_cliente' %}{% else %}{% url 'gestion_inicio' %}{% endif %}" class="flex items-center gap-3 shrink-0 group">
           <img src="{% static 'horizontal-blanco.svg' %}" 
                alt="La Serena — Ilustre Municipalidad" 
-               class="h-9 w-auto object-contain drop-shadow-sm"
+               class="h-8 sm:h-9 w-auto object-contain drop-shadow-sm"
                onerror="this.onerror=null; this.src=`{% static 'logo-la-serena.svg' %}`;" />
-          <span class="hidden sm:inline-block font-extrabold tracking-wider text-xs uppercase text-white/95 border-l border-white/20 pl-3">
+          <span class="hidden md:inline-block font-extrabold tracking-wider text-xs uppercase text-white/95 border-l border-white/20 pl-3">
             Sistema Municipal
           </span>
         </a>
       </div>
 
-      <!-- Centro: Distintivo de Delegación Activa según el Perfil (Requisito Crítico A2 / Wireframes) -->
-      <!-- Centro: Distintivo de Delegación Activa según el Perfil (Requisito Crítico A2 / Wireframes) -->
-      <div class="flex items-center">
+      <!-- Centro: Distintivo de Delegación Activa y Período / Trimestre debajo -->
+      <div class="flex flex-col items-center justify-center gap-1 order-3 sm:order-2 w-full sm:w-auto min-w-0">
         {% if can_switch_delegacion %}
           <div class="relative" id="delegacionDropdownContainer">
             <button type="button" 
@@ -220,7 +238,7 @@
                     aria-expanded="false"
                     class="flex items-center gap-2.5 bg-[#700F17]/95 hover:bg-[#5C0A10] active:scale-95 text-white text-xs font-bold px-4 py-2 rounded-full border border-white/30 shadow-md transition-all cursor-pointer select-none">
               <i data-lucide="{% if delegacion_activa %}building-2{% else %}globe{% endif %}" class="w-3.5 h-3.5 text-white/90 shrink-0"></i>
-              <span class="max-w-[180px] sm:max-w-[260px] truncate">{% if delegacion_activa %}{{ delegacion_activa.get_codigo }} · {{ delegacion_activa.nombre }}{% else %}Global · Todas las delegaciones{% endif %}</span>
+              <span class="max-w-[180px] sm:max-w-[260px] truncate">{% if delegacion_activa %}{{ delegacion_activa.nombre }}{% else %}Global · Todas las delegaciones{% endif %}</span>
               <i data-lucide="chevron-down" id="delegacionChevron" class="w-3.5 h-3.5 text-white/80 transition-transform duration-200"></i>
             </button>
             
@@ -254,7 +272,7 @@
                       <span class="w-2 h-2 rounded-full {% if delegacion_activa and d.id == delegacion_activa.id %}bg-[#C41230]{% else %}bg-slate-300{% endif %}"></span>
                       <div class="flex flex-col">
                         <span class="font-bold text-xs">{{ d.nombre }}</span>
-                        <span class="text-[10px] text-slate-400 font-mono">{{ d.get_codigo }} · {{ d.comuna|default:"La Serena" }}</span>
+                        <span class="text-[10px] text-slate-400">{{ d.comuna|default:"La Serena" }}</span>
                       </div>
                     </div>
                     {% if delegacion_activa and d.id == delegacion_activa.id %}
@@ -275,13 +293,19 @@
           <!-- Contexto Territorial Fijo para Operadores / Delegados Monodelegación -->
           <div class="flex items-center gap-2 bg-[#700F17]/90 text-white text-xs font-bold px-3.5 py-1.5 rounded-full border border-white/25 shadow-inner">
             <i data-lucide="map-pin" class="w-3.5 h-3.5 text-white/90"></i>
-            <span>{{ delegacion_activa.get_codigo }} | {{ delegacion_activa.nombre }}</span>
+            <span>{{ delegacion_activa.nombre }}</span>
+          </div>
+        {% endif %}
+        {% if not permisos.es_cliente and trimestre_actual_label %}
+          <div id="topbar-periodo-badge" class="inline-flex items-center gap-1.5 bg-black/20 text-white/95 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-white/15 max-w-full">
+            <i data-lucide="calendar" class="w-3 h-3 text-amber-200 shrink-0"></i>
+            <span class="truncate">{% if periodo_activo_global %}Trimestre {{ trimestre_actual_num }} - {{ periodo_activo_global }}{% else %}{{ trimestre_actual_label }}{% endif %}</span>
           </div>
         {% endif %}
       </div>
 
       <!-- Derecha: Identificación de Usuario, Rol y Salir (Wireframe C3-C6) -->
-      <div class="flex items-center gap-3 shrink-0 min-w-0 text-xs">
+      <div class="flex items-center gap-3 shrink-0 min-w-0 text-xs order-2 sm:order-3">
         <a href="{% url 'perfil_usuario' %}" title="{{ usuario_nombre_corto|default:request.user.username }}" class="flex items-center gap-2 min-w-0 group hover:opacity-90 transition-opacity">
           {% if funcionario_actual and funcionario_actual.foto %}
             <img src="{{ funcionario_actual.foto.url }}" alt="{{ request.user.username }}" class="w-8 h-8 rounded-full object-cover ring-2 ring-white/40 shadow-sm shrink-0" />
@@ -298,7 +322,7 @@
             </div>
             {% if not permisos.es_cliente %}
             <div class="text-[11px] text-white/80 leading-tight truncate">
-              <span>{% if funcionario_actual and funcionario_actual.cargo %}{{ funcionario_actual.cargo.nombre_cargo }}{% else %}{{ user_rol_name }}{% endif %}</span>
+              <span>{{ user_rol_name }}</span>
             </div>
             {% endif %}
           </div>
@@ -323,13 +347,28 @@
   </header>
 
   <!-- Contenedor Principal (Sidebar + Contenido) -->
-  <div id="appLayoutContainer" class="flex-1 max-w-[1440px] w-full mx-auto px-4 md:px-8 py-6 flex flex-col md:flex-row gap-6">
-    
+  <div id="appLayoutContainer" class="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 py-5 sm:py-6 flex flex-col lg:flex-row gap-5 lg:gap-6 items-start">
+
     <!-- Sidebar Navegación de Módulos (Filtrado según Perfil del Usuario) -->
-    <aside id="appSidebar" class="w-full md:w-60 shrink-0 flex flex-col gap-5">
+    <aside id="appSidebar" class="w-full lg:w-60 shrink-0 flex flex-col gap-5">
       
       <!-- Menú de Módulos Organizado por Secciones -->
       <nav class="bg-white rounded-3xl p-3 shadow-sm border border-[rgba(196,18,48,0.15)] space-y-3 text-xs font-bold">
+
+        <!-- Cabecera del mismo panel con botón Ocultar menú -->
+        <div class="flex items-center justify-between gap-2 px-2 pb-2 border-b border-slate-100">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Menú de módulos</span>
+          <button type="button"
+                  id="btnToggleSidebar"
+                  data-sidebar-toggle
+                  aria-expanded="true"
+                  aria-controls="appSidebar"
+                  title="Ocultar menú lateral"
+                  class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-[#C41230] border border-red-200/80 transition-all cursor-pointer text-[11px] font-bold whitespace-nowrap shrink-0">
+            <i data-lucide="panel-left-close" class="w-3.5 h-3.5"></i>
+            <span data-sidebar-label>Ocultar menú</span>
+          </button>
+        </div>
         
         <!-- Inicio (Oculto para rol Cliente) -->
         {% if permisos.ver_inicio %}
@@ -362,7 +401,7 @@
           {% if permisos.ver_atenciones or permisos.ver_reportes or permisos.es_admin %}
             <a href="{% url 'gestion_tubo' %}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all {% if request.resolver_match.url_name == 'gestion_tubo' %}border-l-4 border-[#C41230] bg-red-50 text-[#C41230] font-extrabold{% else %}text-slate-700 hover:bg-slate-50 hover:text-slate-900{% endif %}">
-              <i data-lucide="git-pull-request" class="w-4 h-4 shrink-0 text-[#C41230]"></i>
+              <i data-lucide="git-pull-request" class="w-4 h-4 shrink-0"></i>
               <span>Tubo de Compromiso</span>
             </a>
           {% endif %}
@@ -370,8 +409,16 @@
           {% if permisos.ver_atenciones or permisos.es_admin %}
             <a href="{% url 'cartas_listado' %}"
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all {% if request.resolver_match.url_name == 'cartas_listado' or request.resolver_match.url_name == 'cartas_nueva' or request.resolver_match.url_name == 'cartas_detalle' or request.resolver_match.url_name == 'cartas_editar' or request.resolver_match.url_name == 'cartas_eliminar' %}border-l-4 border-[#C41230] bg-red-50 text-[#C41230] font-extrabold{% else %}text-slate-700 hover:bg-slate-50 hover:text-slate-900{% endif %}">
-              <i data-lucide="mail" class="w-4 h-4 shrink-0 text-[#C41230]"></i>
+              <i data-lucide="mail" class="w-4 h-4 shrink-0"></i>
               <span>Tubo de Cartas</span>
+            </a>
+          {% endif %}
+
+          {% if permisos.ver_atenciones %}
+            <a href="{% url 'gestion_felicitaciones_reclamos' %}"
+               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all {% if request.resolver_match.url_name == 'gestion_felicitaciones_reclamos' %}border-l-4 border-[#C41230] bg-red-50 text-[#C41230] font-extrabold{% else %}text-slate-700 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+              <i data-lucide="award" class="w-4 h-4 shrink-0"></i>
+              <span>Felicitaciones y Reclamos</span>
             </a>
           {% endif %}
 
@@ -513,7 +560,7 @@
           {% if permisos.ver_portal_cliente or permisos.es_cliente %}
             <a href="{% url 'portal_cliente' %}" 
                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all {% if 'portal_cliente' in request.resolver_match.url_name %}border-l-4 border-[#C41230] bg-red-50 text-[#C41230] font-extrabold{% else %}text-slate-700 hover:bg-slate-50 hover:text-slate-900{% endif %}">
-              <i data-lucide="clipboard-list" class="w-4 h-4 shrink-0 text-[#C41230]"></i>
+              <i data-lucide="clipboard-list" class="w-4 h-4 shrink-0"></i>
               <span>Mis Registros</span>
             </a>
           {% endif %}
@@ -521,7 +568,7 @@
           {% if not permisos.es_cliente %}
           <a href="{% url 'websocket:chat_index' %}" 
              class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all {% if 'chat' in request.resolver_match.url_name %}border-l-4 border-[#C41230] bg-red-50 text-[#C41230] font-extrabold{% else %}text-slate-700 hover:bg-slate-50 hover:text-slate-900{% endif %}">
-            <i data-lucide="messages-square" class="w-4 h-4 shrink-0 text-red-600"></i>
+            <i data-lucide="messages-square" class="w-4 h-4 shrink-0"></i>
             <span>Chat en Vivo</span>
           </a>
           {% endif %}
@@ -539,15 +586,299 @@
     </aside>
 
     <!-- Área de Contenido Principal -->
-    <main class="flex-1 flex flex-col gap-6 min-w-0">
+    <main class="flex-1 w-full flex flex-col gap-5 sm:gap-6 min-w-0">
+      <!-- Botón visible solo cuando el panel lateral está oculto (sobre el contenido para no robar espacio lateral a tablas) -->
+      <button type="button"
+              id="btnShowSidebar"
+              data-sidebar-toggle
+              aria-expanded="false"
+              aria-controls="appSidebar"
+              title="Mostrar menú lateral"
+              class="self-start shrink-0 items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white hover:bg-red-50 text-[#C41230] border border-[rgba(196,18,48,0.25)] shadow-sm text-xs font-extrabold transition-all cursor-pointer">
+        <i data-lucide="panel-left-open" class="w-4 h-4"></i>
+        <span>Mostrar menú</span>
+      </button>
+      {% if aviso_por_vencer and aviso_por_vencer.hay_aviso and not permisos.es_cliente and request.resolver_match.url_name != 'chat_en_vivo' %}
+      <section id="sgr-aviso-por-vencer-banner"
+               data-dismiss-key="sgr_aviso_pv_{{ aviso_por_vencer.total_tubo }}_{{ aviso_por_vencer.total_atenciones }}_{{ aviso_por_vencer.total_equipo }}_{{ aviso_por_vencer.fecha_fin_trimestre|date:'Ymd' }}"
+               class="rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50/70 to-rose-50/60 p-4 shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="space-y-2 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                <i data-lucide="bell-ring" class="w-3.5 h-3.5 text-[#C41230]"></i>
+                <span>Aviso de vencimiento próximo</span>
+              </span>
+              {% if aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_atenciones > 0 or aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_equipo_atenciones > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
+                <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+                <span>Cambio de trimestre en {{ aviso_por_vencer.dias_restantes_trimestre }} día(s) ({{ aviso_por_vencer.fecha_fin_trimestre|date:"d/m/Y" }})</span>
+              </span>
+              {% endif %}
+              {% if aviso_por_vencer.total_general > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-white text-slate-800 border border-slate-200">
+                Total por vencer: {{ aviso_por_vencer.total_general }}
+              </span>
+              {% endif %}
+              {% if aviso_por_vencer.total_tubo > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-red-100 text-[#8B1D19] border border-red-200">
+                En Tubo: {{ aviso_por_vencer.total_tubo }}
+              </span>
+              {% endif %}
+              {% if aviso_por_vencer.total_atenciones > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                Atenciones: {{ aviso_por_vencer.total_atenciones }}
+              </span>
+              {% endif %}
+              {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white border border-slate-900">
+                Equipo por vencer: {{ aviso_por_vencer.total_equipo }} ({{ aviso_por_vencer.total_funcionarios_equipo }} funcionario/s)
+              </span>
+              {% endif %}
+            </div>
+            {% if aviso_por_vencer.total_general > 0 %}
+            <div class="text-xs text-slate-700 space-y-0.5 leading-snug">
+              {% if aviso_por_vencer.total_tubo > 0 %}
+              <p><strong class="text-[#8B1D19]">Compromisos en Tubo ({{ aviso_por_vencer.total_tubo }}):</strong> {{ aviso_por_vencer.mensaje_tubo }}</p>
+              {% endif %}
+              {% if aviso_por_vencer.total_atenciones > 0 %}
+              <p><strong class="text-amber-900">Atenciones ({{ aviso_por_vencer.total_atenciones }}):</strong> {{ aviso_por_vencer.mensaje_atenciones }}</p>
+              {% endif %}
+            </div>
+            {% endif %}
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            {% if aviso_por_vencer.total_general > 0 %}
+            <button type="button" onclick="abrirModalAvisoPorVencer()"
+                    class="px-3.5 py-2 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+              <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
+              <span>Ver listado y contactos ({{ aviso_por_vencer.total_general }})</span>
+            </button>
+            {% endif %}
+            {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
+            <button type="button" onclick="abrirModalAvisoPorVencer('equipo')"
+                    class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+              <i data-lucide="users" class="w-3.5 h-3.5"></i>
+              <span>Ver equipo ({{ aviso_por_vencer.total_equipo }})</span>
+            </button>
+            {% endif %}
+            {% if aviso_por_vencer.total_tubo > 0 %}
+            <a href="{% url 'gestion_tubo' %}"
+               class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold transition-all">
+              Ir al Tubo
+            </a>
+            {% endif %}
+            {% if aviso_por_vencer.total_atenciones > 0 %}
+            <a href="{% url 'gestion_atenciones' %}"
+               class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold transition-all">
+              Ir a Atenciones
+            </a>
+            {% endif %}
+            <button type="button" onclick="ocultarAvisoPorVencer()" title="Ocultar aviso en esta sesión"
+                    class="p-2 rounded-xl bg-white/80 hover:bg-white text-slate-500 hover:text-slate-800 border border-slate-200 transition-all cursor-pointer">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+      {% endif %}
       {% block content %}{% endblock %}
     </main>
 
   </div>
 
+  {% if aviso_por_vencer and aviso_por_vencer.hay_aviso and not permisos.es_cliente %}
+  <!-- Modal Global de Detalle: Compromisos y Atenciones por Vencer -->
+  <div id="modal-aviso-por-vencer" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl w-full max-w-4xl max-h-[88vh] overflow-y-auto shadow-2xl border border-slate-200 p-6 sm:p-7 space-y-5">
+      <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+        <div class="space-y-1">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-[#C41230]"></i>
+            <span>Seguimiento Preventivo de Vencimientos</span>
+          </span>
+          <h3 class="text-lg font-extrabold text-slate-900">
+            {% if aviso_por_vencer.total_general > 0 %}
+              Tus requerimientos próximos a vencer ({{ aviso_por_vencer.total_general }})
+            {% else %}
+              Vencimientos próximos del equipo ({{ aviso_por_vencer.total_equipo }})
+            {% endif %}
+          </h3>
+          <p class="text-xs text-slate-500">
+            {% if aviso_por_vencer.total_general > 0 %}
+              Tuyos: <strong class="text-[#C41230]">{{ aviso_por_vencer.total_tubo }} en Tubo</strong> · <strong class="text-amber-800">{{ aviso_por_vencer.total_atenciones }} en Atenciones</strong>
+            {% endif %}
+            {% if aviso_por_vencer.ver_todos and aviso_por_vencer.total_equipo > 0 %}
+              {% if aviso_por_vencer.total_general > 0 %} · {% endif %}Equipo: <strong class="text-slate-900">{{ aviso_por_vencer.total_equipo }} requerimiento(s)</strong> en <strong>{{ aviso_por_vencer.total_funcionarios_equipo }}</strong> funcionario(s)
+            {% endif %}
+            {% if aviso_por_vencer.trimestre_por_cambiar and aviso_por_vencer.total_atenciones > 0 %} · Cierre de período: <strong>{{ aviso_por_vencer.fecha_fin_trimestre|date:"d/m/Y" }}</strong> (en {{ aviso_por_vencer.dias_restantes_trimestre }} día(s)){% endif %}
+          </p>
+        </div>
+        <button type="button" onclick="document.getElementById('modal-aviso-por-vencer').classList.add('hidden')"
+                class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      {% if aviso_por_vencer.total_tubo > 0 %}
+      <div class="space-y-2.5">
+        <div class="p-3 rounded-2xl bg-red-50/70 border border-red-200 text-xs text-[#8B1D19] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <strong class="block text-sm">Tus compromisos en Tubo por vencer ({{ aviso_por_vencer.total_tubo }})</strong>
+            <span>{{ aviso_por_vencer.mensaje_tubo }}</span>
+          </div>
+          <a href="{% url 'gestion_tubo' %}" class="px-3 py-1.5 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white font-extrabold text-[11px] shrink-0 text-center">
+            Abrir Tubo
+          </a>
+        </div>
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50 text-[11px] font-bold uppercase text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="py-2 px-3">Código</th>
+                <th class="py-2 px-3">Solicitante</th>
+                <th class="py-2 px-3">Teléfono de contacto</th>
+                <th class="py-2 px-3">Plazo / Motivo</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for pv in aviso_por_vencer.items_tubo %}
+              <tr class="hover:bg-slate-50/70">
+                <td class="py-2 px-3 font-mono font-bold text-[#C41230] whitespace-nowrap">
+                  {{ pv.codigo }}
+                  {% if pv.codigo_secundario %}<span class="block text-[10px] text-slate-400">{{ pv.codigo_secundario }}</span>{% endif %}
+                </td>
+                <td class="py-2 px-3 font-bold text-slate-900">{{ pv.solicitante }}</td>
+                <td class="py-2 px-3 font-mono whitespace-nowrap">
+                  {% if pv.telefono %}
+                    <a href="tel:{{ pv.telefono }}" class="inline-flex items-center gap-1 font-bold text-[#C41230] hover:underline">
+                      <i data-lucide="phone" class="w-3 h-3"></i><span>{{ pv.telefono }}</span>
+                    </a>
+                  {% else %}
+                    <span class="text-slate-400 italic">Sin teléfono registrado</span>
+                  {% endif %}
+                </td>
+                <td class="py-2 px-3 whitespace-nowrap">
+                  <span class="font-mono font-bold text-slate-900 block">{{ pv.fecha_limite_str }}</span>
+                  <span class="text-[10px] font-extrabold text-amber-800">{{ pv.motivo_aviso }}</span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if aviso_por_vencer.total_atenciones > 0 %}
+      <div class="space-y-2.5">
+        <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <strong class="block text-sm">Tus atenciones por vencer ({{ aviso_por_vencer.total_atenciones }})</strong>
+            <span>{{ aviso_por_vencer.mensaje_atenciones }}</span>
+          </div>
+          <a href="{% url 'gestion_atenciones' %}" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px] shrink-0 text-center">
+            Abrir Atenciones
+          </a>
+        </div>
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50 text-[11px] font-bold uppercase text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="py-2 px-3">Código</th>
+                <th class="py-2 px-3">Solicitante</th>
+                <th class="py-2 px-3">Teléfono de contacto</th>
+                <th class="py-2 px-3">Cierre / Motivo</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for pv in aviso_por_vencer.items_atenciones %}
+              <tr class="hover:bg-slate-50/70">
+                <td class="py-2 px-3 font-mono font-bold text-[#C41230] whitespace-nowrap">{{ pv.codigo }}</td>
+                <td class="py-2 px-3 font-bold text-slate-900">{{ pv.solicitante }}</td>
+                <td class="py-2 px-3 font-mono whitespace-nowrap">
+                  {% if pv.telefono %}
+                    <a href="tel:{{ pv.telefono }}" class="inline-flex items-center gap-1 font-bold text-[#C41230] hover:underline">
+                      <i data-lucide="phone" class="w-3 h-3"></i><span>{{ pv.telefono }}</span>
+                    </a>
+                  {% else %}
+                    <span class="text-slate-400 italic">Sin teléfono registrado</span>
+                  {% endif %}
+                </td>
+                <td class="py-2 px-3 whitespace-nowrap">
+                  <span class="font-mono font-bold text-slate-900 block">{{ pv.fecha_limite_str }}</span>
+                  <span class="text-[10px] font-extrabold text-amber-800">{{ pv.motivo_aviso }}</span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if aviso_por_vencer.ver_todos and aviso_por_vencer.equipo_por_vencer %}
+      <div id="modal-equipo-por-vencer" class="space-y-2.5">
+        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <strong class="block text-sm text-slate-900">Resumen por funcionario ({{ aviso_por_vencer.total_equipo }} por vencer)</strong>
+            <span>Notifica directamente por el chat interno a los funcionarios que tienen requerimientos próximos a vencer.</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50 text-[11px] font-bold uppercase text-slate-700 border-b border-slate-200">
+              <tr>
+                <th class="py-2 px-3">Funcionario</th>
+                <th class="py-2 px-3 text-center">En Tubo</th>
+                <th class="py-2 px-3 text-center">Atenciones</th>
+                <th class="py-2 px-3 text-center">Total por vencer</th>
+                <th class="py-2 px-3 text-right">Notificar</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for f in aviso_por_vencer.equipo_por_vencer %}
+              <tr class="hover:bg-slate-50/70">
+                <td class="py-2 px-3 font-bold text-slate-900">{{ f.nombre }}</td>
+                <td class="py-2 px-3 text-center font-mono font-semibold text-[#C41230]">{{ f.total_tubo }}</td>
+                <td class="py-2 px-3 text-center font-mono font-semibold text-amber-800">{{ f.total_atenciones }}</td>
+                <td class="py-2 px-3 text-center">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white">
+                    {{ f.total }}
+                  </span>
+                </td>
+                <td class="py-2 px-3 text-right whitespace-nowrap">
+                  {% if f.puede_notificar %}
+                  <a href="{{ f.chat_url }}"
+                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-[11px] font-extrabold shadow-2xs transition-colors">
+                    <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                    <span>Notificar</span>
+                  </a>
+                  {% else %}
+                  <span class="text-[11px] text-slate-400 italic">Sin usuario para chat</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="flex justify-end pt-2 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('modal-aviso-por-vencer').classList.add('hidden')"
+                class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   <!-- Footer Institucional Oficial -->
-  <footer class="bg-[#1B0D12] text-white border-t border-red-900/40 py-6 px-4 md:px-8 mt-auto">
-    <div class="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-red-200/70">
+  <footer class="bg-[#1B0D12] text-white border-t border-red-900/40 py-6 px-3 sm:px-5 lg:px-8 mt-auto">
+    <div class="max-w-[1920px] w-full mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-red-200/70">
       <div class="flex items-center gap-3">
         <img src="{% static 'vertical-blanco.svg' %}" 
              alt="Escudo Municipal" 
@@ -567,7 +898,7 @@
     <i data-lucide="message-circle" class="w-6 h-6"></i>
     <span id="chat-unread-badge" class="hidden absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-amber-400 text-red-950 text-[10px] font-extrabold items-center justify-center border-2 border-white">0</span>
   </button>
-  <section id="chat-widget-panel" class="hidden fixed bottom-24 right-5 z-50 w-[min(430px,calc(100vw-2.5rem))] h-[min(650px,calc(100vh-8rem))] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-200" aria-label="Ventana de chat">
+  <section id="chat-widget-panel" class="hidden fixed bottom-24 right-5 z-50 w-[min(450px,calc(100vw-2rem))] h-[min(680px,calc(100vh-7rem))] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-200" aria-label="Ventana de chat">
     <header class="h-12 px-4 flex items-center justify-between bg-[#C41230] text-white">
       <span class="text-xs font-extrabold">Chat privado</span>
       <div class="flex items-center gap-2">
@@ -1063,6 +1394,84 @@
       return false;
     }
 
+    function confirmarRechazoEvidencia(event, form) {
+      if (!form) return true;
+      if (form.dataset.auditConfirmed === '1') {
+        return true;
+      }
+      if (event) event.preventDefault();
+      Swal.fire({
+        title: 'Auditoría de rechazo de evidencia',
+        text: 'Ingresa la razón o motivo por el cual se rechaza la evidencia (quedará registrada en la auditoría).',
+        icon: 'warning',
+        input: 'textarea',
+        inputLabel: 'Razón del rechazo *',
+        inputPlaceholder: 'Ej: La fotografía del después no corresponde al punto intervenido o está borrosa...',
+        inputAttributes: { maxlength: 500, rows: 3 },
+        showCancelButton: true,
+        confirmButtonColor: '#C41230',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Registrar rechazo',
+        cancelButtonText: 'Cancelar',
+        customClass: { popup: 'rounded-3xl font-sans' },
+        inputValidator: (value) => {
+          if (!value || !value.trim()) {
+            return 'Debes indicar la razón del rechazo para auditar.';
+          }
+          return null;
+        }
+      }).then((result) => {
+        if (result.isConfirmed && result.value) {
+          let obsInput = form.querySelector('input[name="observaciones"]');
+          if (!obsInput) {
+            obsInput = document.createElement('input');
+            obsInput.type = 'hidden';
+            obsInput.name = 'observaciones';
+            form.appendChild(obsInput);
+          }
+          obsInput.value = result.value.trim();
+          form.dataset.auditConfirmed = '1';
+          form.submit();
+        }
+      });
+      return false;
+    }
+
+    function abrirModalAvisoPorVencer(seccion) {
+      const m = document.getElementById('modal-aviso-por-vencer');
+      if (m) {
+        m.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+        if (seccion === 'equipo') {
+          const secEq = document.getElementById('modal-equipo-por-vencer');
+          if (secEq) {
+            secEq.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }
+      }
+    }
+
+    function ocultarAvisoPorVencer() {
+      const banner = document.getElementById('sgr-aviso-por-vencer-banner');
+      if (!banner) return;
+      const key = banner.dataset.dismissKey;
+      if (key) {
+        try { sessionStorage.setItem(key, '1'); } catch (e) {}
+      }
+      banner.classList.add('hidden');
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      const banner = document.getElementById('sgr-aviso-por-vencer-banner');
+      if (banner && banner.dataset.dismissKey) {
+        try {
+          if (sessionStorage.getItem(banner.dataset.dismissKey) === '1') {
+            banner.classList.add('hidden');
+          }
+        } catch (e) {}
+      }
+    });
+
     // Límite global de 1000 caracteres para todos los campos de texto extenso / descripciones
     document.addEventListener('DOMContentLoaded', function() {
       document.querySelectorAll('textarea').forEach(function(ta) {
@@ -1132,11 +1541,42 @@
         // Normalización para coincidencias sin tildes y case-insensitive
         const normalize = (txt) => (txt || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
-        // 1. Filtrado instantáneo (0ms) en la tabla actualmente visible
+        // 1. Filtrado instantáneo (0ms) en tabla o tarjetas del Portal Ciudadano
         const filterClientTable = (term) => {
           const normTerm = normalize(term);
           const table = document.querySelector('table');
-          if (!table) return;
+          if (!table) {
+            const portalWrap = document.querySelector('[data-realtime-card="portal-solicitudes"]');
+            if (!portalWrap) return;
+            const cards = portalWrap.querySelectorAll('[data-portal-card]');
+            let visibleCards = 0;
+            cards.forEach(card => {
+              const cardText = normalize(card.textContent);
+              if (!normTerm || cardText.includes(normTerm)) {
+                card.style.display = '';
+                visibleCards++;
+              } else {
+                card.style.display = 'none';
+              }
+            });
+            let emptyLiveBox = portalWrap.querySelector('.live-no-results-cards');
+            if (cards.length > 0 && visibleCards === 0 && normTerm) {
+              if (!emptyLiveBox) {
+                emptyLiveBox = document.createElement('div');
+                emptyLiveBox.className = 'live-no-results-cards text-center py-10 text-slate-400 space-y-2';
+                emptyLiveBox.innerHTML = `<i data-lucide="search-x" class="w-8 h-8 mx-auto text-slate-300"></i><p class="text-xs font-semibold">No se encontraron solicitudes que coincidan con "<strong>${term}</strong>".</p>`;
+                portalWrap.appendChild(emptyLiveBox);
+                if (window.lucide) lucide.createIcons();
+              } else {
+                emptyLiveBox.style.display = '';
+                const strong = emptyLiveBox.querySelector('strong');
+                if (strong) strong.textContent = term;
+              }
+            } else if (emptyLiveBox) {
+              emptyLiveBox.style.display = 'none';
+            }
+            return;
+          }
 
           const tbody = table.querySelector('tbody');
           if (!tbody) return;
@@ -1207,7 +1647,7 @@
             const parser = new DOMParser();
             const doc = parser.parseFromString(html, 'text/html');
 
-            // Actualizar tabla
+            // Actualizar tabla y su barra de paginador
             const newTable = doc.querySelector('table');
             const currentTable = document.querySelector('table');
             if (newTable && currentTable) {
@@ -1216,13 +1656,13 @@
               if (currentTbody && newTbody) {
                 currentTbody.innerHTML = newTbody.innerHTML;
               }
-            }
-
-            // Actualizar barra de paginador
-            const newPagination = doc.querySelector('.overflow-hidden > div:last-child');
-            const currentPagination = document.querySelector('.overflow-hidden > div:last-child');
-            if (newPagination && currentPagination) {
-              currentPagination.innerHTML = newPagination.innerHTML;
+              const newCard = newTable.closest('.overflow-hidden');
+              const currentCard = currentTable.closest('.overflow-hidden');
+              const newPagination = newCard ? newCard.querySelector(':scope > div:last-child') : doc.querySelector('.overflow-hidden > div:last-child');
+              const currentPagination = currentCard ? currentCard.querySelector(':scope > div:last-child') : document.querySelector('.overflow-hidden > div:last-child');
+              if (newPagination && currentPagination && newPagination !== newTable.parentElement && currentPagination !== currentTable.parentElement) {
+                currentPagination.innerHTML = newPagination.innerHTML;
+              }
             }
 
             // Actualizar enlace a Excel con el nuevo filtro
@@ -1230,6 +1670,18 @@
             const currentExcel = document.querySelector('a[href*="export=excel"]');
             if (newExcel && currentExcel) {
               currentExcel.href = newExcel.href;
+            }
+
+            // Actualizar tarjetas del Portal Ciudadano cuando corresponda
+            const newPortalSolicitudes = doc.querySelector('[data-realtime-card="portal-solicitudes"]');
+            const currentPortalSolicitudes = document.querySelector('[data-realtime-card="portal-solicitudes"]');
+            if (newPortalSolicitudes && currentPortalSolicitudes) {
+              currentPortalSolicitudes.innerHTML = newPortalSolicitudes.innerHTML;
+            }
+            const newPortalKpis = doc.querySelector('[data-realtime-card="portal-kpis"]');
+            const currentPortalKpis = document.querySelector('[data-realtime-card="portal-kpis"]');
+            if (newPortalKpis && currentPortalKpis) {
+              currentPortalKpis.innerHTML = newPortalKpis.innerHTML;
             }
 
             if (window.lucide) lucide.createIcons();
@@ -1301,31 +1753,34 @@
       return dv === calcularDvRut(cuerpo);
     }
 
-    // --- Teléfono Móvil Chileno (+56 9 1234 5678 con prefijo +56 9 fijo) ---
+    // --- Teléfono Chileno fijo o celular (+56 fijo, 9 dígitos nacionales) ---
     function extraerDigitosTelefono(val) {
       let digits = (val || '').replace(/\D/g, '');
-      if (digits.startsWith('569')) return digits.slice(3, 11);
       if (digits.startsWith('56')) {
-        let rest = digits.slice(2);
-        return (rest.startsWith('9') ? rest.slice(1) : rest).slice(0, 8);
+        return digits.slice(2, 11);
       }
-      if (digits.startsWith('9')) return digits.slice(1, 9);
-      return digits.slice(0, 8);
+      return digits.slice(0, 9);
     }
 
     function formatearTelefonoChileno(val) {
       let remaining = extraerDigitosTelefono(val);
       if (remaining.length === 0) {
-        return '+56 9 ';
+        return '+56 ';
       }
-      if (remaining.length <= 4) {
-        return '+56 9 ' + remaining;
+      if (remaining[0] === '9' || remaining[0] === '2') {
+        if (remaining.length <= 1) return '+56 ' + remaining;
+        if (remaining.length <= 5) return '+56 ' + remaining[0] + ' ' + remaining.slice(1);
+        return '+56 ' + remaining[0] + ' ' + remaining.slice(1, 5) + ' ' + remaining.slice(5, 9);
       }
-      return '+56 9 ' + remaining.slice(0, 4) + ' ' + remaining.slice(4);
+      if (remaining.length <= 2) return '+56 ' + remaining;
+      if (remaining.length <= 5) return '+56 ' + remaining.slice(0, 2) + ' ' + remaining.slice(2);
+      return '+56 ' + remaining.slice(0, 2) + ' ' + remaining.slice(2, 5) + ' ' + remaining.slice(5, 9);
     }
+    window.formatearTelefonoChileno = formatearTelefonoChileno;
 
     function validarTelefonoChileno(val) {
-      return extraerDigitosTelefono(val).length === 8;
+      let remaining = extraerDigitosTelefono(val);
+      return remaining.length === 9 && remaining[0] !== '0';
     }
 
     // --- Detectores de Inputs ---
@@ -1348,8 +1803,8 @@
       if (input.dataset.telefono === 'true' || input.type === 'tel') return true;
       const name = (input.name || '').toLowerCase();
       const id = (input.id || '').toLowerCase();
-      return name.includes('telefono') || name.includes('celular') ||
-             id.includes('telefono') || id.includes('celular');
+      return name.includes('telefono') || name.includes('celular') || name.includes('fono') ||
+             id.includes('telefono') || id.includes('celular') || id.includes('fono');
     }
 
     function esInputDireccion(input) {
@@ -1409,15 +1864,20 @@
 
     function actualizarValidacionTelefono(input) {
       const feedback = getFeedbackElement(input, 'tel');
-      if (feedback) feedback.innerHTML = '';
       const remaining = extraerDigitosTelefono(input.value);
       if (remaining.length === 0) {
+        if (feedback) feedback.innerHTML = '';
         input.classList.remove('border-emerald-500', 'border-red-500', 'border-amber-400');
-      } else if (remaining.length === 8) {
+      } else if (remaining.length === 9 && remaining[0] !== '0') {
+        if (feedback) feedback.innerHTML = '';
         input.classList.remove('border-red-500', 'border-amber-400');
         input.classList.add('border-emerald-500');
       } else {
-        input.classList.remove('border-emerald-500', 'border-red-500', 'border-amber-400');
+        if (feedback) {
+          feedback.innerHTML = '<span class="text-[10px] font-semibold text-red-600">Debe completar 9 dígitos tras +56 (ej: +56 9 1234 5678 o +56 51 220 1234).</span>';
+        }
+        input.classList.remove('border-emerald-500', 'border-amber-400');
+        input.classList.add('border-red-500');
       }
     }
 
@@ -1437,13 +1897,13 @@
     }
 
     function fijarCursorTelefono(input) {
-      if (!input.value || !input.value.startsWith('+56 9 ')) {
+      if (!input.value || !input.value.startsWith('+56 ')) {
         input.value = formatearTelefonoChileno(input.value);
       }
       setTimeout(() => {
         try {
-          if (input.selectionStart < 6) {
-            input.setSelectionRange(6, Math.max(6, input.selectionEnd));
+          if (input.selectionStart < 4) {
+            input.setSelectionRange(4, Math.max(4, input.selectionEnd));
           }
         } catch (err) {}
       }, 0);
@@ -1481,7 +1941,7 @@
       }
     });
 
-    // Mantener '+56 9 ' fijo sin permitir borrarlo con Backspace o Delete
+    // Mantener '+56 ' fijo sin permitir borrarlo con Backspace o Delete
     document.addEventListener('keydown', function(e) {
       const input = e.target;
       if (!input || input.tagName !== 'INPUT' || !esInputTelefono(input)) return;
@@ -1489,31 +1949,31 @@
       const end = input.selectionEnd || 0;
 
       if (e.key === 'Backspace') {
-        if (start <= 6 && end <= 6) {
+        if (start <= 4 && end <= 4) {
           e.preventDefault();
-          input.setSelectionRange(6, 6);
-        } else if (start < 6 && end > 6) {
+          input.setSelectionRange(4, 4);
+        } else if (start < 4 && end > 4) {
           e.preventDefault();
           const afterSelection = input.value.slice(end);
-          input.value = formatearTelefonoChileno('+56 9 ' + afterSelection);
-          input.setSelectionRange(6, 6);
+          input.value = formatearTelefonoChileno('+56 ' + afterSelection);
+          input.setSelectionRange(4, 4);
           actualizarValidacionTelefono(input);
         }
       } else if (e.key === 'Delete') {
-        if (start < 6 && end <= 6) {
+        if (start < 4 && end <= 4) {
           e.preventDefault();
-          input.setSelectionRange(6, 6);
-        } else if (start < 6 && end > 6) {
+          input.setSelectionRange(4, 4);
+        } else if (start < 4 && end > 4) {
           e.preventDefault();
           const afterSelection = input.value.slice(end);
-          input.value = formatearTelefonoChileno('+56 9 ' + afterSelection);
-          input.setSelectionRange(6, 6);
+          input.value = formatearTelefonoChileno('+56 ' + afterSelection);
+          input.setSelectionRange(4, 4);
           actualizarValidacionTelefono(input);
         }
       } else if (e.key === 'ArrowLeft' || e.key === 'Home') {
-        if (e.key === 'Home' || start <= 6) {
+        if (e.key === 'Home' || start <= 4) {
           e.preventDefault();
-          input.setSelectionRange(6, 6);
+          input.setSelectionRange(4, 4);
         }
       }
     });
@@ -1532,8 +1992,8 @@
             actualizarValidacionRut(input);
           }
         } else if (esInputTelefono(input)) {
-          input.setAttribute('maxlength', '15');
-          input.setAttribute('placeholder', '+56 9 1234 5678');
+          input.setAttribute('maxlength', '16');
+          input.setAttribute('placeholder', '+56 9 1234 5678 o +56 51 220 1234');
           input.value = formatearTelefonoChileno(input.value);
           actualizarValidacionTelefono(input);
         }
@@ -1590,20 +2050,20 @@
             Swal.fire({
               icon: 'warning',
               title: 'Teléfono Obligatorio',
-              text: 'Por favor ingrese los 8 dígitos del número telefónico (+56 9 1234 5678).',
+              text: 'Por favor ingrese los 9 dígitos del número telefónico tras +56 (ej: +56 9 1234 5678 o +56 51 220 1234).',
               confirmButtonColor: '#C41230',
               customClass: { popup: 'rounded-2xl shadow-xl font-sans' }
             });
             return false;
           }
-          if (remaining.length > 0 && remaining.length < 8) {
+          if (remaining.length > 0 && (remaining.length !== 9 || remaining[0] === '0')) {
             e.preventDefault();
             e.stopImmediatePropagation();
             input.focus();
             Swal.fire({
               icon: 'error',
-              title: 'Teléfono Incompleto',
-              text: 'El teléfono ingresado (' + input.value.trim() + ') debe completar los 8 dígitos tras +56 9 (ej: +56 9 1234 5678).',
+              title: 'Teléfono Incompleto o Inválido',
+              text: 'El teléfono ingresado (' + input.value.trim() + ') debe completar 9 dígitos válidos tras +56 (celular o fijo).',
               confirmButtonColor: '#C41230',
               customClass: { popup: 'rounded-2xl shadow-xl font-sans' }
             });
@@ -1714,6 +2174,13 @@
                   curGrids[idx].innerHTML = gr.innerHTML;
                 }
               });
+
+              // Sincronizar avatar de perfil si fue actualizado desde el celular
+              const newAvatar = doc.getElementById('avatar-preview-actual');
+              const curAvatar = document.getElementById('avatar-preview-actual');
+              if (newAvatar && curAvatar && newAvatar.getAttribute('src') !== curAvatar.getAttribute('src')) {
+                curAvatar.setAttribute('src', newAvatar.getAttribute('src'));
+              }
             }
 
             if (window.lucide) lucide.createIcons();
@@ -1748,6 +2215,41 @@
       }
 
       connectGlobalCrudWS();
+
+      // Respaldo liviano basado en BD (funciona incluso en Gunicorn WSGI / múltiples workers sin Redis)
+      let lastSyncVersion = null;
+      let syncPollInFlight = false;
+      function verificarCambiosRemotos() {
+        if (document.hidden || syncPollInFlight) return;
+        const modalAbierto = document.querySelector('.fixed.inset-0:not(.hidden), dialog[open]');
+        const tagActivo = (document.activeElement && document.activeElement.tagName) || '';
+        if (modalAbierto || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagActivo)) return;
+
+        syncPollInFlight = true;
+        fetch('/gestion/api/sync-version/', {
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+          cache: 'no-store'
+        })
+          .then(res => res.ok ? res.json() : null)
+          .then(data => {
+            if (!data || !data.ok || !data.v) return;
+            if (lastSyncVersion === null) {
+              lastSyncVersion = data.v;
+            } else if (data.v !== lastSyncVersion) {
+              lastSyncVersion = data.v;
+              actualizarVistaSinRecargar();
+            }
+          })
+          .catch(() => {})
+          .finally(() => { syncPollInFlight = false; });
+      }
+
+      verificarCambiosRemotos();
+      setInterval(verificarCambiosRemotos, 5000);
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) verificarCambiosRemotos();
+      });
     });
 
     // SweetAlert2 Flash Messages
@@ -1977,8 +2479,16 @@
         });
       });
 
-      // Fijar automáticamente la columna de Acciones (ver, editar, eliminar) en tablas con scroll
+      // Compactar celdas de tablas de listado manteniendo el ancho original y fijar Acciones
       document.querySelectorAll('.overflow-x-auto > table').forEach((table) => {
+        if (
+          table.id !== 'tabla-semaforo-general' &&
+          table.id !== 'tabla-planilla-fija' &&
+          table.dataset.fullwidth !== 'true'
+        ) {
+          const card = table.closest('.overflow-hidden');
+          if (card) card.classList.add('sgr-table-card');
+        }
         const lastTh = table.querySelector('thead tr:last-child th:last-child');
         if (!lastTh) return;
         const headerText = (lastTh.textContent || '').trim().toLowerCase();
@@ -2156,6 +2666,8 @@
                 explicitlyCleared = false;
                 dirtyTyped = false;
                 prevLabel = it.label || '';
+                const modalForm = input.closest('[id^="modal-"] form, dialog form');
+                if (modalForm) modalForm.dataset.sgrDirty = '1';
                 onSelect(it);
                 closeMenu();
                 syncClearBtn();
@@ -2229,6 +2741,8 @@
             explicitlyCleared = false;
             dirtyTyped = false;
             prevLabel = chosen.label || '';
+            const modalForm = input.closest('[id^="modal-"] form, dialog form');
+            if (modalForm) modalForm.dataset.sgrDirty = '1';
             onSelect(chosen);
             closeMenu();
             syncClearBtn();
@@ -2335,9 +2849,10 @@
         );
       });
 
-      // 2) Mejorar todos los <select> (excepto [data-native-select] / multiple) con buscador + lista visible como Vecinos/Responsable
-      document.querySelectorAll('select:not([data-native-select="true"]):not([multiple])').forEach((sel) => {
+      // 2) Mejorar todos los <select> (excepto [data-native-select] / multiple / SweetAlert2) con buscador + lista visible
+      document.querySelectorAll('select:not([data-native-select="true"]):not([multiple]):not(.swal2-select)').forEach((sel) => {
         if (sel.dataset.sgrSelectInit === '1') return;
+        if (sel.closest('.swal2-container') || sel.classList.contains('swal2-select') || sel.style.display === 'none') return;
         sel.dataset.sgrSelectInit = '1';
 
         const isFullWidth = sel.classList.contains('w-full');
@@ -2369,10 +2884,21 @@
           inp.disabled = !!sel.disabled;
           if (inp._sgrSyncUI) inp._sgrSyncUI();
         };
+        sel._sgrSyncFromSelect = syncInputFromSelect;
         syncInputFromSelect();
         sel.addEventListener('change', syncInputFromSelect);
         if (sel.form) {
           sel.form.addEventListener('reset', () => setTimeout(syncInputFromSelect, 0));
+        }
+
+        // Si un modal padre se abre después de haber modificado select.value por JS, sincronizar su texto visible
+        const modalWrap = sel.closest('[id^="modal-"], dialog');
+        if (modalWrap && window.MutationObserver) {
+          new MutationObserver(() => {
+            if (!modalWrap.classList.contains('hidden')) {
+              syncInputFromSelect();
+            }
+          }).observe(modalWrap, { attributes: true, attributeFilter: ['class', 'open'] });
         }
 
         // Mantener sincronizado si otro script rellena dinámicamente las opciones o cambia disabled
@@ -2385,7 +2911,7 @@
         attachSearchCombo(
           inp,
           () => Array.from(sel.options)
-            .filter((opt) => opt.value !== '')
+            .filter((opt) => opt.value !== '' && !opt.disabled && !opt.hidden)
             .map((opt) => ({
               label: opt.textContent.trim(),
               value: opt.value,
@@ -2422,6 +2948,519 @@
           }
         });
       });
+
+      // 3) Alerta universal de confirmación al presionar Cancelar tras modificar algún formulario en modal en cualquier módulo
+      document.addEventListener('input', (ev) => {
+        if (!ev.isTrusted) return;
+        const form = ev.target && ev.target.closest ? ev.target.closest('[id^="modal-"] form, dialog form') : null;
+        if (form) form.dataset.sgrDirty = '1';
+      }, true);
+      document.addEventListener('change', (ev) => {
+        if (!ev.isTrusted) return;
+        const form = ev.target && ev.target.closest ? ev.target.closest('[id^="modal-"] form, dialog form') : null;
+        if (form) form.dataset.sgrDirty = '1';
+      }, true);
+      document.addEventListener('reset', (ev) => {
+        if (ev.target && ev.target.tagName === 'FORM') ev.target.dataset.sgrDirty = '';
+      }, true);
+      document.addEventListener('submit', (ev) => {
+        if (ev.target && ev.target.tagName === 'FORM') ev.target.dataset.sgrDirty = '';
+      }, true);
+
+      document.addEventListener('click', (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('button, a[data-confirm-cancel]') : null;
+        if (!btn) return;
+        if (btn.dataset.sgrConfirmedCancel === '1') {
+          delete btn.dataset.sgrConfirmedCancel;
+          return;
+        }
+        const label = (btn.textContent || '').trim();
+        if (label !== 'Cancelar' && !btn.hasAttribute('data-confirm-cancel')) return;
+
+        const onclickAttr = btn.getAttribute('onclick') || '';
+        if (onclickAttr.includes('cancelarAtencion') || onclickAttr.includes('cerrarModalNuevaAtencion')) return;
+
+        const modalEl = btn.closest('[id^="modal-"], dialog');
+        if (!modalEl) return;
+        if (modalEl.id && (modalEl.id.startsWith('modal-del-') || modalEl.id.startsWith('modal-ver-'))) return;
+
+        const form = btn.closest('form') || modalEl.querySelector('form:not(.hidden)');
+        if (!form || form.dataset.sgrDirty !== '1') return;
+
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+
+        Swal.fire({
+          title: '¿Descartar cambios?',
+          text: 'Se cancelará el ingreso o edición y no se guardarán los cambios realizados.',
+          icon: 'question',
+          showCancelButton: true,
+          confirmButtonColor: '#C41230',
+          cancelButtonColor: '#64748b',
+          confirmButtonText: 'Sí, descartar',
+          cancelButtonText: 'Continuar editando',
+          customClass: { popup: 'rounded-3xl font-sans' }
+        }).then((result) => {
+          if (result.isConfirmed) {
+            form.dataset.sgrDirty = '';
+            const modalId = modalEl.id || '';
+            const formId = form.id || '';
+            if (!modalId.includes('editar') && !formId.includes('editar')) {
+              form.reset();
+            }
+            btn.dataset.sgrConfirmedCancel = '1';
+            btn.click();
+          }
+        });
+      }, true);
+
+      // 3b) Protección global contra doble clic / envíos duplicados en formularios POST
+      document.addEventListener('submit', (ev) => {
+        if (ev.defaultPrevented) return;
+        const form = ev.target;
+        if (!form || form.tagName !== 'FORM') return;
+        if ((form.method || '').toUpperCase() !== 'POST') return;
+        if (form.target === '_blank' || form.dataset.allowMultiSubmit === 'true') return;
+        if (form.dataset.sgrSubmitting === '1') {
+          ev.preventDefault();
+          return;
+        }
+        form.dataset.sgrSubmitting = '1';
+        const btn = form.querySelector('button[type="submit"]:not([disabled])');
+        if (btn) {
+          btn.disabled = true;
+          btn.classList.add('opacity-70', 'cursor-not-allowed');
+          if (!btn.dataset.sgrOrigHtml) btn.dataset.sgrOrigHtml = btn.innerHTML;
+          btn.textContent = 'Guardando...';
+        }
+      });
+
+      window.addEventListener('pageshow', () => {
+        document.querySelectorAll('form[data-sgr-submitting="1"]').forEach((form) => {
+          delete form.dataset.sgrSubmitting;
+          form.querySelectorAll('button[type="submit"][disabled]').forEach((btn) => {
+            if (btn.dataset.sgrOrigHtml !== undefined) {
+              btn.innerHTML = btn.dataset.sgrOrigHtml;
+              btn.disabled = false;
+              btn.classList.remove('opacity-70', 'cursor-not-allowed');
+            }
+          });
+        });
+      });
+
+      // 4) Calendario Universal Chileno: Feriados nacionales, fines de semana, Trimestre y respeto de min/max
+      window.SGR_CALENDAR = (function () {
+        const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        const DIAS_CORTO = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+        const feriadosCache = {};
+
+        function formatDmyDate(d) {
+          const day = String(d.getDate()).padStart(2, '0');
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          return `${day}-${m}-${d.getFullYear()}`;
+        }
+
+        function toIso(d) {
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          const day = String(d.getDate()).padStart(2, '0');
+          return `${y}-${m}-${day}`;
+        }
+
+        function parseIso(iso) {
+          if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+          const [y, m, d] = iso.split('-').map(Number);
+          return new Date(y, m - 1, d);
+        }
+
+        function calcularPascua(anio) {
+          const a = anio % 19;
+          const b = Math.floor(anio / 100);
+          const c = anio % 100;
+          const d = Math.floor(b / 4);
+          const e = b % 4;
+          const f = Math.floor((b + 8) / 25);
+          const g = Math.floor((b - f + 1) / 3);
+          const h = (19 * a + b - d - g + 15) % 30;
+          const i = Math.floor(c / 4);
+          const k = c % 4;
+          const l = (32 + 2 * e + 2 * i - h - k) % 7;
+          const m = Math.floor((a + 11 * h + 22 * l) / 451);
+          const mes = Math.floor((h + l - 7 * m + 114) / 31);
+          const dia = ((h + l - 7 * m + 114) % 31) + 1;
+          return new Date(anio, mes - 1, dia);
+        }
+
+        function trasladarLunesLey19668(fecha) {
+          const dow = fecha.getDay(); // 0=Dom,1=Lun,2=Mar,3=Mie,4=Jue,5=Vie,6=Sab
+          const res = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
+          if (dow === 2 || dow === 3 || dow === 4) {
+            res.setDate(res.getDate() - (dow - 1));
+          } else if (dow === 5) {
+            res.setDate(res.getDate() + 3);
+          }
+          return res;
+        }
+
+        function getFeriadosAnio(anio) {
+          if (feriadosCache[anio]) return feriadosCache[anio];
+          const map = {};
+          const put = (d, nombre) => { map[toIso(d)] = nombre; };
+          put(new Date(anio, 0, 1), 'Año Nuevo');
+          const pascua = calcularPascua(anio);
+          const vs = new Date(pascua.getFullYear(), pascua.getMonth(), pascua.getDate() - 2);
+          const ss = new Date(pascua.getFullYear(), pascua.getMonth(), pascua.getDate() - 1);
+          put(vs, 'Viernes Santo');
+          put(ss, 'Sábado Santo');
+          put(new Date(anio, 4, 1), 'Día Internacional del Trabajo');
+          put(new Date(anio, 4, 21), 'Día de las Glorias Navales');
+          if (anio >= 2021) {
+            put(new Date(anio, 5, 21), 'Día Nacional de los Pueblos Indígenas');
+          }
+          put(trasladarLunesLey19668(new Date(anio, 5, 29)), 'San Pedro y San Pablo');
+          put(new Date(anio, 6, 16), 'Día de la Virgen del Carmen');
+          put(new Date(anio, 7, 15), 'Asunción de la Virgen');
+          put(new Date(anio, 8, 18), 'Independencia Nacional');
+          put(new Date(anio, 8, 19), 'Día de las Glorias del Ejército');
+          put(trasladarLunesLey19668(new Date(anio, 9, 12)), 'Encuentro de Dos Mundos');
+          put(new Date(anio, 9, 31), 'Día de las Iglesias Evangélicas');
+          put(new Date(anio, 10, 1), 'Día de Todos los Santos');
+          put(new Date(anio, 11, 8), 'Inmaculada Concepción');
+          put(new Date(anio, 11, 25), 'Navidad');
+          feriadosCache[anio] = map;
+          return map;
+        }
+
+        function getFeriado(isoOrDate) {
+          const d = typeof isoOrDate === 'string' ? parseIso(isoOrDate) : isoOrDate;
+          if (!d) return '';
+          const map = getFeriadosAnio(d.getFullYear());
+          return map[toIso(d)] || '';
+        }
+
+        function esFinde(isoOrDate) {
+          const d = typeof isoOrDate === 'string' ? parseIso(isoOrDate) : isoOrDate;
+          if (!d) return false;
+          const dow = d.getDay();
+          return dow === 0 || dow === 6;
+        }
+
+        function esDiaHabil(isoOrDate) {
+          const d = typeof isoOrDate === 'string' ? parseIso(isoOrDate) : isoOrDate;
+          if (!d) return false;
+          return !esFinde(d) && !getFeriado(d);
+        }
+
+        function contarDiasHabiles(inicioIso, terminoIso) {
+          const d1 = parseIso(inicioIso);
+          const d2 = parseIso(terminoIso);
+          if (!d1 || !d2 || d2 < d1) return 0;
+          let count = 0;
+          const cur = new Date(d1.getFullYear(), d1.getMonth(), d1.getDate());
+          while (cur <= d2) {
+            if (esDiaHabil(cur)) count++;
+            cur.setDate(cur.getDate() + 1);
+          }
+          return count;
+        }
+
+        function getTrimestre(isoOrDate) {
+          const d = typeof isoOrDate === 'string' ? parseIso(isoOrDate) : (isoOrDate || new Date());
+          if (!d) return { q: 1, label: '' };
+          const q = Math.floor(d.getMonth() / 3) + 1;
+          const anio = d.getFullYear();
+          const fIni = new Date(anio, (q - 1) * 3, 1);
+          const fFin = new Date(anio, q * 3, 0);
+          return { q, label: `Trimestre ${q} - ${formatDmyDate(fIni)} a ${formatDmyDate(fFin)}` };
+        }
+
+        // Popover compartido para cualquier <input type="date">
+        let popoverEl = null;
+        let activeInput = null;
+        let viewYear = new Date().getFullYear();
+        let viewMonth = new Date().getMonth();
+
+        function ensurePopover(targetHost = document.body) {
+          if (!popoverEl) {
+            popoverEl = document.createElement('div');
+            popoverEl.id = 'sgr-cal-popover';
+            popoverEl.className = 'hidden fixed z-[100] w-72 rounded-2xl border border-slate-200 bg-white shadow-2xl p-3 text-xs';
+
+            document.addEventListener('click', (ev) => {
+              if (!popoverEl || popoverEl.classList.contains('hidden')) return;
+              if (popoverEl.contains(ev.target)) return;
+              if (activeInput && (ev.target === activeInput || ev.target.closest('.sgr-cal-trigger') === activeInput._sgrTriggerBtn)) return;
+              popoverEl.classList.add('hidden');
+              activeInput = null;
+            });
+            document.addEventListener('keydown', (ev) => {
+              if (ev.key === 'Escape' && popoverEl && !popoverEl.classList.contains('hidden')) {
+                popoverEl.classList.add('hidden');
+                activeInput = null;
+              }
+            });
+          }
+          const host = targetHost || document.body;
+          if (popoverEl.parentElement !== host) {
+            host.appendChild(popoverEl);
+          }
+          return popoverEl;
+        }
+
+        function renderPopover() {
+          if (!activeInput) return;
+          const pop = ensurePopover(activeInput.closest('dialog') || document.body);
+          const minIso = activeInput.getAttribute('min') || '';
+          const maxIso = activeInput.getAttribute('max') || '';
+          const valIso = activeInput.value || '';
+          const hoyIso = toIso(new Date());
+          const feriadosAnio = getFeriadosAnio(viewYear);
+          const firstDay = new Date(viewYear, viewMonth, 1);
+          const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+          const offset = (firstDay.getDay() + 6) % 7; // 0=Lun .. 6=Dom
+          const qInfo = getTrimestre(firstDay);
+
+          const feriadosMes = [];
+          let gridHtml = '';
+          for (let i = 0; i < offset; i++) {
+            gridHtml += '<div class="h-8"></div>';
+          }
+          for (let d = 1; d <= daysInMonth; d++) {
+            const cur = new Date(viewYear, viewMonth, d);
+            const iso = toIso(cur);
+            const dow = cur.getDay();
+            const isWeekend = dow === 0 || dow === 6;
+            const holidayName = feriadosAnio[iso] || '';
+            if (holidayName) feriadosMes.push({ dia: d, nombre: holidayName });
+
+            const outOfMin = Boolean(minIso && iso < minIso);
+            const outOfMax = Boolean(maxIso && iso > maxIso);
+            const disabled = outOfMin || outOfMax;
+            const isSelected = iso === valIso;
+            const isToday = iso === hoyIso;
+
+            let cls = 'h-8 w-full rounded-lg flex flex-col items-center justify-center relative text-[11px] font-semibold transition-all ';
+            if (disabled) {
+              cls += 'text-slate-300 bg-slate-50/40 cursor-not-allowed line-through';
+            } else if (isSelected) {
+              cls += 'bg-[#C41230] text-white font-black shadow-sm cursor-pointer';
+            } else if (holidayName) {
+              cls += 'bg-amber-100 text-amber-900 border border-amber-300 font-extrabold hover:bg-amber-200 cursor-pointer';
+            } else if (isWeekend) {
+              cls += 'bg-slate-100 text-slate-500 hover:bg-slate-200 cursor-pointer';
+            } else {
+              cls += 'text-slate-800 hover:bg-red-50 hover:text-[#C41230] cursor-pointer';
+            }
+            if (isToday && !isSelected) {
+              cls += ' ring-1 ring-[#C41230]';
+            }
+            const titleAttr = [
+              holidayName ? `Feriado: ${holidayName}` : (isWeekend ? 'Fin de semana' : 'Día hábil'),
+              outOfMin ? `(Mínimo: ${minIso})` : '',
+            ].filter(Boolean).join(' ');
+
+            gridHtml += `<button type="button" ${disabled ? 'disabled' : ''} data-cal-iso="${iso}" title="${titleAttr}" class="${cls}">
+              <span>${d}</span>
+              ${holidayName && !isSelected ? '<span class="w-1 h-1 rounded-full bg-amber-600 -mt-0.5"></span>' : ''}
+            </button>`;
+          }
+
+          const reglaTexto = minIso
+            ? `<span class="text-emerald-700 font-bold">Solo desde ${minIso.split('-').reverse().join('/')} en adelante</span>`
+            : '<span class="text-slate-500 font-medium">Permite fechas anteriores y futuras</span>';
+
+          const feriadosHtml = feriadosMes.length
+            ? `<div class="mt-2 pt-2 border-t border-slate-100 space-y-0.5 max-h-20 overflow-y-auto">
+                ${feriadosMes.map(f => `<div class="text-[10px] text-amber-800 font-semibold flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span><span><strong>${String(f.dia).padStart(2, '0')}:</strong> ${f.nombre}</span></div>`).join('')}
+              </div>`
+            : '<div class="mt-2 pt-1.5 border-t border-slate-100 text-[10px] text-slate-400">Sin feriados nacionales este mes</div>';
+
+          pop.innerHTML = `
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <button type="button" data-cal-nav="-1" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="Mes anterior">◀</button>
+              <div class="text-center">
+                <div class="text-xs font-extrabold text-slate-900">${MESES[viewMonth]} ${viewYear}</div>
+                <div class="text-[10px] font-bold text-[#C41230]">${qInfo.label}</div>
+              </div>
+              <button type="button" data-cal-nav="1" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="Mes siguiente">▶</button>
+            </div>
+            <div class="grid grid-cols-7 gap-1 mt-2 text-center text-[10px] font-extrabold text-slate-400">
+              ${DIAS_CORTO.map((n, idx) => `<div class="${idx >= 5 ? 'text-[#C41230]' : ''}">${n}</div>`).join('')}
+            </div>
+            <div class="grid grid-cols-7 gap-1 mt-1">${gridHtml}</div>
+            <div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+              <div class="flex items-center gap-2 text-slate-600">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-slate-200 inline-block"></span>Fin de semana</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-200 border border-amber-400 inline-block"></span>Feriado</span>
+              </div>
+              <button type="button" data-cal-iso="${hoyIso}" ${minIso && hoyIso < minIso ? 'disabled' : ''} class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 disabled:opacity-40">Hoy</button>
+            </div>
+            ${feriadosHtml}
+            <div class="mt-1.5 text-[10px] flex items-center justify-between">${reglaTexto}</div>
+          `;
+
+          pop.querySelectorAll('[data-cal-nav]').forEach(btn => {
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const delta = Number(btn.dataset.calNav);
+              viewMonth += delta;
+              if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
+              if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
+              renderPopover();
+            });
+          });
+          pop.querySelectorAll('button[data-cal-iso]').forEach(btn => {
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              if (btn.disabled || !activeInput) return;
+              activeInput.value = btn.dataset.calIso;
+              activeInput.dispatchEvent(new Event('input', { bubbles: true }));
+              activeInput.dispatchEvent(new Event('change', { bubbles: true }));
+              const form = activeInput.closest('form');
+              if (form) form.dataset.sgrDirty = '1';
+              pop.classList.add('hidden');
+              activeInput = null;
+            });
+          });
+        }
+
+        function openForInput(input) {
+          const pop = ensurePopover(input.closest('dialog') || document.body);
+          activeInput = input;
+          const seed = parseIso(input.value) || parseIso(input.getAttribute('min')) || new Date();
+          viewYear = seed.getFullYear();
+          viewMonth = seed.getMonth();
+          renderPopover();
+          pop.classList.remove('hidden');
+
+          const rect = input.getBoundingClientRect();
+          const popW = 288;
+          const popH = pop.offsetHeight || 340;
+          let left = rect.left;
+          if (left + popW > window.innerWidth - 12) left = window.innerWidth - popW - 12;
+          if (left < 12) left = 12;
+          let top = rect.bottom + 6;
+          if (top + popH > window.innerHeight - 12 && rect.top - popH - 6 > 8) {
+            top = rect.top - popH - 6;
+          }
+          pop.style.left = `${left}px`;
+          pop.style.top = `${top}px`;
+        }
+
+        function initInputs(root = document) {
+          root.querySelectorAll('input[type="date"]').forEach((inp) => {
+            if (inp.dataset.sgrCalAttached === '1') return;
+            inp.dataset.sgrCalAttached = '1';
+            const parent = inp.parentElement;
+            if (!parent) return;
+
+            inp.classList.add('sgr-date-picker');
+            inp.removeAttribute('onclick');
+
+            const outer = document.createElement('div');
+            outer.className = 'w-full';
+            const wrap = document.createElement('div');
+            wrap.className = 'relative flex items-center w-full';
+            parent.insertBefore(outer, inp);
+            outer.appendChild(wrap);
+            wrap.appendChild(inp);
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sgr-cal-trigger absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-500 hover:text-[#C41230] hover:bg-red-50 transition-colors cursor-pointer';
+            btn.title = 'Abrir calendario con feriados nacionales, fines de semana y trimestre';
+            btn.setAttribute('aria-label', 'Abrir calendario con feriados y fines de semana');
+            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>';
+
+            const abrirDesdeCampo = (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (ev.type === 'click' && popoverEl && !popoverEl.classList.contains('hidden') && activeInput === inp && ev.target.closest('.sgr-cal-trigger')) {
+                popoverEl.classList.add('hidden');
+                activeInput = null;
+              } else {
+                openForInput(inp);
+              }
+            };
+            btn.addEventListener('click', abrirDesdeCampo);
+            inp.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              openForInput(inp);
+            });
+            inp.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              openForInput(inp);
+            });
+            inp.addEventListener('keydown', (ev) => {
+              if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowDown') {
+                ev.preventDefault();
+                openForInput(inp);
+              }
+            });
+            inp._sgrTriggerBtn = btn;
+            wrap.appendChild(btn);
+
+            // Actualizar etiqueta informativa cuando cambia la fecha (si es fin de semana/feriado/trimestre)
+            const badge = document.createElement('div');
+            badge.className = 'text-[10px] font-semibold mt-1 hidden';
+            wrap.insertAdjacentElement('afterend', badge);
+
+            const updateDateNote = () => {
+              if (!inp.value) {
+                badge.classList.add('hidden');
+                badge.textContent = '';
+                return;
+              }
+              const q = getTrimestre(inp.value).label;
+              const fer = getFeriado(inp.value);
+              const fnd = esFinde(inp.value);
+              if (fer) {
+                badge.className = 'text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-0.5 mt-1 inline-flex items-center gap-1';
+                badge.textContent = `Feriado: ${fer} · ${q}`;
+              } else if (fnd) {
+                badge.className = 'text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 rounded-lg px-2 py-0.5 mt-1 inline-flex items-center gap-1';
+                badge.textContent = `Fin de semana · ${q}`;
+              } else {
+                badge.className = 'text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-0.5 mt-1 inline-flex items-center gap-1';
+                badge.textContent = `Día hábil · ${q}`;
+              }
+            };
+            inp.addEventListener('change', updateDateNote);
+            updateDateNote();
+          });
+        }
+
+        return {
+          getFeriadosAnio,
+          getFeriado,
+          esFinde,
+          esDiaHabil,
+          contarDiasHabiles,
+          getTrimestre,
+          openForInput,
+          initInputs,
+          MESES,
+        };
+      })();
+
+      window.SGR_CALENDAR.initInputs(document);
+      if (window.MutationObserver && document.body) {
+        new MutationObserver((muts) => {
+          for (const mut of muts) {
+            for (const node of mut.addedNodes) {
+              if (node && node.nodeType === 1) {
+                if (node.matches && node.matches('input[type="date"]')) {
+                  window.SGR_CALENDAR.initInputs(node.parentElement || document);
+                } else if (node.querySelectorAll && node.querySelector('input[type="date"]')) {
+                  window.SGR_CALENDAR.initInputs(node);
+                }
+              }
+            }
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+      }
     });
   </script>
   {% block extra_js %}{% endblock %}

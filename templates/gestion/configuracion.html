@@ -5,19 +5,24 @@
 {% block content %}
 <div class="space-y-6">
   <!-- Header de Módulo -->
-  <div class="bg-white p-6 rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-    <div>
-      <h2 class="font-display text-xl font-extrabold text-[#8B1D19]">Módulo: Configuración y Metas Institucionales</h2>
-      <p class="text-xs text-slate-500 mt-1">Catálogo de actividades, ítems de medición y metas ponderadas.</p>
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
+      <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <span>Gestión Municipal</span>
+        <span class="text-slate-300">/</span>
+        <span class="text-[#C41230]">Configuración y Metas</span>
+      </div>
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Configuración y Metas Institucionales</h1>
+      <p class="text-xs text-slate-500 max-w-xl">Catálogo de actividades, ítems de medición y metas ponderadas.</p>
     </div>
-    <button onclick="document.getElementById('modal-meta').showModal()" class="px-5 py-2.5 rounded-2xl text-xs font-extrabold bg-[#C41230] text-white hover:bg-[#8B1D19] shadow-md transition-all flex items-center gap-2 cursor-pointer">
+    <button onclick="document.getElementById('modal-meta').showModal()" class="px-5 py-2.5 rounded-full text-xs font-extrabold bg-[#C41230] text-white hover:bg-[#8B1D19] active:bg-[#700F17] shadow-md transition-all flex items-center gap-2 cursor-pointer shrink-0">
       <i data-lucide="plus-circle" class="w-4 h-4"></i>
       <span>+ Nueva Meta</span>
     </button>
   </div>
 
   <!-- Modal Nueva Meta -->
-  <dialog id="modal-meta" class="rounded-3xl p-6 max-w-md w-full bg-white shadow-2xl backdrop:bg-slate-900/40 border border-red-100">
+  <dialog id="modal-meta" class="rounded-3xl p-6 sm:p-7 max-w-5xl max-h-[92vh] overflow-y-auto w-full bg-white shadow-2xl backdrop:bg-slate-900/40 border border-red-100">
     <div class="flex justify-between items-center pb-4 border-b border-slate-100 mb-4">
       <h3 class="font-display font-extrabold text-base text-[#8B1D19] flex items-center gap-2">
         <i data-lucide="sliders" class="w-5 h-5 text-[#C41230]"></i> Configurar Nueva Meta
@@ -80,35 +85,43 @@
     </form>
   </dialog>
 
-  <form method="GET" action="{% url 'gestion_configuracion' %}" class="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap items-center gap-3">
-    <input type="search" name="q" value="{{ q }}" placeholder="Buscar ítem, período o funcionario..."
-           class="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-    {% include "gestion/includes/ordering_control.html" %}
-  </form>
-
-  <!-- Tabla de Metas -->
-  <div class="bg-white rounded-3xl border border-[rgba(196,18,48,0.18)] shadow-sm overflow-hidden">
-    <div class="p-4 border-b border-red-100 bg-red-50/40 flex items-center justify-between">
-      <h3 class="font-extrabold text-xs uppercase tracking-widest text-[#8B1D19]">Configuración de Metas Activas</h3>
+  <!-- Configuración de Metas Activas (Unificado) -->
+  <div class="space-y-4">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-900">Configuración de Metas Activas</h2>
+        <p class="text-xs text-slate-500 font-medium">Asignación de metas, ponderaciones y cumplimiento por funcionario</p>
+      </div>
     </div>
-    <div class="overflow-x-auto">
-      <table class="w-full text-left text-xs text-slate-600">
-        <thead class="bg-slate-50 text-slate-700 font-extrabold border-b border-slate-200 uppercase tracking-wider">
-          <tr>
-            <th class="p-4">Ítem Medición</th>
-            <th class="p-4">Período</th>
-            <th class="p-4">Funcionario Asignado</th>
-            <th class="p-4">Objetivo</th>
-            <th class="p-4">Ponderación</th>
-            <th class="p-4">% Cumplimiento</th>
-            <th class="p-4">Ponderado</th>
-            <th class="p-4">Semáforo</th>
-            <th class="p-4 text-center">Acciones (CRUD)</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          {% for meta in metas %}
-          <tr class="hover:bg-red-50/30 transition-colors">
+
+    <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+      <form method="GET" action="{% url 'gestion_configuracion' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscar ítem, período o funcionario..."
+               class="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+        {% include "gestion/includes/ordering_control.html" %}
+      </form>
+    </div>
+
+    <!-- Tabla de Metas -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-700">
+          <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
+            <tr>
+              <th class="py-2.5 px-3">Ítem Medición</th>
+              <th class="py-2.5 px-3">Período</th>
+              <th class="py-2.5 px-3">Funcionario Asignado</th>
+              <th class="py-2.5 px-3">Objetivo</th>
+              <th class="py-2.5 px-3">Ponderación</th>
+              <th class="py-2.5 px-3">% Cumplimiento</th>
+              <th class="py-2.5 px-3">Ponderado</th>
+              <th class="py-2.5 px-3">Semáforo</th>
+              <th class="py-2.5 px-3 text-center">Acciones</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 font-medium">
+            {% for meta in metas %}
+            <tr class="group hover:bg-slate-50/70 transition-colors">
             <td class="p-4 font-bold text-slate-900">{{ meta.item }}</td>
             <td class="p-4">{{ meta.periodo }}</td>
             <td class="p-4">
@@ -148,7 +161,7 @@
               </div>
 
               <!-- Modal Editar Meta -->
-              <dialog id="modal-edit-meta-{{ meta.id }}" class="rounded-3xl p-6 max-w-md w-full text-left bg-white shadow-2xl backdrop:bg-slate-900/40 border border-amber-100">
+              <dialog id="modal-edit-meta-{{ meta.id }}" class="rounded-3xl p-6 sm:p-7 max-w-5xl max-h-[92vh] overflow-y-auto w-full text-left bg-white shadow-2xl backdrop:bg-slate-900/40 border border-amber-100">
                 <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
                   <h3 class="font-display font-extrabold text-sm text-amber-800 flex items-center gap-2">
                     <i data-lucide="edit" class="w-4 h-4 text-amber-600"></i> Editar Meta
@@ -212,5 +225,6 @@
     {% endif %}
   </nav>
   {% endif %}
+  </div>
 </div>
 {% endblock %}

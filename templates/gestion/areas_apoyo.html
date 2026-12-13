@@ -3,81 +3,97 @@
 {% block title %}Áreas y Cuadrillas de Apoyo — Sistema Municipal La Serena{% endblock %}
 
 {% block content %}
-<div class="space-y-5">
+<div class="space-y-6">
 
   <!-- Migas de pan y Encabezado -->
-  <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-    <div>
-      <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Gestión municipal / Áreas y Cuadrillas de Apoyo</p>
-      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Áreas, Personas y Cuadrillas de Apoyo</h1>
-      <p class="text-xs text-slate-500 mt-0.5">Lista maestra reutilizable en Atenciones Ciudadanas y Tubo de Compromiso.</p>
-    </div>
-    <button onclick="document.getElementById('modal-crear').classList.remove('hidden')"
-            class="px-4 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-2">
-      <i data-lucide="plus" class="w-4 h-4"></i>
-      <span>Nuevo registro</span>
-    </button>
-  </div>
-
-  <!-- Barra de Búsqueda, Filtros, Orden y Excel -->
-  <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-    <form method="GET" action="{% url 'gestion_areas_apoyo' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-      <div class="relative flex-1">
-        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-          <i data-lucide="search" class="w-4 h-4"></i>
-        </div>
-        <input type="text" name="q" value="{{ q }}" placeholder="Buscar por código, nombre, tipo o descripción..."
-               class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C41230]" />
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
+      <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <span>Gestión Municipal</span>
+        <span class="text-slate-300">/</span>
+        <span class="text-[#C41230]">Áreas y Cuadrillas de Apoyo</span>
       </div>
-
-      <select name="tipo" onchange="this.form.submit()"
-              class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
-        <option value="">Tipo: Todos</option>
-        {% for val, lbl in tipo_choices %}
-          <option value="{{ val }}" {% if filtro_tipo == val %}selected{% endif %}>{{ lbl }}</option>
-        {% endfor %}
-      </select>
-
-      <select name="estado" onchange="this.form.submit()"
-              class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
-        <option value="">Filtrar estado: Todos</option>
-        <option value="Activo" {% if filtro_estado == 'Activo' %}selected{% endif %}>Activo</option>
-        <option value="Inactivo" {% if filtro_estado == 'Inactivo' %}selected{% endif %}>Inactivo</option>
-      </select>
-      {% include "gestion/includes/ordering_control.html" %}
-    </form>
-
-    <a href="?q={{ q }}&tipo={{ filtro_tipo }}&estado={{ filtro_estado }}&orden={{ orden }}&export=excel"
-       class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
-      <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
-      <span>Exportar a Excel</span>
-    </a>
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Áreas, Personas y Cuadrillas de Apoyo</h1>
+      <p class="text-xs text-slate-500 max-w-xl">Lista maestra reutilizable en Atenciones Ciudadanas y Tubo de Compromiso.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0">
+      <button onclick="document.getElementById('modal-crear').classList.remove('hidden')"
+              class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2 shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>Nuevo registro</span>
+      </button>
+    </div>
   </div>
 
-  <!-- Tabla de Áreas / Cuadrillas / Personas de Apoyo -->
-  <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-    <div class="overflow-x-auto">
-      <table class="w-full text-left text-xs text-slate-700">
-        <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
-          <tr>
-            <th class="py-3 px-6">Código</th>
-            <th class="py-3 px-6">Nombre</th>
-            <th class="py-3 px-6">Tipo</th>
-            <th class="py-3 px-6">Descripción / Detalle</th>
-            <th class="py-3 px-6">Estado</th>
-            <th class="py-3 px-6 text-center">Acciones</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100 font-medium">
-          {% for a in areas %}
-          <tr class="hover:bg-slate-50/70 transition-colors">
-            <td class="py-3.5 px-6 font-mono font-bold text-slate-900">{{ a.get_codigo }}</td>
+  <!-- Listado de Áreas, Personas y Cuadrillas de Apoyo (Unificado) -->
+  <div class="space-y-4">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-900">Catálogo de áreas y cuadrillas de apoyo</h2>
+        <p class="text-xs text-slate-500 font-medium">Equipos operativos disponibles para asignación en atenciones y tubo</p>
+      </div>
+      <a href="?q={{ q }}&tipo={{ filtro_tipo }}&estado={{ filtro_estado }}&orden={{ orden }}&export=excel"
+         class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
+        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+        <span>Exportar a Excel</span>
+      </a>
+    </div>
+
+    <!-- Barra de Búsqueda y Filtros -->
+    <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+      <form method="GET" action="{% url 'gestion_areas_apoyo' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
+        <div class="relative flex-1 min-w-[240px]">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </div>
+          <input type="text" name="q" value="{{ q }}" placeholder="Buscar por código, nombre, tipo, teléfono o descripción..."
+                 class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C41230]" />
+        </div>
+
+        <select name="tipo" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
+          <option value="">Tipo: Todos</option>
+          {% for val, lbl in tipo_choices %}
+            <option value="{{ val }}" {% if filtro_tipo == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+
+        <select name="estado" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
+          <option value="">Filtrar estado: Todos</option>
+          <option value="Activo" {% if filtro_estado == 'Activo' %}selected{% endif %}>Activo</option>
+          <option value="Inactivo" {% if filtro_estado == 'Inactivo' %}selected{% endif %}>Inactivo</option>
+        </select>
+        {% include "gestion/includes/ordering_control.html" %}
+      </form>
+    </div>
+
+    <!-- Tabla de Áreas / Cuadrillas / Personas de Apoyo -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-700">
+          <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
+            <tr>
+              <th class="py-2.5 px-4">Código</th>
+              <th class="py-2.5 px-4">Nombre</th>
+              <th class="py-2.5 px-4">Tipo</th>
+              <th class="py-2.5 px-4">Teléfono</th>
+              <th class="py-2.5 px-4">Descripción / Detalle</th>
+              <th class="py-2.5 px-4">Estado</th>
+              <th class="py-2.5 px-4 text-center">Acciones</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 font-medium">
+            {% for a in areas %}
+            <tr class="group hover:bg-slate-50/70 transition-colors">
+            <td class="py-3.5 px-6 font-mono font-extrabold text-[#C41230] whitespace-nowrap">{{ a.get_codigo }}</td>
             <td class="py-3.5 px-6 font-bold text-slate-900">{{ a.nombre }}</td>
             <td class="py-3.5 px-6">
               <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
                 {{ a.tipo }}
               </span>
             </td>
+            <td class="py-3.5 px-6 font-mono text-slate-700 whitespace-nowrap">{{ a.telefono|default:"—" }}</td>
             <td class="py-3.5 px-6 text-slate-600">{{ a.descripcion|default:"Sin descripción" }}</td>
             <td class="py-3.5 px-6">
               {% if a.estado == 'Activo' %}
@@ -93,13 +109,13 @@
             <td class="py-3.5 px-6 text-center">
               <div class="flex items-center justify-center gap-1.5">
                 <button type="button"
-                        onclick="verDetalle('{{ a.get_codigo|escapejs }}', '{{ a.nombre|escapejs }}', '{{ a.tipo|escapejs }}', '{{ a.descripcion|default:''|escapejs }}', '{{ a.estado|escapejs }}')"
+                        onclick="verDetalle('{{ a.get_codigo|escapejs }}', '{{ a.nombre|escapejs }}', '{{ a.tipo|escapejs }}', '{{ a.telefono|default:''|escapejs }}', '{{ a.descripcion|default:''|escapejs }}', '{{ a.estado|escapejs }}')"
                         title="Ver detalle"
                         class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-all">
                   <i data-lucide="eye" class="w-4 h-4"></i>
                 </button>
                 <button type="button"
-                        onclick="editarRegistro('{{ a.id }}', '{{ a.get_codigo|escapejs }}', '{{ a.nombre|escapejs }}', '{{ a.tipo|escapejs }}', '{{ a.descripcion|default:''|escapejs }}', '{{ a.estado|escapejs }}')"
+                        onclick="editarRegistro('{{ a.id }}', '{{ a.get_codigo|escapejs }}', '{{ a.nombre|escapejs }}', '{{ a.tipo|escapejs }}', '{{ a.telefono|default:''|escapejs }}', '{{ a.descripcion|default:''|escapejs }}', '{{ a.estado|escapejs }}')"
                         title="Editar registro"
                         class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-all">
                   <i data-lucide="edit-3" class="w-4 h-4"></i>
@@ -115,7 +131,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="6" class="py-8 text-center text-slate-400 font-medium">
+            <td colspan="7" class="py-8 text-center text-slate-400 font-medium">
               No se encontraron áreas, personas o cuadrillas de apoyo para la búsqueda o filtro aplicado.
             </td>
           </tr>
@@ -125,13 +141,14 @@
     </div>
 
     {% include "gestion/includes/paginator.html" %}
+    </div>
   </div>
 
 </div>
 
 <!-- Modal Ver Detalle -->
 <div id="modal-ver" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-md space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Detalle de Área / Cuadrilla de Apoyo</h3>
       <button onclick="document.getElementById('modal-ver').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
@@ -140,6 +157,7 @@
       <div><span class="font-bold text-slate-500">Código:</span> <span id="ver-codigo" class="font-mono font-bold text-slate-900"></span></div>
       <div><span class="font-bold text-slate-500">Nombre:</span> <span id="ver-nombre" class="font-bold text-slate-900"></span></div>
       <div><span class="font-bold text-slate-500">Tipo:</span> <span id="ver-tipo" class="font-bold text-slate-800"></span></div>
+      <div><span class="font-bold text-slate-500">Teléfono:</span> <span id="ver-telefono" class="font-mono font-semibold text-slate-800"></span></div>
       <div><span class="font-bold text-slate-500">Descripción:</span> <p id="ver-desc" class="text-slate-700 mt-1"></p></div>
       <div><span class="font-bold text-slate-500">Estado:</span> <span id="ver-estado" class="font-bold"></span></div>
     </div>
@@ -152,7 +170,7 @@
 
 <!-- Modal Crear -->
 <div id="modal-crear" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-md space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Nueva Área, Persona o Cuadrilla</h3>
       <button onclick="document.getElementById('modal-crear').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
@@ -173,8 +191,14 @@
         </select>
       </div>
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Descripción / Contacto</label>
-        <textarea name="descripcion" rows="3" maxlength="1000" placeholder="Observaciones, especialidad o teléfono de coordinación"
+        <label class="block text-xs font-bold text-slate-700 mb-1">Teléfono</label>
+        <input type="text" name="telefono" maxlength="16" placeholder="+56 9 1234 5678 o +56 51 220 1234"
+               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+        <div class="tel-feedback"></div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Descripción</label>
+        <textarea name="descripcion" rows="3" maxlength="1000" placeholder="Observaciones o especialidad"
                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
       </div>
       <div>
@@ -196,7 +220,7 @@
 
 <!-- Modal Editar -->
 <div id="modal-editar" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 w-full max-w-md space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Editar Área / Cuadrilla de Apoyo</h3>
       <button onclick="document.getElementById('modal-editar').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
@@ -222,7 +246,13 @@
         </select>
       </div>
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Descripción / Contacto</label>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Teléfono</label>
+        <input type="text" id="edit-telefono" name="telefono" maxlength="16" placeholder="+56 9 1234 5678 o +56 51 220 1234"
+               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+        <div class="tel-feedback"></div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Descripción</label>
         <textarea id="edit-desc" name="descripcion" rows="3" maxlength="1000"
                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
       </div>
@@ -247,20 +277,25 @@
 
 {% block extra_js %}
 <script>
-  function verDetalle(codigo, nombre, tipo, desc, estado) {
+  function verDetalle(codigo, nombre, tipo, telefono, desc, estado) {
     document.getElementById('ver-codigo').textContent = codigo;
     document.getElementById('ver-nombre').textContent = nombre;
     document.getElementById('ver-tipo').textContent = tipo;
+    document.getElementById('ver-telefono').textContent = telefono || '—';
     document.getElementById('ver-desc').textContent = desc || 'Sin descripción';
     document.getElementById('ver-estado').textContent = estado;
     document.getElementById('modal-ver').classList.remove('hidden');
   }
 
-  function editarRegistro(id, codigo, nombre, tipo, desc, estado) {
+  function editarRegistro(id, codigo, nombre, tipo, telefono, desc, estado) {
     document.getElementById('form-editar').action = `/gestion/areas-apoyo/${id}/editar/`;
     document.getElementById('edit-codigo').value = codigo;
     document.getElementById('edit-nombre').value = nombre;
     document.getElementById('edit-tipo').value = tipo || 'Área Municipal';
+    const telEl = document.getElementById('edit-telefono');
+    if (telEl) {
+      telEl.value = window.formatearTelefonoChileno ? window.formatearTelefonoChileno(telefono || '') : (telefono || '');
+    }
     document.getElementById('edit-desc').value = desc;
     document.getElementById('edit-estado').value = estado;
     document.getElementById('modal-editar').classList.remove('hidden');

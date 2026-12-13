@@ -6,8 +6,8 @@
 <div class="space-y-6">
 
   <!-- Migas de pan y Encabezado con Botón Nueva Atención -->
-  <div class="bg-white rounded-3xl p-6 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-    <div class="space-y-1">
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
       <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
         <span>Gestión Municipal</span>
         <span class="text-slate-300">/</span>
@@ -21,7 +21,7 @@
       </p>
     </div>
 
-    <div class="flex flex-wrap items-center gap-3 shrink-0">
+    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0">
       <div class="flex items-center gap-2 px-3.5 py-2 rounded-2xl {% if delegacion_activa %}bg-red-50 text-[#C41230] border border-red-200/90{% elif delegacion_seleccionada %}bg-red-50 text-[#C41230] border border-red-200/90{% else %}bg-slate-100 text-slate-700 border border-slate-200{% endif %} text-xs font-bold">
         <i data-lucide="{% if delegacion_activa or delegacion_seleccionada %}map-pin{% else %}globe{% endif %}" class="w-4 h-4"></i>
         <span>Delegación Activa: <strong>{% if delegacion_activa %}{{ delegacion_activa.nombre }}{% elif delegacion_seleccionada %}{{ delegacion_seleccionada.nombre }}{% else %}Global (Todas){% endif %}</strong></span>
@@ -31,10 +31,12 @@
       {% if not permisos.es_admin or delegacion_activa %}
       <button type="button" 
               onclick="abrirModalNuevaAtencion()" 
-              class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-bold rounded-2xl shadow-md transition-all flex items-center gap-2 shrink-0">
+              class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2 shrink-0">
         <i data-lucide="plus-circle" class="w-4 h-4"></i>
         <span>Nueva Atención</span>
       </button>
+      {% else %}
+        {% include "gestion/includes/alerta_delegacion_requerida.html" %}
       {% endif %}
       {% endif %}
     </div>
@@ -43,7 +45,7 @@
   {% if not permisos.es_consultor %}
   <!-- Modal Nueva Atención Ciudadana (Creación mediante Modal) -->
   <div id="modal-nueva-atencion" class="fixed inset-0 !mt-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] overflow-y-auto space-y-4">
+    <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <div>
           <h3 class="text-base font-extrabold text-slate-900">Ingreso de Atención Ciudadana</h3>
@@ -123,7 +125,10 @@
               <datalist id="organizaciones-list">
                 {% for o in organizaciones %}
                   <option value="{{ o.nombre }} ({{ o.tipo_organizacion }})" data-id="{{ o.id }}" data-tel="{{ o.telefono_contacto|default:'' }}"
-                          data-search="{{ o.nombre }} {{ o.rut|default:'' }} {{ o.numero_registro_pj|default:'' }} {{ o.personalidad_juridica|default:'' }} {{ o.registro_directiva_numero|default:'' }} {{ o.tipo_organizacion }} {{ o.sector__nombre|default:o.territorio|default:'' }} {{ o.representante_legal|default:'' }} {{ o.presidente_nombre|default:'' }} {{ o.tesorero_nombre|default:'' }} {{ o.secretario_nombre|default:'' }} {{ o.telefono_contacto|default:'' }}">{{ o.sector__nombre|default:o.territorio|default:'Organización Activa' }}{% if o.rut %} · RUT: {{ o.rut }}{% endif %}{% if o.numero_registro_pj or o.personalidad_juridica %} · P.J.: {{ o.numero_registro_pj|default:o.personalidad_juridica }}{% endif %}{% if o.registro_directiva_numero %} · Dir. N°: {{ o.registro_directiva_numero }}{% endif %}{% if o.representante_legal %} · {{ o.representante_legal }}{% endif %}</option>
+                          data-pres-nom="{{ o.presidente_nombre|default:'' }}" data-pres-rut="{{ o.presidente_rut|default:'' }}"
+                          data-tes-nom="{{ o.tesorero_nombre|default:'' }}" data-tes-rut="{{ o.tesorero_rut|default:'' }}"
+                          data-sec-nom="{{ o.secretario_nombre|default:'' }}" data-sec-rut="{{ o.secretario_rut|default:'' }}"
+                          data-search="{{ o.nombre }} {{ o.rut|default:'' }} {{ o.numero_registro_pj|default:'' }} {{ o.personalidad_juridica|default:'' }} {{ o.registro_directiva_numero|default:'' }} {{ o.tipo_organizacion }} {{ o.sector__nombre|default:o.territorio|default:'' }} {{ o.representante_legal|default:'' }} {{ o.presidente_nombre|default:'' }} {{ o.presidente_rut|default:'' }} {{ o.tesorero_nombre|default:'' }} {{ o.tesorero_rut|default:'' }} {{ o.secretario_nombre|default:'' }} {{ o.secretario_rut|default:'' }} {{ o.telefono_contacto|default:'' }}">{{ o.sector__nombre|default:o.territorio|default:'Organización Activa' }}{% if o.rut %} · RUT: {{ o.rut }}{% endif %}{% if o.numero_registro_pj or o.personalidad_juridica %} · P.J.: {{ o.numero_registro_pj|default:o.personalidad_juridica }}{% endif %}{% if o.registro_directiva_numero %} · Dir. N°: {{ o.registro_directiva_numero }}{% endif %}{% if o.representante_legal %} · {{ o.representante_legal }}{% endif %}</option>
                 {% endfor %}
               </datalist>
               {% if not organizaciones %}
@@ -136,6 +141,9 @@
             <div id="bloque-org-nueva" class="hidden pt-1">
               {% include 'gestion/includes/organizacion_form_fields.html' with p='nueva_org_' idp='nueva_org_' req='' incluir_delegacion_hidden=False %}
             </div>
+
+            <!-- Resultado de validación del vecino ingresado arriba contra la directiva (Presidente, Tesorero o Secretario) -->
+            <div id="org-directiva-validacion" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold"></div>
           </div>
 
           <!-- Opción 2: Registrar Nuevo Vecino (idéntico al formulario de Vecinos) -->
@@ -146,18 +154,25 @@
             </div>
             {% include 'gestion/includes/vecino_form_fields.html' with p='nuevo_vecino_' idp='nuevo_vecino_' req='' es_admin=permisos.es_admin incluir_delegacion_hidden=False %}
           </div>
+
+          <!-- Alerta dinámica de solicitudes pendientes del solicitante (RUT / nombre / organización) -->
+          <div id="alerta-solicitudes-pendientes" class="hidden rounded-2xl border border-amber-300 bg-amber-50/90 p-3 text-xs space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 font-extrabold text-amber-900">
+                <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                <span id="alerta-pendientes-titulo">El solicitante tiene solicitudes pendientes</span>
+              </div>
+              <span id="alerta-pendientes-count" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-200/80 text-amber-900">0</span>
+            </div>
+            <ul id="alerta-pendientes-lista" class="space-y-1.5 max-h-36 overflow-y-auto"></ul>
+          </div>
         </div>
 
         <!-- Delegación y Representante / Encargado -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- Delegación de Atención -->
-          <div class="space-y-1">
-            <label class="block text-xs font-bold text-slate-800">
-              Delegación de atención
-            </label>
-            <input type="text" readonly 
-                   value="{% if delegacion_activa %}{{ delegacion_activa.get_codigo }} · {{ delegacion_activa.nombre }}{% else %}Ámbito Global / Central{% endif %}" 
-                   class="w-full px-4 py-2 rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-800 focus:outline-none select-none" />
+          <div>
+            {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" delegacion=delegacion_activa fallback="Ámbito Global / Central" %}
           </div>
 
           <!-- Representante / Encargado asignado (Autocompletado con datalist como vecino) -->
@@ -192,7 +207,7 @@
                     class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 focus:ring-2 focus:ring-[#C41230] focus:border-[#C41230] focus:outline-none font-bold">
               <option value="">Seleccione un Tipo de Atención...</option>
               {% for t in tipos_activos %}
-                <option value="{{ t.id }}">{{ t.nombre }}</option>
+                <option value="{{ t.id }}" data-meta="{{ t.get_codigo }}" data-search="{{ t.get_codigo }} {{ t.nombre }}">{{ t.nombre }}</option>
               {% endfor %}
             </select>
           </div>
@@ -208,6 +223,19 @@
             </select>
             <p id="sub-helper" class="text-[10px] text-slate-400">Opciones activas según el tipo elegido</p>
           </div>
+        </div>
+
+        <div class="space-y-1">
+          <label for="item_id" class="block text-xs font-bold text-slate-800">
+            Ítem asociado <span class="text-[#C41230]">*</span>
+          </label>
+          <select id="item_id" name="item_id" required onchange="onItemAtencionChange(this, 'create')"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 focus:ring-2 focus:ring-[#C41230] focus:border-[#C41230] focus:outline-none font-bold bg-white">
+            <option value="">Seleccione un ítem...</option>
+            {% for it in items_medicion %}
+              <option value="{{ it.id }}" data-codigo="{{ it.get_codigo|upper }}" data-meta="{{ it.get_codigo }}" data-search="{{ it.get_codigo }} {{ it.nombre_item }}">{{ it.nombre_item }}</option>
+            {% endfor %}
+          </select>
         </div>
 
         <!-- Descripción de la Atención -->
@@ -239,28 +267,30 @@
             <em>Criterio Tubo de Compromiso:</em> Solo ingresan al tubo las atenciones con compromiso a futuro (requiere fecha compromiso y seguimiento). Las orientaciones inmediatas quedan únicamente en Atenciones.
           </p>
 
-          <div id="seccion-campos-tubo" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2.5 border-t border-slate-200">
-            <div class="space-y-1">
-              <label class="block text-[11px] font-bold text-slate-700">Fecha Compromiso <span class="text-[#C41230]">*</span></label>
-              <input type="date" id="fecha_compromiso" name="fecha_compromiso"
-                     class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
-            </div>
-            <div class="space-y-1">
-              <label class="block text-[11px] font-bold text-slate-700">Área / Persona / Cuadrilla Apoyo</label>
-              <select id="area_apoyo" name="area_apoyo" data-search-select="true" data-search-placeholder="Seleccionar o buscar área, persona o cuadrilla..."
-                      class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-medium bg-white">
-                <option value="">Sin área / cuadrilla asignada...</option>
-                {% for aa in areas_apoyo_catalogo %}
-                  <option value="{{ aa.nombre }}" data-meta="{{ aa.tipo }}" data-search="{{ aa.nombre }} {{ aa.tipo }} {{ aa.codigo|default:'' }}">{{ aa.nombre }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="space-y-1">
-              <label class="block text-[11px] font-bold text-slate-700">Origen Solicitud</label>
-              <select id="origen" name="origen" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-medium bg-white">
-                <option value="EXT">Externo (EXT - Vecino / JJVV)</option>
-                <option value="INT">Interno (INT - Municipal)</option>
-              </select>
+          <div id="seccion-campos-tubo" class="hidden pt-2.5 border-t border-slate-200">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="space-y-1">
+                <label class="block text-[11px] font-bold text-slate-700">Fecha Compromiso <span class="text-[#C41230]">*</span></label>
+                <input type="date" id="fecha_compromiso" name="fecha_compromiso" min="{{ hoy_iso }}"
+                       class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+              </div>
+              <div class="space-y-1">
+                <label class="block text-[11px] font-bold text-slate-700">Área / Persona / Cuadrilla Apoyo</label>
+                <select id="area_apoyo" name="area_apoyo" data-search-select="true" data-search-placeholder="Seleccionar o buscar área, persona o cuadrilla..."
+                        class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-medium bg-white">
+                  <option value="">Sin área / cuadrilla asignada...</option>
+                  {% for aa in areas_apoyo_catalogo %}
+                    <option value="{{ aa.nombre }}" data-meta="{{ aa.tipo }}" data-search="{{ aa.nombre }} {{ aa.tipo }} {{ aa.codigo|default:'' }}">{{ aa.nombre }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label class="block text-[11px] font-bold text-slate-700">Origen Solicitud</label>
+                <select id="origen" name="origen" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-medium bg-white">
+                  <option value="EXT">Externo (EXT - Vecino / JJVV)</option>
+                  <option value="INT">Interno (INT - Municipal)</option>
+                </select>
+              </div>
             </div>
           </div>
         </div>
@@ -295,7 +325,7 @@
         <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div class="text-[11px] text-slate-500 font-medium flex items-center gap-1.5">
             <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
-            <span>Creado por: <strong class="text-slate-800">{{ usuario_nombre_corto|default:request.user.username }}</strong>{% if not permisos.es_cliente %} <span class="text-slate-400 font-semibold">({% if funcionario_actual and funcionario_actual.cargo %}{{ funcionario_actual.cargo.nombre_cargo }}{% else %}{{ user_rol_name }}{% endif %})</span>{% endif %}</span>
+            <span>Creado por: <strong class="text-slate-800">{{ usuario_nombre_corto|default:request.user.username }}</strong>{% if not permisos.es_cliente %} <span class="text-slate-400 font-semibold">({{ user_rol_name }})</span>{% endif %}</span>
           </div>
 
           <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
@@ -318,9 +348,9 @@
 
 
   <!-- Métricas de Estado de Solicitudes Ciudadanas -->
-  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+  <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
     <!-- Total Atenciones -->
-    <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
+    <a href="?q={{ q }}&tipo={{ filtro_tipo }}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
        class="bg-white rounded-2xl p-4 border {% if not filtro_estado %}border-[#C41230] ring-2 ring-red-100{% else %}border-slate-200/80 hover:border-red-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total</span>
@@ -338,11 +368,11 @@
       </div>
     </a>
 
-    <!-- Registradas -->
-    <a href="?q={{ q }}&tipo={{ filtro_tipo }}&estado=Registrada{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
+    <!-- Ingresados -->
+    <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if filtro_estado != 'Registrada' %}&estado=Registrada{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
        class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Registrada' %}border-blue-500 ring-2 ring-blue-100{% else %}border-slate-200/80 hover:border-blue-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Registradas</span>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Ingresados</span>
         <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform">
           <i data-lucide="inbox" class="w-4 h-4"></i>
         </div>
@@ -353,15 +383,34 @@
       </div>
       <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-blue-600">
         <span class="w-2 h-2 rounded-full bg-blue-500"></span>
-        <span>Ingresadas recientemente</span>
+        <span>Otro período / trimestre</span>
+      </div>
+    </a>
+
+    <!-- Pendientes -->
+    <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if filtro_estado != 'Pendiente' %}&estado=Pendiente{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
+       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Pendiente' %}border-orange-500 ring-2 ring-orange-100{% else %}border-slate-200/80 hover:border-orange-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Pendientes</span>
+        <div class="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="hourglass" class="w-4 h-4"></i>
+        </div>
+      </div>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_pendientes }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">solicitudes</span>
+      </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-orange-600">
+        <span class="w-2 h-2 rounded-full bg-orange-500"></span>
+        <span>Por atender / período actual</span>
       </div>
     </a>
 
     <!-- En proceso -->
-    <a href="?q={{ q }}&tipo={{ filtro_tipo }}&estado=En+proceso{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
+    <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if filtro_estado != 'En proceso' %}&estado=En+proceso{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
        class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'En proceso' %}border-amber-500 ring-2 ring-amber-100{% else %}border-slate-200/80 hover:border-amber-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">En proceso</span>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">En Proceso</span>
         <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-110 transition-transform">
           <i data-lucide="clock" class="w-4 h-4"></i>
         </div>
@@ -376,11 +425,30 @@
       </div>
     </a>
 
-    <!-- Resueltas -->
-    <a href="?q={{ q }}&tipo={{ filtro_tipo }}&estado=Resuelta{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
+    <!-- Vencidas -->
+    <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if filtro_estado != 'Vencida' %}&estado=Vencida{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
+       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Vencida' %}border-rose-600 ring-2 ring-rose-100{% else %}border-slate-200/80 hover:border-rose-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Vencidas</span>
+        <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="alert-octagon" class="w-4 h-4"></i>
+        </div>
+      </div>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-rose-700">{{ total_vencidas }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">solicitudes</span>
+      </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-rose-700">
+        <span class="w-2 h-2 rounded-full bg-rose-600"></span>
+        <span>Plazo o trimestre superado</span>
+      </div>
+    </a>
+
+    <!-- Realizados -->
+    <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if filtro_estado != 'Resuelta' %}&estado=Resuelta{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
        class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Resuelta' %}border-emerald-500 ring-2 ring-emerald-100{% else %}border-slate-200/80 hover:border-emerald-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Resueltas</span>
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Realizados</span>
         <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
           <i data-lucide="check-circle-2" class="w-4 h-4"></i>
         </div>
@@ -391,16 +459,16 @@
       </div>
       <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600">
         <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-        <span>Completadas con éxito</span>
+        <span>Evidencia aprobada</span>
       </div>
     </a>
 
     <!-- Canceladas -->
-    <a href="?q={{ q }}&tipo={{ filtro_tipo }}&estado=Cancelada{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
-       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Cancelada' %}border-red-500 ring-2 ring-red-100{% else %}border-slate-200/80 hover:border-red-300{% endif %} shadow-sm transition-all hover:shadow group block">
+    <a href="?q={{ q }}&tipo={{ filtro_tipo }}{% if filtro_estado != 'Cancelada' %}&estado=Cancelada{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}" 
+       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Cancelada' %}border-slate-500 ring-2 ring-slate-200{% else %}border-slate-200/80 hover:border-slate-300{% endif %} shadow-sm transition-all hover:shadow group block">
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Canceladas</span>
-        <div class="w-8 h-8 rounded-xl bg-red-50 text-red-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+        <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center group-hover:scale-110 transition-transform">
           <i data-lucide="x-circle" class="w-4 h-4"></i>
         </div>
       </div>
@@ -408,31 +476,100 @@
         <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_canceladas }}</span>
         <span class="text-[10px] text-slate-400 font-semibold">solicitudes</span>
       </div>
-      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-red-600">
-        <span class="w-2 h-2 rounded-full bg-red-500"></span>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+        <span class="w-2 h-2 rounded-full bg-slate-500"></span>
         <span>Requerimientos descartados</span>
       </div>
     </a>
   </div>
 
-  <!-- Historial de Atenciones Registradas Recientemente -->
-  <div class="space-y-4 pt-4 border-t border-slate-200">
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-extrabold text-slate-900">Historial de atenciones registradas</h2>
-        <p class="text-xs text-slate-500 font-medium">Consulta y seguimiento de casos ingresados en el sistema</p>
-      </div>
-      <a href="?q={{ q }}&tipo={{ filtro_tipo }}&estado={{ filtro_estado }}&orden={{ orden }}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&export=excel"
-         class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center gap-2 shadow-sm shrink-0">
-        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
-        <span>Exportar a Excel</span>
+  <!-- Pestañas y Contenido de Atenciones -->
+  <div class="space-y-4 pt-2 border-t border-slate-200">
+    {% if puede_ver_colaboradores %}
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200">
+      <a href="?tab=requerimientos&vista={{ vista }}&q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&estado={{ filtro_estado|urlencode }}&periodo={{ filtro_periodo|urlencode }}&orden={{ orden|urlencode }}{% if filtro_responsable %}&responsable={{ filtro_responsable|urlencode }}{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
+         class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'requerimientos' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+        <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+        <span>Atenciones Registradas</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'requerimientos' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
+          {{ total_registros }}
+        </span>
+      </a>
+
+      <a href="?tab=colaboradores&vista={{ vista }}{% if q_colab %}&q_colab={{ q_colab|urlencode }}{% endif %}{% if filtro_cumplimiento %}&cumplimiento={{ filtro_cumplimiento|urlencode }}{% endif %}{% if orden_colab %}&orden_colab={{ orden_colab|urlencode }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if permisos.es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+         class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'colaboradores' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+        <i data-lucide="users" class="w-4 h-4"></i>
+        <span>Resumen por Colaborador</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'colaboradores' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
+          {{ colaboradores_total_count }}
+        </span>
       </a>
     </div>
+    {% endif %}
+
+    {% if tab == 'requerimientos' %}
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-900">
+          Historial de atenciones registradas {% if vista == 'canvas' %}(Vista Canvas){% endif %}
+        </h2>
+        <p class="text-xs text-slate-500 font-medium">Consulta y seguimiento de casos ingresados en el sistema</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200" role="group" aria-label="Cambiar vista de Atenciones">
+          <a href="?tab=requerimientos&vista=tabla&q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&estado={{ filtro_estado|urlencode }}&evidencia={{ filtro_evidencia|urlencode }}&periodo={{ filtro_periodo|urlencode }}&orden={{ orden|urlencode }}{% if filtro_responsable %}&responsable={{ filtro_responsable|urlencode }}{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
+             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all {% if vista == 'tabla' %}bg-white text-[#C41230] shadow-sm border border-slate-200/80{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+            <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
+            <span>Tabla</span>
+          </a>
+          <a href="?tab=requerimientos&vista=canvas&q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&estado={{ filtro_estado|urlencode }}&evidencia={{ filtro_evidencia|urlencode }}&periodo={{ filtro_periodo|urlencode }}&orden={{ orden|urlencode }}{% if filtro_responsable %}&responsable={{ filtro_responsable|urlencode }}{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}"
+             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all {% if vista == 'canvas' %}bg-white text-[#C41230] shadow-sm border border-slate-200/80{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+            <i data-lucide="columns-3" class="w-3.5 h-3.5"></i>
+            <span>Canvas</span>
+          </a>
+        </div>
+        {% if permisos.puede_importar_excel %}
+          {% include "gestion/includes/btn_importar_excel.html" %}
+        {% endif %}
+        <a href="?q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&estado={{ filtro_estado|urlencode }}&evidencia={{ filtro_evidencia|urlencode }}&periodo={{ filtro_periodo|urlencode }}&orden={{ orden|urlencode }}{% if filtro_responsable %}&responsable={{ filtro_responsable|urlencode }}{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&export=excel"
+           class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center gap-2 shadow-sm shrink-0">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+          <span>Exportar a Excel</span>
+        </a>
+      </div>
+    </div>
+
+    {% if aviso_modulo_atenciones and aviso_modulo_atenciones.total_atenciones > 0 %}
+    <div class="rounded-2xl border border-amber-300 bg-amber-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="text-xs text-amber-950 space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-200/80 text-amber-950">
+            <i data-lucide="clock-alert" class="w-3 h-3"></i>
+            <span>Atenciones por vencer: {{ aviso_modulo_atenciones.total_atenciones }}</span>
+          </span>
+          {% if aviso_modulo_atenciones.total_tubo > 0 %}
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-100 text-[#8B1D19] border border-red-200">
+            En Tubo por vencer: {{ aviso_modulo_atenciones.total_tubo }}
+          </span>
+          {% endif %}
+          <span class="text-[11px] font-bold text-slate-700">· Aparecen primero en la lista</span>
+        </div>
+        <p>{{ aviso_modulo_atenciones.mensaje_atenciones }}</p>
+      </div>
+      <button type="button" onclick="abrirModalAvisoPorVencer()"
+              class="px-3 py-1.5 rounded-xl bg-amber-900 hover:bg-slate-900 text-white text-[11px] font-extrabold shrink-0 cursor-pointer">
+        Ver contactos ({{ aviso_modulo_atenciones.total_general }})
+      </button>
+    </div>
+    {% endif %}
 
     <!-- Barra de búsqueda y filtro -->
     <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-      <form method="GET" action="{% url 'gestion_atenciones' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-        <div class="relative flex-1">
+      <form method="GET" action="{% url 'gestion_atenciones' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
+        <input type="hidden" name="tab" value="requerimientos" />
+        <input type="hidden" name="vista" value="{{ vista }}" />
+        {% if filtro_responsable %}<input type="hidden" name="responsable" value="{{ filtro_responsable }}" />{% endif %}
+        <div class="relative flex-1 min-w-[240px]">
           <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
             <i data-lucide="search" class="w-4 h-4"></i>
           </div>
@@ -445,8 +582,8 @@
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
           <option value="">Filtrar Delegación: Todas</option>
           {% for d in todas_delegaciones %}
-            <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
-              {{ d.get_codigo }} — {{ d.nombre }}
+            <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}{% if d.comuna %} · {{ d.comuna }}{% endif %}" data-search="{{ d.get_codigo }} {{ d.nombre }} {{ d.comuna|default:'' }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
+              {{ d.nombre }}
             </option>
           {% endfor %}
         </select>
@@ -456,21 +593,106 @@
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
           <option value="">Filtrar Tipo: Todos</option>
           {% for t in tipos_activos %}
-            <option value="{{ t.nombre }}" {% if filtro_tipo == t.nombre %}selected{% endif %}>{{ t.nombre }}</option>
+            <option value="{{ t.nombre }}" data-meta="{{ t.get_codigo }}" data-search="{{ t.get_codigo }} {{ t.nombre }}" {% if filtro_tipo == t.nombre %}selected{% endif %}>{{ t.nombre }}</option>
           {% endfor %}
         </select>
         <select name="estado" onchange="this.form.submit()"
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
           <option value="">Filtrar Estado: Todos</option>
-          <option value="Registrada" {% if filtro_estado == 'Registrada' %}selected{% endif %}>Registrada</option>
-          <option value="En proceso" {% if filtro_estado == 'En proceso' %}selected{% endif %}>En proceso</option>
-          <option value="Resuelta" {% if filtro_estado == 'Resuelta' %}selected{% endif %}>Resuelta</option>
+          <option value="Registrada" {% if filtro_estado == 'Registrada' %}selected{% endif %}>Ingresado</option>
+          <option value="Pendiente" {% if filtro_estado == 'Pendiente' %}selected{% endif %}>Pendiente</option>
+          <option value="En proceso" {% if filtro_estado == 'En proceso' %}selected{% endif %}>En Proceso</option>
+          <option value="Vencida" {% if filtro_estado == 'Vencida' %}selected{% endif %}>Vencida</option>
+          <option value="Resuelta" {% if filtro_estado == 'Resuelta' %}selected{% endif %}>Realizado</option>
           <option value="Cancelada" {% if filtro_estado == 'Cancelada' %}selected{% endif %}>Cancelada</option>
+        </select>
+        <select name="evidencia" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
+          <option value="">Evidencia: Todas</option>
+          <option value="sin_evidencia" {% if filtro_evidencia == 'sin_evidencia' %}selected{% endif %}>Sin evidencias</option>
+          <option value="pendiente" {% if filtro_evidencia == 'pendiente' %}selected{% endif %}>Pendiente por validar</option>
+          <option value="aprobado" {% if filtro_evidencia == 'aprobado' %}selected{% endif %}>Aprobada</option>
+          <option value="rechazado" {% if filtro_evidencia == 'rechazado' %}selected{% endif %}>Rechazada</option>
+        </select>
+        <select name="periodo" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
+          <option value="">Período: Todos</option>
+          {% for per in periodos_disponibles %}
+            <option value="{{ per.id }}" data-meta="{{ per.get_trimestre_label }}" data-search="{{ per }} {{ per.get_trimestre_label }}" {% if filtro_periodo == per.id|stringformat:"s" %}selected{% endif %}>{{ per }}</option>
+          {% endfor %}
         </select>
         {% include "gestion/includes/ordering_control.html" %}
       </form>
     </div>
 
+    {% if vista == 'canvas' %}
+    <!-- Vista Canvas (Kanban 4 Columnas de Atenciones) -->
+    <div class="bg-slate-50/70 rounded-2xl border border-slate-200 p-4 sm:p-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+
+        <!-- COLUMNA 1: INGRESADAS -->
+        <div class="atencion-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
+             data-target-estado="Registrada"
+             {% if not permisos.es_consultor %}ondragover="atAllowDrop(event)" ondragleave="atDragLeave(event)" ondrop="atDrop(event, 'Registrada')"{% endif %}>
+          <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-200/80">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">1. INGRESADOS</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-slate-700 border border-slate-200 shadow-2xs">{{ canvas_ingresados|length }}</span>
+          </div>
+          {% for a in canvas_ingresados %}
+            {% include "gestion/includes/atencion_canvas_card.html" with a=a card_border_class="border-slate-200 border-l-4 border-l-slate-400" card_cod_color_class="text-slate-600" action_btn_estado="Pendiente" action_btn_label="A Pendiente" %}
+          {% empty %}
+          <div class="py-8 text-center text-[11px] text-slate-400 font-medium">Sin atenciones ingresadas</div>
+          {% endfor %}
+        </div>
+
+        <!-- COLUMNA 2: PENDIENTES -->
+        <div class="atencion-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
+             data-target-estado="Pendiente"
+             {% if not permisos.es_consultor %}ondragover="atAllowDrop(event)" ondragleave="atDragLeave(event)" ondrop="atDrop(event, 'Pendiente')"{% endif %}>
+          <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-200/80">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-red-700">2. PENDIENTES</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-red-700 border border-red-200 shadow-2xs">{{ canvas_pendientes|length }}</span>
+          </div>
+          {% for a in canvas_pendientes %}
+            {% include "gestion/includes/atencion_canvas_card.html" with a=a card_border_class="border-slate-200 border-l-4 border-l-red-700" card_cod_color_class="text-red-700" action_btn_estado="En proceso" action_btn_label="A Proceso" %}
+          {% empty %}
+          <div class="py-8 text-center text-[11px] text-slate-400 font-medium">Sin atenciones pendientes</div>
+          {% endfor %}
+        </div>
+
+        <!-- COLUMNA 3: EN PROCESO -->
+        <div class="atencion-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
+             data-target-estado="En proceso"
+             {% if not permisos.es_consultor %}ondragover="atAllowDrop(event)" ondragleave="atDragLeave(event)" ondrop="atDrop(event, 'En proceso')"{% endif %}>
+          <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-200/80">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-amber-700">3. EN PROCESO</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-amber-700 border border-amber-200 shadow-2xs">{{ canvas_proceso|length }}</span>
+          </div>
+          {% for a in canvas_proceso %}
+            {% include "gestion/includes/atencion_canvas_card.html" with a=a card_border_class="border-slate-200 border-l-4 border-l-amber-500" card_cod_color_class="text-amber-700" is_proceso_card=True %}
+          {% empty %}
+          <div class="py-8 text-center text-[11px] text-slate-400 font-medium">Sin atenciones en proceso</div>
+          {% endfor %}
+        </div>
+
+        <!-- COLUMNA 4: REALIZADOS -->
+        <div class="atencion-kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 min-h-[280px]"
+             data-target-estado="Resuelta"
+             {% if not permisos.es_consultor %}ondragover="atAllowDrop(event)" ondragleave="atDragLeave(event)" ondrop="atBloqueadoResuelta(event)"{% endif %}>
+          <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-200/80">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-700">4. REALIZADOS</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-emerald-700 border border-emerald-200 shadow-2xs">{{ canvas_resueltas|length }}</span>
+          </div>
+          {% for a in canvas_resueltas %}
+            {% include "gestion/includes/atencion_canvas_card.html" with a=a card_border_class="border-slate-200 border-l-4 border-l-emerald-600" card_cod_color_class="text-emerald-700" is_resuelta_card=True %}
+          {% empty %}
+          <div class="py-8 text-center text-[11px] text-slate-400 font-medium">Sin atenciones realizadas</div>
+          {% endfor %}
+        </div>
+
+      </div>
+    </div>
+    {% else %}
     <!-- Tabla de Atenciones -->
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
       <div class="overflow-x-auto">
@@ -480,22 +702,30 @@
               <th class="py-2.5 px-2.5 whitespace-nowrap">Identificador</th>
               <th class="py-2.5 px-2.5 whitespace-nowrap">Solicitante</th>
               <th class="py-2.5 px-2.5 whitespace-nowrap">Delegación</th>
-              <th class="py-2.5 px-2.5 whitespace-nowrap">Tipo / Sub Atención</th>
+              <th class="py-2.5 px-2.5 leading-tight w-[145px]">Tipo /<br>Sub Atención</th>
+              <th class="py-2.5 px-2.5 whitespace-nowrap">Ítem</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Descripción</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Observaciones</th>
               <th class="py-2.5 px-3 whitespace-nowrap">Evidencia</th>
-              <th class="py-2.5 px-3 whitespace-nowrap">Responsable / Creador</th>
-              <th class="py-2.5 px-3 whitespace-nowrap">Fecha</th>
+              <th class="py-2.5 px-3 leading-tight w-[140px]">Responsable /<br>Creador</th>
+              <th class="py-2.5 px-3 leading-tight w-[105px]">Fecha de<br>Recepción</th>
               <th class="py-2.5 px-3 text-center whitespace-nowrap">Estado</th>
               <th class="py-2.5 px-3 text-center whitespace-nowrap w-24 sticky right-0 bg-slate-50/95 backdrop-blur-sm shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">Acciones</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 font-medium">
             {% for a in atenciones %}
-            <tr class="group hover:bg-slate-50/70 transition-colors">
+            <tr class="group hover:bg-slate-50/70 transition-colors {% if a.por_vencer_info %}bg-amber-50/40{% endif %}">
               <td class="py-2.5 px-3 font-mono whitespace-nowrap">
                 <span class="font-bold text-[#C41230] block">{{ a.codigo_atencion }}</span>
                 {% if a.va_a_tubo %}
                   <span class="inline-flex items-center gap-1 px-1.5 py-0.5 mt-0.5 rounded text-[9px] font-black bg-red-100 text-[#8B1D19] border border-red-200" title="Requerimiento en Tubo de Compromiso">
                     <i data-lucide="git-pull-request" class="w-2.5 h-2.5"></i> TUBO
+                  </span>
+                {% endif %}
+                {% if a.por_vencer_info %}
+                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 mt-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300" title="{{ a.por_vencer_info.motivo_aviso }}">
+                    <i data-lucide="clock-alert" class="w-2.5 h-2.5"></i> Por vencer
                   </span>
                 {% endif %}
               </td>
@@ -540,10 +770,24 @@
                 <span class="font-bold text-slate-900 block leading-tight">{{ a.tipo_atencion.nombre }}</span>
                 <span class="text-slate-400 block text-[10px] mt-0.5">{{ a.sub_atencion.nombre }}</span>
               </td>
+              <td class="py-2.5 px-2.5 min-w-[150px] max-w-[200px]">
+                {% if a.item %}
+                  <span class="font-semibold text-slate-800 block leading-tight">{{ a.item.nombre_item }}</span>
+                  <span class="text-[10px] font-mono font-extrabold text-[#C41230] block mt-0.5">{{ a.item.get_codigo }}</span>
+                {% else %}
+                  <span class="text-[11px] text-slate-400 italic">Sin ítem</span>
+                {% endif %}
+              </td>
+              <td class="py-2.5 px-3 min-w-[200px] max-w-[260px]">
+                <div class="desc-roll text-slate-700 text-[11px]">{{ a.descripcion|default:"Sin descripción" }}</div>
+              </td>
+              <td class="py-2.5 px-3 min-w-[190px] max-w-[250px]">
+                <div class="desc-roll text-slate-600 text-[11px]">{{ a.avance_observaciones|default:"Sin observaciones" }}</div>
+              </td>
               <td class="py-2.5 px-3 whitespace-nowrap">
-                <span class="font-mono font-bold text-slate-800 text-[11px] block leading-tight">{{ a.get_evidencia_codigo }}</span>
+                <span class="font-mono font-extrabold text-[#C41230] text-[11px] block leading-tight">{{ a.get_evidencia_codigo }}</span>
                 {% if a.actividad %}
-                  <div id="evidencias-atencion-{{ a.id }}" class="flex flex-col gap-1 text-[10px]">
+                  <div id="evidencias-atencion-{{ a.id }}" class="hidden">
                     {% for evidencia in a.actividad.evidencias.all %}
                       <div class="evidence-item flex items-center justify-between gap-2 p-1.5 rounded-lg border border-slate-100 bg-slate-50/70" data-momento="{{ evidencia.momento }}">
                         <div class="flex items-center gap-1.5">
@@ -566,8 +810,21 @@
                       </div>
                     {% endfor %}
                   </div>
+                  {% if a.auditoria_evidencia_list %}
+                    <div id="auditoria-evidencias-atencion-{{ a.id }}" class="hidden">
+                      {% for aud in a.auditoria_evidencia_list %}
+                        <div class="p-2 rounded-lg border text-[11px] {% if aud.resultado == 'Rechazado' %}bg-red-50/80 border-red-200 text-red-900{% else %}bg-emerald-50/70 border-emerald-200 text-emerald-900{% endif %}">
+                          <div class="flex items-center justify-between gap-2 font-extrabold">
+                            <span>{% if aud.resultado == 'Rechazado' %}Rechazo auditado{% else %}Aprobación{% endif %} · {{ aud.verificador }}</span>
+                            <span class="font-mono text-[10px] opacity-80">{{ aud.fecha }}</span>
+                          </div>
+                          {% if aud.razon %}<p class="mt-0.5 text-[11px] leading-snug"><strong>Razón:</strong> {{ aud.razon }}</p>{% endif %}
+                        </div>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
                 {% endif %}
-                
+
                 {% if a.estado_evidencia == 'Aprobado' %}
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 mt-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Aprobada
@@ -576,9 +833,23 @@
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 mt-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-red-700 border border-red-200">
                     <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> Rechazada
                   </span>
-                {% else %}
+                  {% if a.auditoria_rechazo_data %}
+                    <span class="block text-[10px] text-red-700 font-semibold mt-0.5 max-w-[190px] whitespace-normal leading-tight" title="{{ a.auditoria_rechazo_data.razon }}">
+                      Razón: {{ a.auditoria_rechazo_data.razon|truncatechars:48 }}
+                    </span>
+                  {% endif %}
+                {% elif a.actividad and a.actividad.evidencias.all %}
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 mt-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Pendiente
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Evidencia pendiente por validar
+                  </span>
+                  {% if a.auditoria_rechazo_data %}
+                    <span class="block text-[10px] text-rose-700 font-medium mt-0.5 max-w-[190px] whitespace-normal leading-tight" title="Último rechazo ({{ a.auditoria_rechazo_data.fecha }}): {{ a.auditoria_rechazo_data.razon }}">
+                      Último rechazo: {{ a.auditoria_rechazo_data.razon|truncatechars:40 }}
+                    </span>
+                  {% endif %}
+                {% else %}
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 mt-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-500 border border-slate-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Sin evidencias
                   </span>
                 {% endif %}
               </td>
@@ -591,30 +862,16 @@
                   Creado por: <span class="text-slate-600 font-semibold">{% if a.creado_por %}{{ a.creado_por|nombre_corto }}{% else %}Sistema{% endif %}</span>
                 </div>
               </td>
-              <td class="py-2.5 px-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">{{ a.created_at|date:"d/m/Y H:i" }}</td>
+              <td class="py-2.5 px-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                <span class="block">{{ a.created_at|date:"d/m/Y H:i" }}</span>
+              </td>
               <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                {% if a.estado == 'Resuelta' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Resuelta
-                  </span>
-                {% elif a.estado == 'En proceso' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> En proceso
-                  </span>
-                {% elif a.estado == 'Cancelada' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-red-50 text-red-700 border border-red-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> Cancelada
-                  </span>
-                {% else %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Registrada
-                  </span>
-                {% endif %}
+                {% include "gestion/includes/estado_tubo_badge.html" with estado=a.estado %}
               </td>
               <td class="py-2.5 px-3 text-center whitespace-nowrap sticky right-0 bg-white group-hover:bg-slate-50 transition-colors shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
                 <div class="flex items-center justify-center gap-1">
                   <button type="button" 
-                          onclick="verDetalleAtencion('{{ a.id }}', '{{ a.codigo_atencion|escapejs }}', '{{ a.solicitante|escapejs }}', '{{ a.delegacion.nombre|escapejs }}', '{{ a.tipo_atencion.nombre|escapejs }}', '{{ a.sub_atencion.nombre|escapejs }}', '{{ a.descripcion|escapejs }}', '{{ a.usuario_responsable|nombre_corto|escapejs }}', '{% if a.creado_por %}{{ a.creado_por|nombre_corto|escapejs }}{% else %}Sistema{% endif %}', '{{ a.created_at|date:'d/m/Y H:i' }}', '{{ a.estado|escapejs }}', '{{ a.get_evidencia_codigo|escapejs }}', '{{ a.estado_evidencia|escapejs }}', '{{ a.usuario_responsable_id }}', '{{ a.responsable_rol|escapejs }}', '{{ a.delegacion_id }}', '{{ a.va_a_tubo|yesno:'1,0' }}', '{{ a.fecha_compromiso|date:'Y-m-d'|default:'' }}', '{{ a.area_apoyo|default:''|escapejs }}', '{{ a.avance_observaciones|default:''|escapejs }}', '{% if a.vecino and a.vecino.telefono %}{{ a.vecino.telefono|escapejs }}{% elif a.telefono_contacto %}{{ a.telefono_contacto|escapejs }}{% elif a.organizacion and a.organizacion.telefono_contacto %}{{ a.organizacion.telefono_contacto|escapejs }}{% endif %}', '{% if a.vecino and a.vecino.sector %}{{ a.vecino.sector.nombre|escapejs }}{% elif a.vecino and a.vecino.territorio %}{{ a.vecino.territorio|escapejs }}{% elif a.organizacion and a.organizacion.sector %}{{ a.organizacion.sector.nombre|escapejs }}{% elif a.organizacion and a.organizacion.territorio %}{{ a.organizacion.territorio|escapejs }}{% endif %}')"
+                          onclick="verDetalleAtencion('{{ a.id }}', '{{ a.codigo_atencion|escapejs }}', '{{ a.solicitante|escapejs }}', '{{ a.delegacion.nombre|escapejs }}', '{{ a.tipo_atencion.nombre|escapejs }}', '{{ a.sub_atencion.nombre|escapejs }}', '{{ a.descripcion|escapejs }}', '{{ a.usuario_responsable|nombre_corto|escapejs }}', '{% if a.creado_por %}{{ a.creado_por|nombre_corto|escapejs }}{% else %}Sistema{% endif %}', '{{ a.created_at|date:'d/m/Y H:i' }}', '{{ a.estado|escapejs }}', '{{ a.get_evidencia_codigo|escapejs }}', '{{ a.estado_evidencia|escapejs }}', '{{ a.usuario_responsable_id }}', '{{ a.responsable_rol|escapejs }}', '{{ a.delegacion_id }}', '{{ a.va_a_tubo|yesno:'1,0' }}', '{{ a.fecha_compromiso|date:'Y-m-d'|default:'' }}', '{{ a.area_apoyo|default:''|escapejs }}', '{{ a.avance_observaciones|default:''|escapejs }}', '{% if a.vecino and a.vecino.telefono %}{{ a.vecino.telefono|escapejs }}{% elif a.telefono_contacto %}{{ a.telefono_contacto|escapejs }}{% elif a.organizacion and a.organizacion.telefono_contacto %}{{ a.organizacion.telefono_contacto|escapejs }}{% endif %}', '{% if a.vecino and a.vecino.sector %}{{ a.vecino.sector.nombre|escapejs }}{% elif a.vecino and a.vecino.territorio %}{{ a.vecino.territorio|escapejs }}{% elif a.organizacion and a.organizacion.sector %}{{ a.organizacion.sector.nombre|escapejs }}{% elif a.organizacion and a.organizacion.territorio %}{{ a.organizacion.territorio|escapejs }}{% endif %}', '{{ a.item_id|default:"" }}', '{% if a.va_a_tubo %}{{ a.get_codigo_tubo|escapejs }}{% endif %}')"
                           title="Ver detalle"
                           class="p-1.5 rounded-lg text-slate-500 hover:text-[#C41230] hover:bg-red-50 transition-all inline-flex items-center justify-center">
                     <i data-lucide="eye" class="w-4 h-4"></i>
@@ -622,7 +879,7 @@
                   {% if not permisos.es_consultor %}
                     {% if a.estado != 'Cancelada' %}
                       <button type="button"
-                              onclick="verDetalleAtencion('{{ a.id }}', '{{ a.codigo_atencion|escapejs }}', '{{ a.solicitante|escapejs }}', '{{ a.delegacion.nombre|escapejs }}', '{{ a.tipo_atencion.nombre|escapejs }}', '{{ a.sub_atencion.nombre|escapejs }}', '{{ a.descripcion|escapejs }}', '{{ a.usuario_responsable|nombre_corto|escapejs }}', '{% if a.creado_por %}{{ a.creado_por|nombre_corto|escapejs }}{% else %}Sistema{% endif %}', '{{ a.created_at|date:'d/m/Y H:i' }}', '{{ a.estado|escapejs }}', '{{ a.get_evidencia_codigo|escapejs }}', '{{ a.estado_evidencia|escapejs }}', '{{ a.usuario_responsable_id }}', '{{ a.responsable_rol|escapejs }}', '{{ a.delegacion_id }}', '{{ a.va_a_tubo|yesno:'1,0' }}', '{{ a.fecha_compromiso|date:'Y-m-d'|default:'' }}', '{{ a.area_apoyo|default:''|escapejs }}', '{{ a.avance_observaciones|default:''|escapejs }}', '{% if a.vecino and a.vecino.telefono %}{{ a.vecino.telefono|escapejs }}{% elif a.telefono_contacto %}{{ a.telefono_contacto|escapejs }}{% elif a.organizacion and a.organizacion.telefono_contacto %}{{ a.organizacion.telefono_contacto|escapejs }}{% endif %}', '{% if a.vecino and a.vecino.sector %}{{ a.vecino.sector.nombre|escapejs }}{% elif a.vecino and a.vecino.territorio %}{{ a.vecino.territorio|escapejs }}{% elif a.organizacion and a.organizacion.sector %}{{ a.organizacion.sector.nombre|escapejs }}{% elif a.organizacion and a.organizacion.territorio %}{{ a.organizacion.territorio|escapejs }}{% endif %}'); activarEdicionAtencion()"
+                              onclick="verDetalleAtencion('{{ a.id }}', '{{ a.codigo_atencion|escapejs }}', '{{ a.solicitante|escapejs }}', '{{ a.delegacion.nombre|escapejs }}', '{{ a.tipo_atencion.nombre|escapejs }}', '{{ a.sub_atencion.nombre|escapejs }}', '{{ a.descripcion|escapejs }}', '{{ a.usuario_responsable|nombre_corto|escapejs }}', '{% if a.creado_por %}{{ a.creado_por|nombre_corto|escapejs }}{% else %}Sistema{% endif %}', '{{ a.created_at|date:'d/m/Y H:i' }}', '{{ a.estado|escapejs }}', '{{ a.get_evidencia_codigo|escapejs }}', '{{ a.estado_evidencia|escapejs }}', '{{ a.usuario_responsable_id }}', '{{ a.responsable_rol|escapejs }}', '{{ a.delegacion_id }}', '{{ a.va_a_tubo|yesno:'1,0' }}', '{{ a.fecha_compromiso|date:'Y-m-d'|default:'' }}', '{{ a.area_apoyo|default:''|escapejs }}', '{{ a.avance_observaciones|default:''|escapejs }}', '{% if a.vecino and a.vecino.telefono %}{{ a.vecino.telefono|escapejs }}{% elif a.telefono_contacto %}{{ a.telefono_contacto|escapejs }}{% elif a.organizacion and a.organizacion.telefono_contacto %}{{ a.organizacion.telefono_contacto|escapejs }}{% endif %}', '{% if a.vecino and a.vecino.sector %}{{ a.vecino.sector.nombre|escapejs }}{% elif a.vecino and a.vecino.territorio %}{{ a.vecino.territorio|escapejs }}{% elif a.organizacion and a.organizacion.sector %}{{ a.organizacion.sector.nombre|escapejs }}{% elif a.organizacion and a.organizacion.territorio %}{{ a.organizacion.territorio|escapejs }}{% endif %}', '{{ a.item_id|default:"" }}', '{% if a.va_a_tubo %}{{ a.get_codigo_tubo|escapejs }}{% endif %}'); activarEdicionAtencion()"
                               title="Editar atención"
                               class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-all inline-flex items-center justify-center">
                         <i data-lucide="edit-3" class="w-4 h-4"></i>
@@ -644,7 +901,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="9" class="py-8 text-center text-slate-400 font-medium">
+              <td colspan="12" class="py-8 text-center text-slate-400 font-medium">
                 No hay atenciones registradas para los filtros aplicados.
               </td>
             </tr>
@@ -655,17 +912,165 @@
 
       {% include "gestion/includes/paginator.html" %}
     </div>
+    {% endif %}
+    {% endif %}
+
+    {% if tab == 'colaboradores' and puede_ver_colaboradores %}
+    <!-- Pestaña 2: Resumen Completo por Colaborador en Atenciones -->
+    <div class="space-y-4">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Resumen de Atenciones por Colaborador</h2>
+          <p class="text-xs text-slate-500 font-medium">Distribución de atenciones asignadas, pendientes y resolución por funcionario</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          {% if q_colab or filtro_cumplimiento or orden_colab != '-total' %}
+            <a href="?tab=colaboradores&periodo={{ filtro_periodo|urlencode }}{% if permisos.es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+               class="text-xs font-bold text-red-600 hover:text-red-800 flex items-center gap-1">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              <span>Limpiar filtros</span>
+            </a>
+          {% endif %}
+          <a href="?tab=colaboradores&q_colab={{ q_colab|urlencode }}&cumplimiento={{ filtro_cumplimiento|urlencode }}&orden_colab={{ orden_colab|urlencode }}&periodo={{ filtro_periodo|urlencode }}{% if delegacion_seleccionada %}&delegacion={{ delegacion_seleccionada.id }}{% elif permisos.es_admin %}&delegacion=todas{% endif %}&export=excel_colaboradores"
+             class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+            <span>Exportar a Excel</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <form method="GET" action="{% url 'gestion_atenciones' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
+          <input type="hidden" name="tab" value="colaboradores">
+          <div class="relative flex-1 min-w-[220px]">
+            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+              <i data-lucide="search" class="w-4 h-4"></i>
+            </div>
+            <input type="text" name="q_colab" value="{{ q_colab }}" placeholder="Buscar por nombre, usuario, cargo o delegación..."
+                   class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C41230]">
+          </div>
+
+          {% if permisos.es_admin %}
+          <select name="delegacion" onchange="this.form.submit()"
+                  class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+            <option value="" {% if not delegacion_seleccionada %}selected{% endif %}>Filtrar Delegación: Todas</option>
+            {% for d in todas_delegaciones %}
+              <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>
+                {{ d.nombre }}
+              </option>
+            {% endfor %}
+          </select>
+          {% endif %}
+
+          <select name="cumplimiento" onchange="this.form.submit()"
+                  class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+            <option value="">Nivel de Cumplimiento: Todos</option>
+            <option value="optimo" {% if filtro_cumplimiento == 'optimo' %}selected{% endif %}>Óptimo (≥ 80%)</option>
+            <option value="medio" {% if filtro_cumplimiento == 'medio' %}selected{% endif %}>Medio (50% - 79%)</option>
+            <option value="bajo" {% if filtro_cumplimiento == 'bajo' %}selected{% endif %}>Bajo (&lt; 50%)</option>
+            <option value="con_pendientes" {% if filtro_cumplimiento == 'con_pendientes' %}selected{% endif %}>Con atenciones pendientes</option>
+          </select>
+
+          <select name="periodo" onchange="this.form.submit()"
+                  class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+            <option value="">Período: Todos</option>
+            {% for per in periodos_disponibles %}
+              <option value="{{ per.id }}" {% if filtro_periodo == per.id|stringformat:"s" %}selected{% endif %}>{{ per }}</option>
+            {% endfor %}
+          </select>
+
+          <select name="orden_colab" onchange="this.form.submit()"
+                  class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+            <option value="-total" {% if orden_colab == '-total' %}selected{% endif %}>Ordenar: Más Asignadas</option>
+            <option value="total" {% if orden_colab == 'total' %}selected{% endif %}>Ordenar: Menos Asignadas</option>
+            <option value="-realizados" {% if orden_colab == '-realizados' %}selected{% endif %}>Ordenar: Más Realizados</option>
+            <option value="-pct" {% if orden_colab == '-pct' %}selected{% endif %}>Ordenar: Mayor % Cumplimiento</option>
+            <option value="nombre" {% if orden_colab == 'nombre' %}selected{% endif %}>Ordenar: Nombre A-Z</option>
+          </select>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
+              <tr>
+                <th class="py-2.5 px-3 whitespace-nowrap">Colaborador / Funcionario</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Cargo</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Territorio</th>
+                <th class="py-2.5 px-3 text-center whitespace-nowrap">Total Atenciones</th>
+                <th class="py-2.5 px-3 text-center text-blue-700 whitespace-nowrap">Ingresados</th>
+                <th class="py-2.5 px-3 text-center text-amber-700 whitespace-nowrap">En Proceso</th>
+                <th class="py-2.5 px-3 text-center text-orange-700 whitespace-nowrap">Pendientes</th>
+                <th class="py-2.5 px-3 text-center text-rose-700 whitespace-nowrap">Vencidas</th>
+                <th class="py-2.5 px-3 text-center text-emerald-700 whitespace-nowrap">Realizados</th>
+                <th class="py-2.5 px-3 text-center font-black whitespace-nowrap">% Cumplimiento</th>
+                <th class="py-2.5 px-3 text-center whitespace-nowrap sticky right-0 bg-slate-50/95 backdrop-blur-sm shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">Acción</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 font-medium">
+              {% for c in resumen_colaboradores %}
+              <tr class="group hover:bg-slate-50/70 transition-colors">
+                <td class="py-3 px-3.5 font-bold text-slate-900 min-w-[180px] max-w-[250px] [overflow-wrap:anywhere]">
+                  <div class="flex items-start gap-2 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#C41230] shrink-0 mt-1"></span>
+                    <span class="min-w-0 break-words [overflow-wrap:anywhere]">{{ c.nombre }}</span>
+                  </div>
+                  <span class="text-[10px] text-slate-400 font-mono block pl-4.5 break-all">{{ c.username }}</span>
+                </td>
+                <td class="py-3 px-3.5 text-slate-600 font-semibold">{{ c.cargo }}</td>
+                <td class="py-3 px-3.5 whitespace-nowrap">
+                  {% include "gestion/includes/delegacion_cell.html" with nombre=c.delegacion_nombre fallback="Comunal" %}
+                </td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold text-slate-900 text-sm">{{ c.total }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-semibold text-blue-700">{{ c.ingresados }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold text-amber-700">{{ c.en_proceso }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold {% if c.pendientes > 0 %}text-orange-700 bg-orange-50/60 rounded-xl{% else %}text-slate-400{% endif %}">{{ c.pendientes }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold {% if c.vencidas > 0 %}text-rose-800 bg-rose-100/70 rounded-xl{% else %}text-slate-400{% endif %}">{{ c.vencidas }}</td>
+                <td class="py-3 px-3.5 text-center font-mono font-bold text-emerald-700">{{ c.realizados }}</td>
+                <td class="py-3 px-3.5 text-center font-mono">
+                  <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold {% if c.pct_realizado >= 80 %}bg-emerald-100 text-emerald-800 border border-emerald-200{% elif c.pct_realizado >= 50 %}bg-amber-100 text-amber-800 border border-amber-200{% else %}bg-red-100 text-red-800 border border-red-200{% endif %}">
+                    {{ c.pct_realizado }}%
+                  </span>
+                </td>
+                <td class="py-2.5 px-3 text-center whitespace-nowrap sticky right-0 bg-white group-hover:bg-slate-50/95 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
+                  <a href="?tab=requerimientos&vista={{ vista }}&responsable={{ c.user_id }}&periodo={{ filtro_periodo|urlencode }}{% if permisos.es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+                     class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-[#C41230] hover:text-white text-slate-700 transition-all inline-flex items-center gap-1.5 shadow-sm">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                    <span>Ver Atenciones</span>
+                  </a>
+                </td>
+              </tr>
+              {% empty %}
+              <tr>
+                <td colspan="11" class="p-8 text-center text-slate-400">
+                  <i data-lucide="user-x" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
+                  <p class="font-bold text-slate-700 text-xs">No se encontraron colaboradores con los filtros seleccionados.</p>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% include "gestion/includes/paginator.html" with page_obj=page_obj_colab page_param="page_colab" query_params_extra="" %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 
 </div>
 
-<!-- Modal Ver Detalle de Atención y Edición Bidireccional con Tubo de Compromiso -->
+<!-- Modal Ver Detalle y Edición de Atención -->
 <div id="modal-detalle-atencion" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-  <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] overflow-y-auto space-y-4">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
     <!-- Encabezado Modal -->
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <div>
-        <span id="at-cod" class="font-mono text-xs font-extrabold text-[#C41230] bg-red-50 px-2.5 py-1 rounded-lg"></span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="at-tubo-cod-badge" class="hidden font-mono text-xs font-extrabold text-white bg-[#C41230] px-2.5 py-1 rounded-lg"></span>
+          <span id="at-cod" class="font-mono text-xs font-extrabold text-[#C41230] bg-red-50 px-2.5 py-1 rounded-lg"></span>
+        </div>
         <h3 class="text-base font-extrabold text-slate-900 mt-1">Ficha de Atención Ciudadana</h3>
       </div>
       <div class="flex items-center gap-2">
@@ -713,7 +1118,7 @@
           <span id="at-creador" class="font-semibold text-slate-700"></span>
         </div>
         <div>
-          <span class="font-bold text-slate-500 block text-[11px]">Fecha y Hora:</span>
+          <span class="font-bold text-slate-500 block text-[11px]">Fecha de Recepción:</span>
           <span id="at-fecha" class="text-slate-800 font-mono"></span>
         </div>
         <div>
@@ -758,7 +1163,7 @@
       </div>
     </div>
 
-    <!-- Formulario de Edición Bidireccional (Atención <-> Tubo de Compromiso) -->
+    <!-- Formulario de Edición de Atención -->
     {% if not permisos.es_consultor %}
     <form id="form-editar-atencion" method="POST" enctype="multipart/form-data" action="" onsubmit="return prepararEnvioEdicionAtencion()" class="hidden space-y-4 rounded-3xl border border-blue-200 bg-blue-50/40 p-5 text-xs font-bold">
       {% csrf_token %}
@@ -768,14 +1173,33 @@
       <div class="flex items-center justify-between border-b border-blue-200 pb-2">
         <div class="flex items-center gap-2 text-blue-900">
           <i data-lucide="edit" class="w-4 h-4 text-blue-600"></i>
-          <span class="font-extrabold text-sm">Modificar Atención y Sincronizar con Tubo</span>
+          <span class="font-extrabold text-sm">Editar Atención</span>
         </div>
-        <span class="text-[10px] text-blue-700 font-medium">Los cambios se sincronizan en ambos módulos</span>
       </div>
+
+      {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" span_id="at-edit-delegacion-txt" value="Delegación Municipal" %}
 
       <div class="space-y-1">
         <label for="at-edit-descripcion" class="block text-slate-700">Descripción de la atención <span class="text-[#C41230]">*</span></label>
-        <textarea id="at-edit-descripcion" name="descripcion" required rows="5" maxlength="1000"
+        <textarea id="at-edit-descripcion" name="descripcion" required rows="4" maxlength="1000"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-normal focus:ring-2 focus:ring-[#C41230] focus:outline-none break-words [overflow-wrap:anywhere] max-h-40"></textarea>
+      </div>
+
+      <div class="space-y-1">
+        <label for="at-edit-item" class="block text-slate-700">Ítem asociado <span class="text-[#C41230]">*</span></label>
+        <select id="at-edit-item" name="item_id" required onchange="onItemAtencionChange(this, 'edit')"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+          <option value="">Seleccione un ítem...</option>
+          {% for it in items_medicion %}
+            <option value="{{ it.id }}" data-codigo="{{ it.get_codigo|upper }}" data-meta="{{ it.get_codigo }}" data-search="{{ it.get_codigo }} {{ it.nombre_item }}">{{ it.nombre_item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="space-y-1">
+        <label for="at-edit-avanceobs" class="block text-slate-700">Comentarios, Avances u Observaciones</label>
+        <textarea id="at-edit-avanceobs" name="avance_observaciones" rows="4" maxlength="1000"
+                  placeholder="Registra comentarios, avances, acuerdos de cuadrilla o coordinaciones..."
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-normal focus:ring-2 focus:ring-[#C41230] focus:outline-none break-words [overflow-wrap:anywhere] max-h-40"></textarea>
       </div>
 
@@ -798,15 +1222,15 @@
           </div>
         </div>
         <div class="space-y-1">
-          <label for="at-edit-estado" class="block text-slate-700">Estado de la Atención y Tubo <span class="text-[#C41230]">*</span></label>
+          <label for="at-edit-estado" class="block text-slate-700">Estado de la Atención <span class="text-[#C41230]">*</span></label>
           <select id="at-edit-estado" name="estado" required
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-[#C41230] focus:outline-none">
-            <option value="Registrada">Registrada (Ingresada)</option>
-            <option value="En proceso">En proceso (En gestión territorial)</option>
-            <option value="Pendiente">Pendiente (A la espera de insumos o respuesta)</option>
-            <option value="Resuelta">Resuelta (Compromiso completado)</option>
+            <option value="Registrada">Ingresado</option>
+            <option value="Pendiente">Pendiente (A la espera de gestión o respuesta)</option>
+            <option value="En proceso">En Proceso (En gestión territorial)</option>
             <option value="Cancelada">Cancelada</option>
           </select>
+          <p class="text-[10px] text-slate-400">Los estados <strong>Realizado</strong> y <strong>Vencida</strong> son asignados automáticamente por el sistema.</p>
         </div>
       </div>
 
@@ -842,12 +1266,6 @@
                 {% endfor %}
               </select>
             </div>
-          </div>
-          <div class="space-y-1">
-            <label for="at-edit-avanceobs" class="block text-slate-700 text-[11px]">Avance u Observaciones Territoriales</label>
-            <textarea id="at-edit-avanceobs" name="avance_observaciones" rows="5" maxlength="1000"
-                      placeholder="Registra avances, acuerdos de cuadrilla o coordinaciones..."
-                      class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-normal focus:ring-2 focus:ring-[#C41230] focus:outline-none break-words [overflow-wrap:anywhere] max-h-40"></textarea>
           </div>
         </div>
       </div>
@@ -885,6 +1303,13 @@
       </div>
       <div id="at-evidencias-lista" class="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2">
         <p class="text-xs text-slate-500">No hay evidencias adjuntas.</p>
+      </div>
+      <div id="at-auditoria-evidencias-wrap" class="hidden space-y-1.5 border-t border-slate-200 pt-2.5">
+        <span class="text-[11px] font-extrabold text-slate-700 flex items-center gap-1.5">
+          <i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-[#C41230]"></i>
+          <span>Auditoría de Validaciones y Rechazos</span>
+        </span>
+        <div id="at-auditoria-evidencias-lista" class="max-h-36 space-y-1.5 overflow-y-auto"></div>
       </div>
 
       {% if not permisos.es_consultor %}
@@ -932,9 +1357,10 @@
               <span>Aprobar Evidencia</span>
             </button>
           </form>
-          <form id="form-rechazar-evidencia" method="POST" action="" class="inline">
+          <form id="form-rechazar-evidencia" method="POST" action="" class="inline" onsubmit="return confirmarRechazoEvidencia(event, this)">
             {% csrf_token %}
             <input type="hidden" name="resultado_evidencia" value="Rechazado">
+            <input type="hidden" name="observaciones" value="">
             <button type="submit" class="px-3 py-1.5 rounded-xl bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 text-[11px] font-bold transition-all flex items-center gap-1">
               <i data-lucide="x" class="w-3.5 h-3.5"></i>
               <span>Rechazar</span>
@@ -1004,7 +1430,11 @@
         data.subatenciones.forEach(sub => {
           const opt = document.createElement('option');
           opt.value = sub.id;
-          opt.textContent = `${sub.codigo ? sub.codigo + ' — ' : ''}${sub.nombre}`;
+          opt.textContent = sub.nombre;
+          if (sub.codigo) {
+            opt.dataset.meta = sub.codigo;
+          }
+          opt.dataset.search = `${sub.codigo || ''} ${sub.nombre}`.trim();
           subSelect.appendChild(opt);
         });
       } else {
@@ -1027,12 +1457,6 @@
     const lblTexto = document.getElementById('lbl-solicitante-texto');
     const ayudaVecino = document.getElementById('ayuda-vecino-existente');
 
-    if (origen === 'org' && chkOrg && chkOrg.checked && chkNuevo) {
-      chkNuevo.checked = false;
-    } else if (origen === 'nuevo' && chkNuevo && chkNuevo.checked && chkOrg) {
-      chkOrg.checked = false;
-    }
-
     const inputSolicitante = document.getElementById('solicitante');
     const hiddenVecinoId = document.getElementById('vecino_id');
     const inputNuevoPrimerNombre = document.getElementById('nuevo_vecino_primer_nombre');
@@ -1045,30 +1469,28 @@
     const inputNuevaOrgNom = document.getElementById('nueva_org_nombre');
 
     const esOrg = !!(chkOrg && chkOrg.checked);
-    const esNuevoVec = !esOrg && !!(chkNuevo && chkNuevo.checked);
+    const esNuevoVec = !!(chkNuevo && chkNuevo.checked);
 
     if (modoInput) {
       modoInput.value = esOrg ? 'organizacion' : (esNuevoVec ? 'nuevo' : 'existente');
     }
 
-    // Si representa JJVV/Organización, ocultar completamente la selección y creación de vecino
-    if (secExistente) secExistente.classList.toggle('hidden', esOrg || esNuevoVec);
-    if (secNuevo) secNuevo.classList.toggle('hidden', esOrg || !esNuevoVec);
+    // Mantener siempre visible arriba el bloque de vecino (existente o nuevo) y desplegar abajo la organización si aplica
+    if (secExistente) secExistente.classList.toggle('hidden', esNuevoVec);
+    if (secNuevo) secNuevo.classList.toggle('hidden', !esNuevoVec);
     if (secOrg) secOrg.classList.toggle('hidden', !esOrg);
 
-    if (esOrg && hiddenVecinoId) {
-      hiddenVecinoId.value = '';
-    }
-
     if (lblTexto) {
-      lblTexto.textContent = esOrg ? 'JJVV u Organización solicitante' : 'Vecino o solicitante';
+      lblTexto.textContent = esOrg ? 'Vecino solicitante / representante' : 'Vecino o solicitante';
     }
     if (astVecino) astVecino.classList.remove('hidden');
     if (ayudaVecino) {
-      ayudaVecino.textContent = 'Selecciona del padrón vecinal o escribe su RUT / Nombre';
+      ayudaVecino.textContent = esOrg
+        ? 'Solo se permite crear la solicitud si el vecino pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario.'
+        : 'Selecciona del padrón vecinal o escribe su RUT / Nombre';
     }
 
-    const vecinoExistenteObligatorio = !esOrg && !esNuevoVec;
+    const vecinoExistenteObligatorio = !esNuevoVec;
     if (inputSolicitante) {
       if (vecinoExistenteObligatorio) inputSolicitante.setAttribute('required', 'required');
       else inputSolicitante.removeAttribute('required');
@@ -1094,13 +1516,17 @@
       else selectNuevoSector.removeAttribute('required');
     }
 
+    const boxDirValid = document.getElementById('org-directiva-validacion');
+
     if (esOrg) {
       toggleNuevaOrgAtencion(chkNuevaOrg ? chkNuevaOrg.checked : false);
+      validarRepresentanteOrgUI();
     } else {
       if (chkNuevaOrg) chkNuevaOrg.checked = false;
       toggleNuevaOrgAtencion(false);
       if (inputOrg) inputOrg.removeAttribute('required');
       if (inputNuevaOrgNom) inputNuevaOrgNom.removeAttribute('required');
+      if (boxDirValid) boxDirValid.classList.add('hidden');
     }
     if (window.lucide) lucide.createIcons();
   }
@@ -1128,6 +1554,113 @@
         break;
       }
     }
+    validarRepresentanteOrgUI();
+    programarBusquedaPendientes({ organizacion_id: hiddenId.value, q: val });
+  }
+
+  function _normRutDir(v) {
+    const clean = String(v || '').replace(/[^0-9kK]/g, '').toUpperCase();
+    return clean.length >= 7 ? clean : '';
+  }
+
+  function _normTxtDir(v) {
+    return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function _obtenerDirectivaOrgSeleccionada() {
+    const chkNuevaOrg = document.getElementById('crear_nueva_org_chk');
+    if (chkNuevaOrg && chkNuevaOrg.checked) {
+      const readVal = (sel) => document.querySelector(sel)?.value?.trim() || '';
+      const readFullName = (rol) => [
+        readVal(`[name="nueva_org_${rol}_primer_nombre"]`),
+        readVal(`[name="nueva_org_${rol}_segundo_nombre"]`),
+        readVal(`[name="nueva_org_${rol}_apellido_paterno"]`),
+        readVal(`[name="nueva_org_${rol}_apellido_materno"]`),
+      ].filter(Boolean).join(' ') || readVal(`[name="nueva_org_${rol}_nombre"]`);
+      return {
+        nombre: readVal('#nueva_org_nombre') || 'la nueva organización',
+        roles: [
+          { cargo: 'Presidente', nombre: readFullName('presidente'), rut: readVal('[name="nueva_org_presidente_rut"]') },
+          { cargo: 'Tesorero', nombre: readFullName('tesorero'), rut: readVal('[name="nueva_org_tesorero_rut"]') },
+          { cargo: 'Secretario', nombre: readFullName('secretario'), rut: readVal('[name="nueva_org_secretario_rut"]') },
+        ],
+      };
+    }
+
+    const list = document.getElementById('organizaciones-list');
+    const orgId = document.getElementById('organizacion_id')?.value || '';
+    const orgTxt = (document.getElementById('organizacion_input')?.value || '').trim().toLowerCase();
+    if (!list) return null;
+    for (const opt of list.querySelectorAll('option')) {
+      if ((orgId && opt.getAttribute('data-id') === orgId) || (!orgId && orgTxt && opt.value.trim().toLowerCase() === orgTxt)) {
+        return {
+          nombre: opt.value,
+          roles: [
+            { cargo: 'Presidente', nombre: opt.dataset.presNom || '', rut: opt.dataset.presRut || '' },
+            { cargo: 'Tesorero', nombre: opt.dataset.tesNom || '', rut: opt.dataset.tesRut || '' },
+            { cargo: 'Secretario', nombre: opt.dataset.secNom || '', rut: opt.dataset.secRut || '' },
+          ],
+        };
+      }
+    }
+    return null;
+  }
+
+  function validarRepresentanteOrgUI() {
+    const chkOrg = document.getElementById('chk_representa_org');
+    const box = document.getElementById('org-directiva-validacion');
+    if (!chkOrg || !chkOrg.checked) return true;
+    if (!box) return true;
+
+    let repVal = '';
+    const chkNuevo = document.getElementById('chk_nuevo_vecino');
+    if (chkNuevo && chkNuevo.checked) {
+      const nomNuevo = [
+        document.getElementById('nuevo_vecino_primer_nombre')?.value || '',
+        document.getElementById('nuevo_vecino_apellido_paterno')?.value || '',
+      ].filter(Boolean).join(' ').trim();
+      const rutNuevo = (document.getElementById('nuevo_vecino_rut')?.value || '').trim();
+      repVal = rutNuevo ? `${nomNuevo} (${rutNuevo})`.trim() : nomNuevo;
+    } else {
+      repVal = (document.getElementById('solicitante')?.value || '').trim();
+    }
+
+    const directiva = _obtenerDirectivaOrgSeleccionada();
+    if (!directiva || !repVal) {
+      box.classList.add('hidden');
+      return false;
+    }
+
+    let repRut = '';
+    const mPar = repVal.match(/\(([^)]+)\)/);
+    if (mPar) repRut = _normRutDir(mPar[1]);
+    if (!repRut) repRut = _normRutDir(repVal);
+    const repNom = _normTxtDir(repVal.split('(')[0]);
+
+    let matchCargo = null;
+    for (const r of directiva.roles) {
+      const cNom = _normTxtDir(r.nombre);
+      const cRut = _normRutDir(r.rut);
+      if (!cNom && !cRut) continue;
+      if (repRut && cRut) {
+        if (repRut === cRut) { matchCargo = r; break; }
+        continue;
+      }
+      if (repNom && cNom && (repNom === cNom || cNom.includes(repNom) || repNom.includes(cNom))) {
+        matchCargo = r;
+        break;
+      }
+    }
+
+    box.classList.remove('hidden');
+    if (matchCargo) {
+      box.className = 'rounded-xl px-3 py-2 text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200';
+      box.textContent = `✓ Directivo verificado: ${matchCargo.nombre || repVal} — Cargo: ${matchCargo.cargo}`;
+      return true;
+    }
+    box.className = 'rounded-xl px-3 py-2 text-[11px] font-bold bg-red-50 text-[#C41230] border border-red-200';
+    box.textContent = '✕ El vecino ingresado no pertenece a la junta de vecinos / organización (Presidente, Tesorero o Secretario). No se puede crear la atención.';
+    return false;
   }
 
   function toggleNuevaOrgAtencion(esNueva) {
@@ -1164,7 +1697,105 @@
         break;
       }
     }
+    const chkOrg = document.getElementById('chk_representa_org');
+    if (chkOrg && chkOrg.checked) {
+      validarRepresentanteOrgUI();
+    }
+    programarBusquedaPendientes({ vecino_id: hiddenId.value, q: val });
   }
+
+  let _pendientesTimer = null;
+  function limpiarAlertaPendientes() {
+    const box = document.getElementById('alerta-solicitudes-pendientes');
+    const lista = document.getElementById('alerta-pendientes-lista');
+    if (box) box.classList.add('hidden');
+    if (lista) lista.innerHTML = '';
+  }
+
+  function programarBusquedaPendientes(extra = {}) {
+    clearTimeout(_pendientesTimer);
+    _pendientesTimer = setTimeout(() => buscarAtencionesPendientes(extra), 220);
+  }
+
+  async function buscarAtencionesPendientes(extra = {}) {
+    const modo = document.getElementById('modo_vecino')?.value || 'existente';
+    const params = new URLSearchParams();
+    if (extra.vecino_id) params.set('vecino_id', extra.vecino_id);
+    if (extra.organizacion_id) params.set('organizacion_id', extra.organizacion_id);
+
+    if (modo === 'nuevo') {
+      const rutVal = document.getElementById('nuevo_vecino_rut')?.value?.trim() || '';
+      const nomVal = [
+        document.getElementById('nuevo_vecino_primer_nombre')?.value?.trim() || '',
+        document.getElementById('nuevo_vecino_apellido_paterno')?.value?.trim() || '',
+      ].filter(Boolean).join(' ');
+      if (rutVal) params.set('rut', rutVal);
+      if (nomVal) params.set('q', nomVal);
+    } else if (modo === 'organizacion') {
+      const orgId = extra.organizacion_id || document.getElementById('organizacion_id')?.value || '';
+      const orgTxt = extra.q || document.getElementById('organizacion_input')?.value?.trim() || '';
+      if (orgId) params.set('organizacion_id', orgId);
+      if (orgTxt) params.set('q', orgTxt);
+    } else {
+      const vecId = extra.vecino_id || document.getElementById('vecino_id')?.value || '';
+      const solTxt = extra.q || document.getElementById('solicitante')?.value?.trim() || '';
+      if (vecId) params.set('vecino_id', vecId);
+      if (solTxt) params.set('q', solTxt);
+    }
+
+    if (!params.get('vecino_id') && !params.get('organizacion_id') && !params.get('rut') && (params.get('q') || '').length < 3) {
+      limpiarAlertaPendientes();
+      return;
+    }
+
+    try {
+      const resp = await fetch(`/gestion/api/atenciones-pendientes/?${params.toString()}`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const box = document.getElementById('alerta-solicitudes-pendientes');
+      const titulo = document.getElementById('alerta-pendientes-titulo');
+      const countEl = document.getElementById('alerta-pendientes-count');
+      const lista = document.getElementById('alerta-pendientes-lista');
+      if (!box || !lista) return;
+
+      if (!data.pendientes || !data.pendientes.length) {
+        limpiarAlertaPendientes();
+        return;
+      }
+      if (titulo) {
+        titulo.textContent = data.total === 1
+          ? 'Solicitante con 1 solicitud pendiente:'
+          : `Solicitante con ${data.total} solicitudes pendientes:`;
+      }
+      if (countEl) countEl.textContent = String(data.total);
+      lista.innerHTML = data.pendientes.map(p => `
+        <li class="rounded-xl bg-white/95 border border-amber-200 px-2.5 py-2 flex flex-col gap-0.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono font-extrabold text-[#C41230]">${p.codigo_atencion}</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">${p.estado}</span>
+          </div>
+          <div class="text-[11px] font-bold text-slate-800">${p.solicitante}${p.vecino_rut ? ' · ' + p.vecino_rut : ''}</div>
+          <div class="text-[11px] text-slate-600 line-clamp-2">${p.descripcion}</div>
+          <div class="text-[10px] text-slate-500 flex flex-wrap gap-2">
+            <span>Ingreso: ${p.fecha}</span>
+            ${p.fecha_compromiso ? `<span>Compromiso: ${p.fecha_compromiso}</span>` : ''}
+            ${p.va_a_tubo ? '<span class="font-bold text-[#8B1D19]">En Tubo</span>' : ''}
+          </div>
+        </li>
+      `).join('');
+      box.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    } catch (e) {}
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    ['nuevo_vecino_rut', 'nuevo_vecino_primer_nombre', 'nuevo_vecino_apellido_paterno'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', () => programarBusquedaPendientes());
+    });
+  });
 
   function sincronizarRepresentante(val) {
     const list = document.getElementById('representantes-list');
@@ -1211,7 +1842,10 @@
         fechaInput.removeAttribute('required');
         fechaInput.value = '';
       }
-      if (areaInput) areaInput.value = '';
+      if (areaInput) {
+        areaInput.value = '';
+        areaInput.dispatchEvent(new Event('change'));
+      }
     }
   }
 
@@ -1229,7 +1863,35 @@
         fechaInput.removeAttribute('required');
         fechaInput.value = '';
       }
-      if (areaInput) areaInput.value = '';
+      if (areaInput) {
+        areaInput.value = '';
+        areaInput.dispatchEvent(new Event('change'));
+      }
+    }
+  }
+
+  function onItemAtencionChange(sel, mode) {
+    if (!sel) return;
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt || !opt.value) return;
+    const cod = (opt.dataset.codigo || '').toUpperCase();
+    const nom = (opt.textContent || '').toLowerCase();
+    const esSolucionesTubo = (cod === 'IT006' || nom.includes('soluciones al ingreso al tubo'));
+    if (!esSolucionesTubo) return;
+    if (mode === 'edit') {
+      const vatuboEdit = document.getElementById('at-edit-vatubo');
+      if (vatuboEdit && vatuboEdit.value !== 'true') {
+        vatuboEdit.value = 'true';
+        toggleCamposTuboEdicion('true');
+        vatuboEdit.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    } else {
+      const vatuboCreate = document.getElementById('va_a_tubo_select');
+      if (vatuboCreate && vatuboCreate.value !== '1') {
+        vatuboCreate.value = '1';
+        toggleCamposTubo('1');
+        vatuboCreate.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     }
   }
 
@@ -1248,6 +1910,12 @@
     if (modal) {
       modal.classList.remove('hidden');
       cambiarModoVecino('existente');
+      const selTubo = document.getElementById('va_a_tubo_select');
+      if (selTubo) {
+        selTubo.value = '0';
+        selTubo.dispatchEvent(new Event('change'));
+      }
+      toggleCamposTubo('0');
       if (window.lucide) lucide.createIcons();
     }
   }
@@ -1268,7 +1936,7 @@
     const sol = document.getElementById('solicitante')?.value;
     const nuevoNom = document.getElementById('nuevo_vecino_primer_nombre')?.value;
 
-    if (desc || sol || nuevoNom) {
+    if (desc || sol || nuevoNom || form.dataset.sgrDirty === '1') {
       Swal.fire({
         title: '¿Descartar cambios?',
         text: 'Se cancelará el ingreso y no se creará ningún registro en el sistema.',
@@ -1281,16 +1949,31 @@
         customClass: { popup: 'rounded-3xl font-sans' }
       }).then((result) => {
         if (result.isConfirmed) {
+          form.dataset.sgrDirty = '';
           form.reset();
+          limpiarAlertaPendientes();
           cambiarModoVecino('existente');
+          const selTuboR = document.getElementById('va_a_tubo_select');
+          if (selTuboR) {
+            selTuboR.value = '0';
+            selTuboR.dispatchEvent(new Event('change'));
+          }
+          toggleCamposTubo('0');
           const sub = document.getElementById('sub_atencion_id');
           if (sub) sub.innerHTML = '<option value="">Primero seleccione un Tipo de Atención</option>';
           if (modal) modal.classList.add('hidden');
         }
       });
     } else {
+      form.dataset.sgrDirty = '';
       form.reset();
       cambiarModoVecino('existente');
+      const selTuboR = document.getElementById('va_a_tubo_select');
+      if (selTuboR) {
+        selTuboR.value = '0';
+        selTuboR.dispatchEvent(new Event('change'));
+      }
+      toggleCamposTubo('0');
       const sub = document.getElementById('sub_atencion_id');
       if (sub) sub.innerHTML = '<option value="">Primero seleccione un Tipo de Atención</option>';
       if (modal) modal.classList.add('hidden');
@@ -1306,6 +1989,18 @@
         e.preventDefault();
         return false;
       }
+      const chkOrg = document.getElementById('chk_representa_org');
+      if (chkOrg && chkOrg.checked && !validarRepresentanteOrgUI()) {
+        e.preventDefault();
+        Swal.fire({
+          icon: 'error',
+          title: 'Representante no pertenece a la organización',
+          text: 'El vecino ingresado no pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario. No se puede crear la atención.',
+          confirmButtonColor: '#C41230',
+          customClass: { popup: 'rounded-3xl font-sans' }
+        });
+        return false;
+      }
       formSubmitting = true;
       const btn = document.getElementById('btn-guardar');
       if (btn) {
@@ -1318,8 +2013,19 @@
   }
 
   // Modal Ver Detalle y Gestión de Estado y Evidencia
-  function verDetalleAtencion(id, cod, sol, del, tipo, sub, desc, resp, creador, fecha, estado, eviCod, eviEstado, responsableId, responsableRol, delegacionId, vaTubo, fechaComp, areaApoyo, avanceObs, telefono, sectorNom) {
+  function verDetalleAtencion(id, cod, sol, del, tipo, sub, desc, resp, creador, fecha, estado, eviCod, eviEstado, responsableId, responsableRol, delegacionId, vaTubo, fechaComp, areaApoyo, avanceObs, telefono, sectorNom, itemId, codTubo = '') {
     cancelarEdicionAtencion();
+    const isTubo = (vaTubo === '1' || vaTubo === 'true' || vaTubo === true);
+    const tuboCodBadge = document.getElementById('at-tubo-cod-badge');
+    if (tuboCodBadge) {
+      if (isTubo && codTubo) {
+        tuboCodBadge.textContent = codTubo;
+        tuboCodBadge.classList.remove('hidden');
+      } else {
+        tuboCodBadge.textContent = '';
+        tuboCodBadge.classList.add('hidden');
+      }
+    }
     const codEl = document.getElementById('at-cod');
     if (codEl) codEl.textContent = cod;
     const solEl = document.getElementById('at-solicitante');
@@ -1330,6 +2036,8 @@
     if (telWrap) telWrap.classList.toggle('hidden', !telefono);
     const delEl = document.getElementById('at-del');
     if (delEl) delEl.textContent = del;
+    const delEditEl = document.getElementById('at-edit-delegacion-txt');
+    if (delEditEl) delEditEl.textContent = del || 'Ámbito Global / Central';
     const secEl = document.getElementById('at-sector');
     if (secEl) {
       secEl.textContent = sectorNom || '';
@@ -1352,7 +2060,6 @@
     if (estadoEl) estadoEl.textContent = estado;
 
     // Datos Tubo de Compromiso en Modo Lectura
-    const isTubo = (vaTubo === '1' || vaTubo === 'true' || vaTubo === true);
     const seccionLecturaTubo = document.getElementById('at-seccion-lectura-tubo');
     if (seccionLecturaTubo) {
       if (isTubo) {
@@ -1397,9 +2104,22 @@
       formEditar.dataset.solicitante = sol || '';
 
       if (descInput) descInput.value = desc || '';
-      if (estadoSelect) estadoSelect.value = estado || 'Registrada';
+      if (estadoSelect) {
+        estadoSelect.querySelectorAll('option[data-sistema-actual="1"]').forEach(o => o.remove());
+        if (estado === 'Resuelta' || estado === 'Vencida') {
+          const optSys = document.createElement('option');
+          optSys.value = estado;
+          optSys.textContent = `${estado} (Asignado por sistema)`;
+          optSys.hidden = true;
+          optSys.dataset.sistemaActual = '1';
+          estadoSelect.appendChild(optSys);
+        }
+        estadoSelect.value = estado || 'Pendiente';
+        estadoSelect.dispatchEvent(new Event('change'));
+      }
       if (vaTuboSelect) {
         vaTuboSelect.value = isTubo ? 'true' : 'false';
+        vaTuboSelect.dispatchEvent(new Event('change'));
         toggleCamposTuboEdicion(vaTuboSelect.value);
       }
       if (fechaCompInput) fechaCompInput.value = fechaComp || '';
@@ -1415,6 +2135,11 @@
         }
         areaApoyoInput.value = valArea;
         areaApoyoInput.dispatchEvent(new Event('change'));
+      }
+      const itemEditSel = document.getElementById('at-edit-item');
+      if (itemEditSel) {
+        itemEditSel.value = itemId || '';
+        itemEditSel.dispatchEvent(new Event('change'));
       }
       if (avanceObsInput) avanceObsInput.value = avanceObs || '';
 
@@ -1451,7 +2176,12 @@
     if (formAprobar) formAprobar.action = `/gestion/atenciones/${id}/validar-evidencia/`;
 
     const formRechazar = document.getElementById('form-rechazar-evidencia');
-    if (formRechazar) formRechazar.action = `/gestion/atenciones/${id}/validar-evidencia/`;
+    if (formRechazar) {
+      formRechazar.action = `/gestion/atenciones/${id}/validar-evidencia/`;
+      formRechazar.dataset.auditConfirmed = '';
+      const obsRej = formRechazar.querySelector('input[name="observaciones"]');
+      if (obsRej) obsRej.value = '';
+    }
 
     const uploadForm = document.getElementById('form-subir-evidencia');
     if (uploadForm) {
@@ -1480,6 +2210,19 @@
         empty.className = 'text-xs text-slate-500';
         empty.textContent = 'No hay evidencias adjuntas.';
         evidenceTarget.appendChild(empty);
+      }
+    }
+
+    const audSource = document.getElementById(`auditoria-evidencias-atencion-${id}`);
+    const audWrap = document.getElementById('at-auditoria-evidencias-wrap');
+    const audTarget = document.getElementById('at-auditoria-evidencias-lista');
+    if (audWrap && audTarget) {
+      audTarget.replaceChildren();
+      if (audSource && audSource.children.length) {
+        Array.from(audSource.children).forEach((item) => audTarget.appendChild(item.cloneNode(true)));
+        audWrap.classList.remove('hidden');
+      } else {
+        audWrap.classList.add('hidden');
       }
     }
 
@@ -1609,15 +2352,131 @@
     if (window.lucide) lucide.createIcons();
   }
 
+  function verDetalleAtencionCardBtn(btn) {
+    if (!btn) return;
+    const d = btn.dataset;
+    verDetalleAtencion(
+      d.id, d.codigo, d.solicitante, d.delegacion, d.tipo, d.sub,
+      d.descripcion, d.resp, d.creador, d.fecha, d.estado,
+      d.evicod, d.eviestado, d.respid, d.resprol, d.delid,
+      d.vatubo, d.fechacomp, d.areaapoyo, d.avanceobs,
+      d.telefono || '', d.sector || '', d.itemid || '', d.codigotubo || ''
+    );
+  }
+
+  function _getCookieAt(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      for (const c of document.cookie.split(';')) {
+        const cookie = c.trim();
+        if (cookie.startsWith(name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
+  }
+
+  let _atDragUrl = null;
+  function atDragStart(ev, urlCambiarEstado) {
+    _atDragUrl = urlCambiarEstado;
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = 'move';
+      ev.dataTransfer.setData('text/plain', String(urlCambiarEstado || ''));
+    }
+  }
+
+  function atAllowDrop(ev) {
+    ev.preventDefault();
+    ev.currentTarget.classList.add('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+  }
+
+  function atDragLeave(ev) {
+    ev.currentTarget.classList.remove('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+  }
+
+  function atBloqueadoResuelta(ev) {
+    ev.preventDefault();
+    ev.currentTarget.classList.remove('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+    _atDragUrl = null;
+    if (window.Swal) {
+      Swal.fire({
+        icon: 'info',
+        title: 'Acción no permitida manualmente',
+        text: 'Una atención solo cambia a Realizado al aprobar sus evidencias (Antes y Después).',
+        confirmButtonColor: '#C41230',
+        customClass: { popup: 'rounded-3xl font-sans' }
+      });
+    } else {
+      alert('Una atención solo cambia a Realizado al aprobar sus evidencias.');
+    }
+  }
+
+  function atBloqueadoVencida(ev) {
+    ev.preventDefault();
+    ev.currentTarget.classList.remove('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+    _atDragUrl = null;
+    if (window.Swal) {
+      Swal.fire({
+        icon: 'info',
+        title: 'Acción no permitida manualmente',
+        text: 'El estado Vencida se asigna automáticamente cuando supera su fecha o trimestre.',
+        confirmButtonColor: '#C41230',
+        customClass: { popup: 'rounded-3xl font-sans' }
+      });
+    } else {
+      alert('El estado Vencida se asigna automáticamente por el sistema.');
+    }
+  }
+
+  function atDrop(ev, nuevoEstado) {
+    ev.preventDefault();
+    ev.currentTarget.classList.remove('ring-2', 'ring-[#C41230]/40', 'bg-red-50/40');
+    const rawUrl = ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : null;
+    const urlCambiarEstado = rawUrl || _atDragUrl;
+    if (urlCambiarEstado) {
+      moverTarjetaAtencion(urlCambiarEstado, nuevoEstado);
+    }
+    _atDragUrl = null;
+  }
+
+  async function moverTarjetaAtencion(urlCambiarEstado, nuevoEstado) {
+    const formData = new FormData();
+    formData.append('nuevo_estado', nuevoEstado);
+    try {
+      const resp = await fetch(urlCambiarEstado, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': _getCookieAt('csrftoken') || '',
+        },
+        body: formData,
+      });
+      const data = await resp.json();
+      if (resp.ok && data.ok) {
+        window.location.reload();
+      } else {
+        alert(data.error || 'No fue posible actualizar el estado de la atención.');
+      }
+    } catch (err) {
+      alert('Error de conexión al actualizar el estado.');
+    }
+  }
+
   {% if abrir_tubo and delegacion_activa %}
   document.addEventListener('DOMContentLoaded', function() {
     abrirModalNuevaAtencion();
     const selTubo = document.getElementById('va_a_tubo_select');
     if (selTubo) {
       selTubo.value = '1';
+      selTubo.dispatchEvent(new Event('change'));
       toggleCamposTubo('1');
     }
   });
   {% endif %}
 </script>
+{% if permisos.puede_importar_excel %}
+  {% include "gestion/includes/modal_importar_excel.html" with import_module="atenciones" import_module_label="Carga masiva de Atenciones Ciudadanas (compatible con matriz municipal)" import_columns_hint="Solicitante, RUT, Teléfono, Tipo Atención, Sub Atención, Ítem, Descripción, Observaciones, Origen, Va a Tubo, Fecha Compromiso, Área Apoyo, Estado, Delegación" %}
+{% endif %}
 {% endblock %}

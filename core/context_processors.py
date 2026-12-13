@@ -1,8 +1,16 @@
 from django.conf import settings
+from django.utils import timezone
 from accounts.models import Delegacion, Funcionario, FuncionarioRol, Rol
-from core.utils import obtener_nombre_corto
+from core.utils import (
+    buscar_periodo_para_fecha,
+    construir_resumen_por_vencer,
+    obtener_nombre_corto,
+    obtener_trimestre,
+)
 
 def global_context(request):
+    hoy = timezone.localdate()
+    trimestre_actual_num, trimestre_actual_label = obtener_trimestre(hoy)
     if not request.user.is_authenticated:
         return {
             'user_rol_name': 'Invitado',
@@ -12,6 +20,10 @@ def global_context(request):
             'can_switch_delegacion': False,
             'permisos': {},
             'aura_enabled': getattr(settings, 'AURA_ENABLED', False),
+            'hoy_iso': hoy.isoformat(),
+            'trimestre_actual_num': trimestre_actual_num,
+            'trimestre_actual_label': trimestre_actual_label,
+            'periodo_activo_global': None,
         }
 
     # Obtener funcionario asociado
@@ -28,8 +40,13 @@ def global_context(request):
         elif request.user.is_staff:
             rol_name = "Administrador"
 
-    # Determinar alcance de delegaciones
-    es_admin = (rol_name.lower() in ['administrador', 'superadministrador']) or request.user.is_superuser
+    # Determinar alcance de delegaciones: Coordinador tiene las mismas capacidades que Administrador
+    es_coordinador_rol = ('coordinador' in rol_name.lower())
+    es_admin = (
+        rol_name.lower() in ['administrador', 'superadministrador']
+        or es_coordinador_rol
+        or request.user.is_superuser
+    )
     todas_activas = list(Delegacion.objects.filter(estado='Activa').order_by('id'))
 
     delegacion_activa = None
@@ -77,6 +94,7 @@ def global_context(request):
         'puede_eliminar': es_admin or es_coordinador or es_delegado,
         'puede_ingresar_atencion': not (es_consultor or es_cliente),
         'puede_cambiar_estado_atencion': not (es_consultor or es_cliente),
+        'puede_importar_excel': es_admin or es_coordinador or es_delegado,
         # Módulos permitidos en el menú lateral:
         'ver_inicio': not es_cliente,
         'ver_delegaciones': es_admin,
@@ -88,14 +106,39 @@ def global_context(request):
         'ver_area_apoyo': es_admin or es_coordinador,
         'ver_atenciones': not es_cliente,
         'ver_organizaciones': not es_cliente,
-        'ver_tipo_gestion': es_admin or es_coordinador,
         'ver_vecinos': not es_cliente,
         'ver_sectores': not es_cliente,
-        'ver_reportes': es_admin or es_coordinador or es_delegado,
+        'ver_reportes': not es_cliente,
         'ver_portal_cliente': es_cliente,
     }
 
     nombre_corto = obtener_nombre_corto(funcionario or request.user)
+    periodo_activo_global = buscar_periodo_para_fecha(hoy)
+
+    aviso_por_vencer = None
+    path_actual = getattr(request, 'path', '') or ''
+    if (
+        not es_cliente
+        and getattr(request, 'method', 'GET') == 'GET'
+        and not path_actual.startswith(('/api/', '/static/', '/media/', '/ws/'))
+        and request.headers.get('X-Requested-With') != 'XMLHttpRequest'
+    ):
+        del_key = delegacion_activa.id if delegacion_activa else None
+        ver_todos_pv = bool(es_admin or es_coordinador or es_delegado)
+        cache_key = (del_key, es_admin, request.user.id, ver_todos_pv, hoy)
+        cached = getattr(request, '_sgr_aviso_por_vencer_cache', None)
+        if cached and cached.get('key') == cache_key:
+            aviso_por_vencer = cached['val']
+        else:
+            aviso_por_vencer = construir_resumen_por_vencer(
+                delegacion_activa=delegacion_activa,
+                es_admin=es_admin,
+                hoy=hoy,
+                periodo_actual=periodo_activo_global,
+                usuario=request.user,
+                ver_todos=ver_todos_pv,
+            )
+            request._sgr_aviso_por_vencer_cache = {'key': cache_key, 'val': aviso_por_vencer}
 
     return {
         'funcionario_actual': funcionario,
@@ -106,4 +149,9 @@ def global_context(request):
         'can_switch_delegacion': can_switch,
         'permisos': permisos,
         'aura_enabled': getattr(settings, 'AURA_ENABLED', False),
+        'hoy_iso': hoy.isoformat(),
+        'trimestre_actual_num': trimestre_actual_num,
+        'trimestre_actual_label': trimestre_actual_label,
+        'periodo_activo_global': periodo_activo_global,
+        'aviso_por_vencer': aviso_por_vencer,
     }

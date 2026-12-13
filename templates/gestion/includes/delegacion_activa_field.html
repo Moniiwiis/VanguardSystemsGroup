@@ -1,0 +1,7 @@
+<div class="space-y-1">
+  <label class="block text-xs font-extrabold text-slate-700">{{ label|default:"Delegación Municipal" }}</label>
+  <div class="w-full px-4 py-2 rounded-full border border-slate-200 bg-slate-50/70 text-xs font-extrabold text-slate-800 flex items-center gap-2 select-none">
+    <i data-lucide="building-2" class="w-4 h-4 text-[#C41230] shrink-0"></i>
+    <span{% if span_id %} id="{{ span_id }}"{% endif %}>{% if delegacion %}{{ delegacion.nombre }}{% elif delegacion_alt %}{{ delegacion_alt.nombre }}{% elif value %}{{ value }}{% else %}{{ fallback|default:"Ámbito Global / Central" }}{% endif %}</span>
+  </div>
+</div>

@@ -3,16 +3,19 @@ from urllib.parse import urlencode
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
-from accounts.models import Funcionario
+from accounts.models import Delegacion, Funcionario, Rol
 from core.context_processors import global_context
 from .models import ChatContactPreference, ChatMessage
 from .services import (
+    CHAT_AUDIT_SESSION_KEY,
     build_direct_room_id,
     can_contact_user,
     can_access_support_channel,
@@ -38,7 +41,7 @@ def _employee_details(user_ids):
         employee.user_id: employee
         for employee in Funcionario.objects.filter(
             user_id__in=user_ids,
-        ).select_related('cargo', 'sector', 'delegacion')
+        ).select_related('delegacion').prefetch_related('funcionariorol_set__rol')
     }
 
 
@@ -52,9 +55,10 @@ def _chat_url_for_contact(contact_id):
 
 
 @login_required
+@xframe_options_sameorigin
 def chat_room(request):
     ctx = global_context(request)
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if ctx.get('permisos', {}).get('es_cliente') or access['es_cliente']:
         return redirect('portal_cliente')
     support_channel = request.GET.get('support') == '1'
@@ -115,7 +119,7 @@ def chat_room(request):
         direct_contact = contact
         conversation_id = build_direct_room_id(request.user.pk, contact.pk)
     elif conversation_id:
-        if not resolve_chat_room(request.user, conversation_id):
+        if not resolve_chat_room(request.user, conversation_id, actor_access=access):
             messages.error(request, 'No tienes permiso para acceder a esa conversación.')
             return redirect('websocket:chat_index')
         participant_ids = parse_direct_room_id(conversation_id)
@@ -159,7 +163,7 @@ def chat_room(request):
             conversation_title = f'{first_name} ↔ {second_name}'
             conversation_subtitle = (
                 f'{first_delegation} · {second_delegation} · '
-                'Vista global de solo lectura'
+                'Supervisión / Auditoría · Solo lectura'
             )
             alignment_user_id = first_user.pk
         else:
@@ -170,8 +174,8 @@ def chat_room(request):
             conversation_title = display_name or _user_label(direct_contact)
             direct_employee = employee_details.get(direct_contact.pk)
             cargo = (
-                direct_employee.cargo.nombre_cargo
-                if direct_employee and direct_employee.cargo_id
+                direct_employee.get_rol_nombre('Funcionario')
+                if direct_employee
                 else 'Funcionario'
             )
             delegation = (
@@ -181,10 +185,28 @@ def chat_room(request):
             )
             conversation_subtitle = f'{cargo} · {delegation}'
         if request.user.pk in participant_ids:
-            mark_chat_messages_read(request.user, conversation_id)
-        initial_messages = get_recent_chat_messages(conversation_id, request.user)
+            mark_chat_messages_read(request.user, conversation_id, actor_access=access)
+        initial_messages = get_recent_chat_messages(conversation_id, request.user, actor_access=access)
 
-    can_send_message = bool(
+    prev_date_iso = None
+    for msg in initial_messages:
+        msg_date_iso = msg.get('date_iso') or ''
+        msg['show_day_notice'] = bool(not support_channel and msg_date_iso and msg_date_iso != prev_date_iso)
+        if msg_date_iso:
+            prev_date_iso = msg_date_iso
+
+    hoy = timezone.localdate()
+    hoy_iso = hoy.isoformat()
+    hoy_fecha_display = hoy.strftime('%d/%m/%Y')
+    last_msg_date_iso = initial_messages[-1].get('date_iso', '') if initial_messages else ''
+    show_today_notice_after = bool(
+        conversation_id
+        and not support_channel
+        and initial_messages
+        and last_msg_date_iso != hoy_iso
+    )
+
+    can_render_send_bar = bool(
         support_channel
         or (
             conversation_id
@@ -193,6 +215,27 @@ def chat_room(request):
             and can_contact_user(request.user, direct_contact, actor_access=access)
         )
     )
+    can_send_message = bool(can_render_send_bar and not access['audit_enabled'])
+    prefill_message = (
+        request.GET.get('draft', '').strip()[:300]
+        if (can_send_message and direct_contact and not support_channel)
+        else ''
+    )
+    cargos_filtro = Rol.objects.filter(estado='Activo').exclude(nombre_rol__icontains='cliente').order_by('nombre_rol')
+    can_filter_delegaciones = access['es_admin'] or access['es_global']
+    delegaciones_filtro = Delegacion.objects.filter(estado='Activa').order_by('id') if can_filter_delegaciones else []
+    delegacion_seleccionada_chat = None
+    if can_filter_delegaciones:
+        if 'delegacion' in request.GET:
+            del_param = request.GET.get('delegacion', '').strip()
+            if del_param.isdigit():
+                delegacion_seleccionada_chat = Delegacion.objects.filter(
+                    id=int(del_param),
+                    estado='Activa',
+                ).first()
+        elif ctx.get('delegacion_activa'):
+            delegacion_seleccionada_chat = ctx['delegacion_activa']
+
     return render(request, 'websocket/chat.html', {
         'conversation_id': conversation_id,
         'is_support_channel': support_channel,
@@ -208,8 +251,22 @@ def chat_room(request):
         'initial_messages': initial_messages,
         'chat_contacts_url': reverse('websocket:contacts'),
         'can_manage_contacts': access['es_admin'],
+        'can_audit_chat': access['can_audit'],
+        'audit_mode_enabled': access['audit_enabled'],
+        'audit_mode_url': reverse('websocket:audit_mode'),
         'is_chat_global': access['es_global'],
+        'can_filter_delegaciones': can_filter_delegaciones,
+        'cargos_filtro': cargos_filtro,
+        'delegaciones_filtro': delegaciones_filtro,
+        'delegacion_seleccionada_chat': delegacion_seleccionada_chat,
+        'can_render_send_bar': can_render_send_bar,
         'can_send_message': can_send_message,
+        'prefill_message': prefill_message,
+        'audit_blocked_send': bool(access['audit_enabled']),
+        'hoy_iso': hoy_iso,
+        'hoy_fecha_display': hoy_fecha_display,
+        'last_msg_date_iso': last_msg_date_iso,
+        'show_today_notice_after': show_today_notice_after,
         'chat_widget_mode': request.GET.get('widget') == '1',
         'message_action_url': reverse('websocket:message_action'),
         'contact_preference_url': reverse('websocket:contact_preference', args=[0]),
@@ -220,9 +277,14 @@ def chat_room(request):
 @login_required
 @require_POST
 def send_message(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
+    if access['audit_enabled']:
+        return JsonResponse(
+            {'error': 'El envío de mensajes está deshabilitado mientras el Modo Supervisión esté activo.'},
+            status=403,
+        )
 
     conversation_id = request.POST.get(
         'chat_id',
@@ -232,7 +294,7 @@ def send_message(request):
     if (
         not participants
         or request.user.pk not in participants
-        or not resolve_chat_room(request.user, conversation_id)
+        or not resolve_chat_room(request.user, conversation_id, actor_access=access)
     ):
         return JsonResponse(
             {'error': 'No tienes permiso para enviar mensajes en esta conversación.'},
@@ -247,7 +309,7 @@ def send_message(request):
         )
 
     try:
-        payload = publish_chat_message(request.user, conversation_id, message)
+        payload = publish_chat_message(request.user, conversation_id, message, actor_access=access)
     except PermissionError:
         return JsonResponse({'error': 'No tienes permiso para enviar el mensaje.'}, status=403)
     return JsonResponse({'ok': True, 'item': payload})
@@ -272,9 +334,15 @@ def support_messages_feed(request):
 def support_send_message(request):
     if not can_access_support_channel(request.user):
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
+    access = get_chat_access(request.user, session=request.session)
+    if access['audit_enabled']:
+        return JsonResponse(
+            {'error': 'El envío de mensajes está deshabilitado mientras el Modo Supervisión esté activo.'},
+            status=403,
+        )
     message = request.POST.get('message', '')
     try:
-        payload = publish_support_message(request.user, message)
+        payload = publish_support_message(request.user, message, actor_access=access)
     except ValueError as error:
         return JsonResponse({'error': str(error)}, status=400)
     except PermissionError as error:
@@ -285,7 +353,7 @@ def support_send_message(request):
 @login_required
 @require_GET
 def messages_feed(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
 
@@ -293,21 +361,22 @@ def messages_feed(request):
         'chat_id',
         request.GET.get('conversation', ''),
     ).strip()
-    if not resolve_chat_room(request.user, conversation_id):
+    if not resolve_chat_room(request.user, conversation_id, actor_access=access):
         return JsonResponse(
             {'error': 'No tienes permiso para acceder a esta conversación.'},
             status=403,
         )
     return JsonResponse({
         'ok': True,
-        'messages': get_recent_chat_messages(conversation_id, request.user),
+        'messages': get_recent_chat_messages(conversation_id, request.user, actor_access=access),
     })
 
 
 @login_required
 @require_POST
 def message_action(request):
-    if get_chat_access(request.user)['es_cliente']:
+    access = get_chat_access(request.user, session=request.session)
+    if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
 
     conversation_id = request.POST.get('chat_id', '').strip()
@@ -328,6 +397,7 @@ def message_action(request):
                 conversation_id,
                 int(message_id),
                 new_text,
+                actor_access=access,
             )
         except ChatMessage.DoesNotExist:
             return JsonResponse({'error': 'El mensaje no existe.'}, status=404)
@@ -340,6 +410,7 @@ def message_action(request):
                 conversation_id,
                 int(message_id),
                 'everyone' if action == 'delete_everyone' else 'me',
+                actor_access=access,
             )
         except ChatMessage.DoesNotExist:
             return JsonResponse({'error': 'El mensaje no existe.'}, status=404)
@@ -353,11 +424,12 @@ def message_action(request):
 @login_required
 @require_POST
 def contact_preference(request, contact_id):
-    if get_chat_access(request.user)['es_cliente']:
+    access = get_chat_access(request.user, session=request.session)
+    if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
     contact = get_user_model().objects.filter(pk=contact_id, is_active=True).first()
     if not contact or contact.pk == request.user.pk or not (
-        can_contact_user(request.user, contact)
+        can_contact_user(request.user, contact, actor_access=access)
         or can_contact_user(contact, request.user)
     ):
         return JsonResponse({'error': 'No tienes permiso para modificar este contacto.'}, status=403)
@@ -388,11 +460,11 @@ def contact_preference(request, contact_id):
 @login_required
 @require_GET
 def contacts_feed(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
 
-    contacts = list(get_chat_contacts(request.user, request.GET))
+    contacts = list(get_chat_contacts(request.user, request.GET, actor_access=access))
     display_names = dict(
         ChatContactPreference.objects.filter(
             owner=request.user,
@@ -403,18 +475,43 @@ def contacts_feed(request):
         request.user,
         [contact.user_id for contact in contacts],
     )
-    response_contacts = [
-        {
+    contact_user_ids = {contact.user_id for contact in contacts}
+    last_msg_by_contact = {}
+    if contact_user_ids:
+        user_messages = ChatMessage.objects.filter(
+            (Q(sender=request.user) & Q(recipient_id__in=contact_user_ids))
+            | (Q(recipient=request.user) & Q(sender_id__in=contact_user_ids))
+        ).order_by('-created_at', '-id')
+        for msg in user_messages.iterator():
+            if request.user.pk in (msg.oculto_para or []):
+                continue
+            other_id = msg.recipient_id if msg.sender_id == request.user.pk else msg.sender_id
+            if other_id not in last_msg_by_contact:
+                last_msg_by_contact[other_id] = {
+                    'message': msg.message,
+                    'date': timezone.localtime(msg.created_at).strftime('%d/%m/%Y'),
+                    'time': timezone.localtime(msg.created_at).strftime('%H:%M'),
+                    'ts': msg.created_at.timestamp(),
+                    'sender_id': msg.sender_id,
+                }
+                if len(last_msg_by_contact) == len(contact_user_ids):
+                    break
+
+    scope = request.GET.get('scope', '').strip().lower()
+    response_contacts = []
+    for contact in contacts:
+        last_info = last_msg_by_contact.get(contact.user_id)
+        if scope == 'active' and not last_info:
+            continue
+        response_contacts.append({
             'id': contact.user_id,
             'rut': contact.identificador_institucional,
             'nombre': contact.user.first_name,
             'apellido': contact.user.last_name,
-            'cargo': contact.cargo.nombre_cargo if contact.cargo_id else '',
-            'seccion': contact.sector.nombre if contact.sector_id else '',
+            'cargo': contact.get_rol_nombre('Funcionario'),
+            'seccion': '',
             'delegacion': contact.delegacion.nombre if contact.delegacion_id else 'Global',
-            'rol': contact.funcionariorol_set.first().rol.nombre_rol
-            if contact.funcionariorol_set.exists()
-            else 'Funcionario',
+            'rol': contact.get_rol_nombre('Funcionario'),
             'puede_contactar': can_contact_user(
                 request.user,
                 contact,
@@ -423,11 +520,19 @@ def contacts_feed(request):
             'activo': contact.estado,
             'unread_count': unread_counts.get(contact.user_id, 0),
             'display_name': display_names.get(contact.user_id, ''),
-        }
-        for contact in contacts
-    ]
+            'has_messages': bool(last_info),
+            'last_message': last_info['message'] if last_info else '',
+            'last_date': last_info['date'] if last_info else '',
+            'last_time': last_info['time'] if last_info else '',
+            'last_ts': last_info['ts'] if last_info else 0,
+        })
+
+    if scope == 'active':
+        response_contacts.sort(key=lambda item: (-item['last_ts'], item['nombre'], item['apellido']))
+
     return JsonResponse({
         'ok': True,
+        'audit_enabled': access['audit_enabled'],
         'contacts': response_contacts,
         'conversations': get_active_conversations(request.GET) if access['es_global'] else [],
     })
@@ -435,8 +540,29 @@ def contacts_feed(request):
 
 @login_required
 @require_POST
+def toggle_audit_mode(request):
+    access = get_chat_access(request.user, session=request.session)
+    if access['es_cliente'] or not access['can_audit']:
+        return JsonResponse(
+            {'error': 'Solo administradores y coordinadores pueden activar la supervisión de chats.'},
+            status=403,
+        )
+    raw_enabled = request.POST.get('enabled', '').strip().lower()
+    if raw_enabled in {'1', 'true', 'on', 'si', 'sí'}:
+        enabled = True
+    elif raw_enabled in {'0', 'false', 'off', 'no'}:
+        enabled = False
+    else:
+        enabled = not bool(request.session.get(CHAT_AUDIT_SESSION_KEY, False))
+    request.session[CHAT_AUDIT_SESSION_KEY] = enabled
+    request.session.modified = True
+    return JsonResponse({'ok': True, 'audit_enabled': enabled})
+
+
+@login_required
+@require_POST
 def mark_read(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
     conversation_id = request.POST.get(
@@ -447,13 +573,13 @@ def mark_read(request):
     if (
         not participants
         or request.user.pk not in participants
-        or not resolve_chat_room(request.user, conversation_id)
+        or not resolve_chat_room(request.user, conversation_id, actor_access=access)
     ):
         return JsonResponse(
             {'error': 'Solo los participantes pueden marcar sus mensajes como leídos.'},
             status=403,
         )
-    updated = mark_chat_messages_read(request.user, conversation_id)
+    updated = mark_chat_messages_read(request.user, conversation_id, actor_access=access)
     return JsonResponse({'ok': True, 'marked_read': updated})
 
 
@@ -464,7 +590,7 @@ def _chat_notification_url(sender_id):
 @login_required
 @require_GET
 def unread_count(request):
-    access = get_chat_access(request.user)
+    access = get_chat_access(request.user, session=request.session)
     if access['es_cliente']:
         return JsonResponse({'error': 'Acceso denegado.'}, status=403)
 

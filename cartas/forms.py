@@ -19,7 +19,7 @@ class CartaForm(forms.ModelForm):
             'fono_contacto': forms.TextInput(attrs={
                 'data-phone-cl': 'true',
                 'maxlength': '60',
-                'placeholder': '+56 9 1234 5678',
+                'placeholder': '+56 9 1234 5678 o +56 51 220 1234',
             }),
             'actividad_tema': forms.Textarea(attrs={'rows': 3, 'maxlength': '1000'}),
             'fecha_actividad': forms.TextInput(attrs={

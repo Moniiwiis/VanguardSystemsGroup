@@ -12,5 +12,6 @@ pymongo==4.17.0
 pypdf==6.21.3
 python-docx==1.2.0
 python-dotenv==1.2.3
+selenium==4.54.0
 sqlparse==0.6.0
 tzdata==2026.4

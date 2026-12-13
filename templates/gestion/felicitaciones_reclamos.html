@@ -1,0 +1,1412 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Felicitaciones, Reclamos y Sugerencias — Sistema Municipal La Serena{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <!-- Encabezado de Página -->
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
+      <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <span>Gestión Territorial</span>
+        <span class="text-slate-300">/</span>
+        <span class="text-[#C41230]">Felicitaciones, Reclamos y Sugerencias</span>
+      </div>
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">
+        Registro de Felicitaciones, Reclamos y Sugerencias
+      </h1>
+      <p class="text-xs text-slate-500 max-w-2xl">
+        Formulario formal de recepción territorial de <strong>Felicitaciones</strong>, <strong>Reclamos</strong> y <strong>Sugerencias</strong> ciudadanas.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0">
+      {% if delegacion_activa %}
+        <div class="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-red-50 text-[#C41230] border border-red-200/90 text-xs font-bold">
+          <i data-lucide="map-pin" class="w-4 h-4 text-[#C41230]"></i>
+          <span>Delegación: <strong>{{ delegacion_activa.nombre }}</strong></span>
+        </div>
+      {% else %}
+        {% include "gestion/includes/alerta_delegacion_requerida.html" %}
+      {% endif %}
+
+      {% if not permisos.es_consultor and delegacion_activa %}
+        <button type="button" onclick="abrirModalCrearFR()"
+                class="px-5 py-2.5 bg-[#C41230] hover:bg-[#8B1D19] active:bg-[#700F17] text-white text-xs font-extrabold rounded-full shadow-md transition-all flex items-center gap-2 cursor-pointer">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>Nuevo Registro</span>
+        </button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Tarjetas Resumen -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Registros</span>
+        <span class="text-2xl font-extrabold text-slate-900 mt-1 block font-mono">{{ total_registros }}</span>
+        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">En el período y alcance activo</span>
+      </div>
+      <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+        <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Felicitaciones</span>
+        <span class="text-2xl font-extrabold text-emerald-700 mt-1 block font-mono">{{ total_felicitaciones }}</span>
+        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">Registradas en el período</span>
+      </div>
+      <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+        <i data-lucide="award" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-red-200 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <span class="text-[11px] font-bold text-[#C41230] uppercase tracking-wider block">Reclamos</span>
+        <span class="text-2xl font-extrabold text-[#C41230] mt-1 block font-mono">{{ total_reclamos }}</span>
+        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">Registrados en el período</span>
+      </div>
+      <div class="w-11 h-11 rounded-2xl bg-red-50 text-[#C41230] flex items-center justify-center shrink-0">
+        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-blue-200 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <span class="text-[11px] font-bold text-blue-700 uppercase tracking-wider block">Sugerencias</span>
+        <span class="text-2xl font-extrabold text-blue-700 mt-1 block font-mono">{{ total_sugerencias }}</span>
+        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">Aportes y propuestas vecinales</span>
+      </div>
+      <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+        <i data-lucide="message-square-plus" class="w-5 h-5"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- Listado y Filtros -->
+  <div class="space-y-4">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-900">Historial de Felicitaciones, Reclamos y Sugerencias</h2>
+        <p class="text-xs text-slate-500 font-medium">Registro territorial por fecha, solicitante y funcionario asociado</p>
+      </div>
+      <a href="?q={{ q|urlencode }}&tipo={{ filtro_tipo|urlencode }}&periodo={% if periodo_seleccionado %}{{ periodo_seleccionado.id }}{% else %}all{% endif %}{% if delegacion_seleccionada %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&orden={{ orden|urlencode }}&export=excel"
+         class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm shrink-0">
+        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+        <span>Exportar a Excel</span>
+      </a>
+    </div>
+
+    <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+      <form method="GET" action="{% url 'gestion_felicitaciones_reclamos' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
+        <div class="relative flex-1 min-w-[220px]">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </div>
+          <input type="text" name="q" value="{{ q }}" placeholder="Buscar por código, solicitante, RUT, dirigido a, lugar o descripción..."
+                 class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C41230]" />
+        </div>
+
+        {% if permisos.es_admin %}
+        <select name="delegacion" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+          <option value="" {% if not delegacion_seleccionada %}selected{% endif %}>Delegación: Todas</option>
+          {% for d in todas_delegaciones %}
+            <option value="{{ d.id }}" {% if delegacion_seleccionada and delegacion_seleccionada.id == d.id %}selected{% endif %}>{{ d.nombre }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+
+        <select name="periodo" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+          <option value="all" {% if not periodo_seleccionado %}selected{% endif %}>Período: Todos</option>
+          {% for p in periodos_disponibles %}
+            <option value="{{ p.id }}" {% if periodo_seleccionado and periodo_seleccionado.id == p.id %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+
+        <select name="tipo" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+          <option value="" {% if not filtro_tipo %}selected{% endif %}>Tipo: Todos</option>
+          <option value="felicitacion" {% if filtro_tipo == 'felicitacion' %}selected{% endif %}>Felicitaciones</option>
+          <option value="reclamo" {% if filtro_tipo == 'reclamo' %}selected{% endif %}>Reclamos</option>
+          <option value="sugerencia" {% if filtro_tipo == 'sugerencia' %}selected{% endif %}>Sugerencias</option>
+        </select>
+
+        {% include "gestion/includes/ordering_control.html" %}
+      </form>
+    </div>
+
+    <!-- Tabla Principal -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-700">
+          <thead class="bg-slate-50/90 border-b border-slate-200 text-slate-800 font-bold uppercase tracking-wider text-[11px]">
+            <tr>
+              <th class="py-2.5 px-3 whitespace-nowrap">Código</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Tipo / Asunto</th>
+              <th class="py-2.5 px-3">Solicitante</th>
+              <th class="py-2.5 px-3 leading-tight w-[145px]">Funcionario<br>Asociado</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Lugar / Sector</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Descripción</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Cierre</th>
+              <th class="py-2.5 px-3 text-center whitespace-nowrap">Adjuntos</th>
+              <th class="py-2.5 px-3 text-center whitespace-nowrap w-24 sticky right-0 bg-slate-50/95 backdrop-blur-sm shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">Acciones</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 font-medium">
+            {% for r in registros %}
+            <tr class="group hover:bg-slate-50/70 transition-colors">
+              <td class="py-3 px-3 font-mono font-extrabold text-[#C41230] whitespace-nowrap">
+                {{ r.get_codigo }}
+                <span class="block text-[10px] font-mono text-slate-400 font-semibold mt-0.5">{{ r.fecha_evento|date:"d/m/Y" }}</span>
+              </td>
+              <td class="py-3 px-3 whitespace-nowrap">
+                {% if r.tipo == 'felicitacion' %}
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Felicitación
+                  </span>
+                {% elif r.tipo == 'reclamo' %}
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-[#C41230] border border-red-200">
+                    Reclamo
+                  </span>
+                {% else %}
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
+                    Sugerencia
+                  </span>
+                {% endif %}
+                {% if r.item %}
+                  <span class="block text-[10px] font-mono font-extrabold text-[#C41230] mt-0.5">{{ r.item.get_codigo }}</span>
+                {% endif %}
+                {% if r.dirigido_a %}
+                  <span class="block text-[10px] text-slate-500 mt-0.5">Para: {{ r.dirigido_a }}</span>
+                {% endif %}
+              </td>
+              <td class="py-3 px-3 min-w-[170px] max-w-[230px] [overflow-wrap:anywhere]">
+                {% if r.reserva_identidad %}
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 mb-0.5">
+                    <i data-lucide="shield-alert" class="w-3 h-3"></i>
+                    Reserva de identidad
+                  </span>
+                {% endif %}
+                <span class="font-bold text-slate-900 block leading-tight">{{ r.solicitante }}</span>
+                <span class="text-[10px] text-slate-500 font-mono block mt-0.5">
+                  {% if r.solicitante_rut %}{{ r.solicitante_rut }}{% else %}{{ r.origen }}{% endif %}
+                  {% if r.es_persona_externa %} · Externa{% endif %}
+                </span>
+                {% if r.get_domicilio_completo %}
+                  <span class="text-[10px] text-slate-400 block">{{ r.get_domicilio_completo }}</span>
+                {% endif %}
+                {% if r.telefono_contacto or r.correo_electronico %}
+                  <span class="text-[10px] text-slate-400 block">
+                    {{ r.telefono_contacto|default:"" }}{% if r.telefono_contacto and r.correo_electronico %} · {% endif %}{{ r.correo_electronico }}
+                  </span>
+                {% endif %}
+              </td>
+              <td class="py-3 px-3 min-w-[140px] max-w-[180px] [overflow-wrap:anywhere]">
+                {% if r.funcionario %}
+                  <span class="font-bold text-slate-900 block leading-tight">{{ r.funcionario.get_nombre_corto }}</span>
+                  <span class="text-[10px] font-mono font-extrabold text-[#C41230] block mt-0.5">{{ r.funcionario.get_codigo }}</span>
+                {% else %}
+                  <span class="text-slate-400 text-[11px]">No aplica / General</span>
+                {% endif %}
+              </td>
+              <td class="py-3 px-3 min-w-[130px] max-w-[180px] [overflow-wrap:anywhere]">
+                {% include "gestion/includes/delegacion_cell.html" with nombre=r.delegacion.nombre fallback="Sin delegación" %}
+                {% if r.lugar_incidencia %}
+                  <span class="block text-[11px] text-slate-600 mt-0.5">{{ r.lugar_incidencia }}</span>
+                {% endif %}
+              </td>
+              <td class="py-3 px-3 min-w-[190px] max-w-[250px]">
+                <div class="desc-roll text-slate-700 text-[11px]">{{ r.descripcion }}</div>
+              </td>
+              <td class="py-3 px-3 whitespace-nowrap text-[11px]">
+                <span class="font-bold text-slate-700 block">{{ r.get_medio_respuesta_display }}</span>
+                <span class="text-[10px] text-slate-400 block">
+                  {% if r.declaracion_veracidad %}Veracidad ✓{% else %}Sin decl.{% endif %}{% if r.firma %} · Firmado{% endif %}
+                </span>
+              </td>
+              <td class="py-3 px-3 text-center whitespace-nowrap">
+                {% if r.archivo_respaldo or r.adjuntos.all %}
+                  <div class="flex flex-col items-center gap-1">
+                    {% if r.archivo_respaldo %}
+                      <a href="{{ r.archivo_respaldo.url }}" target="_blank" rel="noopener"
+                         class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-red-50 text-[#C41230] font-bold text-[10px]">
+                        <i data-lucide="paperclip" class="w-3 h-3"></i>
+                        <span>Ver</span>
+                      </a>
+                    {% endif %}
+                    {% for adj in r.adjuntos.all %}
+                      <a href="{{ adj.archivo.url }}" target="_blank" rel="noopener"
+                         class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-red-50 text-slate-600 hover:text-[#C41230] font-semibold text-[10px] border border-slate-200">
+                        <i data-lucide="file" class="w-3 h-3"></i>
+                        <span>Adj. {{ forloop.counter }}</span>
+                      </a>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <span class="text-slate-400 text-[11px]">—</span>
+                {% endif %}
+              </td>
+              <td class="py-3 px-3 text-center sticky right-0 bg-white group-hover:bg-slate-50/95 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
+                <div class="flex items-center justify-center gap-1">
+                  <button type="button"
+                          onclick="verDetalleFRById('{{ r.id }}')"
+                          title="Ver detalle"
+                          class="p-1.5 rounded-lg text-slate-500 hover:text-[#C41230] hover:bg-red-50 transition-all">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                  {% if not permisos.es_consultor %}
+                  <button type="button"
+                          onclick="abrirEditarFRById('{{ r.id }}')"
+                          title="Editar registro"
+                          class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-all">
+                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                  </button>
+                  {% endif %}
+                  {% if permisos.puede_eliminar %}
+                  <form method="POST" action="{% url 'gestion_felicitaciones_reclamos_eliminar' r.id %}"
+                        onsubmit="return confirmDelete(this, '{{ r.get_codigo|escapejs }}');" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" title="Eliminar registro" class="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 transition-all">
+                      <i data-lucide="trash-2" class="w-4 h-4 text-red-500"></i>
+                    </button>
+                  </form>
+                  {% endif %}
+                </div>
+
+                {{ r.detalle_payload|json_script:r.detalle_dom_id }}
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="9" class="py-10 text-center text-slate-400 font-medium">
+                No hay felicitaciones, reclamos ni sugerencias registrados para los filtros seleccionados.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% include "gestion/includes/paginator.html" with page_obj=page_obj %}
+    </div>
+  </div>
+</div>
+
+<datalist id="fr-dirigido-a-list">
+  <option value="Alcalde"></option>
+  <option value="Inspección Municipal"></option>
+  <option value="Delegación Municipal"></option>
+  <option value="Dirección de Obras Municipales"></option>
+  <option value="Dirección de Aseo y Ornato"></option>
+  <option value="Dirección de Tránsito"></option>
+  <option value="Dirección de Desarrollo Comunitario (DIDECO)"></option>
+  <option value="Departamento de Seguridad Ciudadana"></option>
+</datalist>
+
+<datalist id="fr-sectores-list">
+  {% for sec in sectores_modal %}
+    <option value="{{ sec.nombre }}"></option>
+  {% endfor %}
+</datalist>
+
+<!-- Modal Crear Felicitación, Reclamo o Sugerencia -->
+<div id="modal-crear-fr" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div>
+        <h3 class="text-base font-extrabold text-slate-900">Formulario de Felicitaciones, Reclamos y Sugerencias</h3>
+        <p class="text-[11px] text-slate-400">Ingreso formal de felicitación, reclamo o sugerencia</p>
+      </div>
+      <button type="button" onclick="document.getElementById('modal-crear-fr').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-2xl leading-none">&times;</button>
+    </div>
+
+    <form id="form-crear-fr" method="POST" action="{% url 'gestion_felicitaciones_reclamos' %}" enctype="multipart/form-data" onsubmit="return validarFormularioFR('create')" class="space-y-4 text-xs">
+      {% csrf_token %}
+
+      <!-- 1. SECCIÓN SOLICITANTE -->
+      <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-[#C41230] text-white font-black text-[11px] flex items-center justify-center">1</span>
+            <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">Solicitante</h4>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="hidden" id="fr-es-externa" name="es_persona_externa" value="0" />
+            <button type="button" id="btn-persona-externa-create" onclick="togglePersonaExternaFR('create')"
+                    class="px-3.5 py-1.5 rounded-full text-[11px] font-extrabold border border-[#C41230]/40 bg-white text-[#C41230] hover:bg-red-50 transition-all flex items-center gap-1.5 cursor-pointer">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+              <span>Persona externa</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div id="fr-vecino-selector-wrap-create" class="space-y-1">
+            <label for="fr-vecino-id" class="block font-bold text-slate-700">Vecino registrado (autocompleta sus datos)</label>
+            <select id="fr-vecino-id" name="vecino_id" data-search-select="true" onchange="autocompletarVecinoFR(this, 'create')"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="">Seleccionar vecino de la delegación...</option>
+              {% for v in vecinos_modal %}
+                <option value="{{ v.id }}"
+                        data-nombre="{{ v.nombre }}"
+                        data-rut="{{ v.rut }}"
+                        data-calle="{{ v.domicilio_calle|default:'' }}"
+                        data-numero="{{ v.domicilio_numero|default:'' }}"
+                        data-comuna="{{ v.domicilio_comuna|default:'' }}"
+                        data-tel="{{ v.telefono|default:'' }}"
+                        data-email="{{ v.correo_contacto|default:'' }}"
+                        data-meta="{{ v.rut }}"
+                        data-search="{{ v.get_codigo }} {{ v.nombre }} {{ v.rut }}">{{ v.nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-org-id" class="block font-bold text-slate-700">JJVV / Organización (Opcional)</label>
+            <select id="fr-org-id" name="organizacion_id" data-search-select="true" onchange="autocompletarOrgFR(this, 'create')"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="">Seleccionar organización (opcional)...</option>
+              {% for o in organizaciones_modal %}
+                <option value="{{ o.id }}"
+                        data-nombre="{{ o.nombre }}"
+                        data-rut="{{ o.rut|default:'' }}"
+                        data-pres-nom="{{ o.presidente_nombre|default:'' }}"
+                        data-pres-rut="{{ o.presidente_rut|default:'' }}"
+                        data-tes-nom="{{ o.tesorero_nombre|default:'' }}"
+                        data-tes-rut="{{ o.tesorero_rut|default:'' }}"
+                        data-sec-nom="{{ o.secretario_nombre|default:'' }}"
+                        data-sec-rut="{{ o.secretario_rut|default:'' }}"
+                        data-meta="{{ o.get_codigo }}"
+                        data-search="{{ o.get_codigo }} {{ o.nombre }} {{ o.rut }}">{{ o.nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div id="fr-directiva-feedback-create" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold"></div>
+
+        <div id="fr-rut-otra-del-create" class="hidden p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-900 flex flex-wrap items-center justify-between gap-2"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="space-y-1 sm:col-span-2">
+            <label for="fr-solicitante" class="block font-bold text-slate-700">Nombres y apellidos <span class="text-[#C41230]">*</span></label>
+            <input type="text" id="fr-solicitante" name="solicitante" required readonly maxlength="150"
+                   placeholder="Se autocompleta al elegir vecino o activa Persona externa"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-rut" class="block font-bold text-slate-700">RUT</label>
+            <div class="flex gap-1.5">
+              <input type="text" id="fr-rut" name="solicitante_rut" data-rut="true" readonly maxlength="15"
+                     onblur="verificarRutOtraDelegacionFR('create', true)"
+                     placeholder="12.345.678-5"
+                     class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+              <button type="button" id="btn-buscar-rut-create" onclick="verificarRutOtraDelegacionFR('create')" title="Verificar si existe en otra delegación"
+                      class="hidden px-2.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold shrink-0 cursor-pointer">
+                <i data-lucide="search" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="rut-feedback"></div>
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-calle" class="block font-bold text-slate-700">Domicilio — Calle</label>
+            <input type="text" id="fr-calle" name="domicilio_calle" readonly maxlength="150" placeholder="Calle o pasaje"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-numero" class="block font-bold text-slate-700">Número</label>
+            <input type="text" id="fr-numero" name="domicilio_numero" readonly maxlength="30" placeholder="N° / Depto"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-comuna" class="block font-bold text-slate-700">Comuna</label>
+            <input type="text" id="fr-comuna" name="domicilio_comuna" readonly maxlength="100" value="La Serena" placeholder="Comuna"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-telefono" class="block font-bold text-slate-700">Teléfono</label>
+            <input type="text" id="fr-telefono" name="telefono_contacto" readonly maxlength="16" placeholder="+56 9 8765 4321"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+            <div class="tel-feedback"></div>
+          </div>
+
+          <div class="space-y-1 sm:col-span-2">
+            <label for="fr-correo" class="block font-bold text-slate-700">Correo electrónico</label>
+            <input type="email" id="fr-correo" name="correo_electronico" readonly maxlength="150" placeholder="solicitante@correo.cl"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. SECCIÓN ASUNTO -->
+      <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3">
+        <div class="flex items-center gap-2 pb-2 border-b border-slate-200/70">
+          <span class="w-6 h-6 rounded-lg bg-[#C41230] text-white font-black text-[11px] flex items-center justify-center">2</span>
+          <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">Asunto</h4>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div>
+            {% include "gestion/includes/delegacion_activa_field.html" with label="Delegación Municipal" delegacion=delegacion_activa fallback="Sin delegación activa" %}
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-tipo" class="block font-bold text-slate-700">Tipo <span class="text-[#C41230]">*</span></label>
+            <select id="fr-tipo" name="tipo" required onchange="syncTipoItemFR('create', 'tipo')"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              {% if permisos.es_delegado %}
+              <option value="felicitacion">Felicitación</option>
+              {% endif %}
+              <option value="reclamo">Reclamo</option>
+              <option value="sugerencia">Sugerencia</option>
+            </select>
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-item-id" class="block font-bold text-slate-700">Ítem asociado</label>
+            <select id="fr-item-id" name="item_id" onchange="syncTipoItemFR('create', 'item')"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="">Sugerencia (sin ítem específico)</option>
+              {% for it in items_fr %}
+                {% if permisos.es_delegado or it.get_codigo != 'IT007' %}
+                <option value="{{ it.id }}" data-codigo="{{ it.get_codigo }}" data-meta="{{ it.get_codigo }}" data-search="{{ it.get_codigo }} {{ it.nombre_item }}">{{ it.nombre_item }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-dirigido-a" class="block font-bold text-slate-700">Dirigido a</label>
+            <input type="text" id="fr-dirigido-a" name="dirigido_a" list="fr-dirigido-a-list" maxlength="150"
+                   placeholder="Alcalde, Inspección, Departamento..."
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-funcionario-id" class="block font-bold text-slate-700">Funcionario Asociado <span id="fr-func-req-create" class="text-[#C41230]">*</span></label>
+            <select id="fr-funcionario-id" name="funcionario_id" required data-search-select="true" data-search-placeholder="Buscar funcionario..."
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="">Seleccione funcionario...</option>
+              {% for fn in funcionarios_modal %}
+                <option value="{{ fn.id }}" data-meta="{{ fn.get_codigo }}" data-search="{{ fn.get_codigo }} {{ fn.get_nombre_completo }} {{ fn.get_rut }}">{{ fn.get_nombre_completo }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="space-y-1">
+              <label for="fr-fecha" class="block font-bold text-slate-700">Fecha incidencia <span class="text-[#C41230]">*</span></label>
+              <input type="date" id="fr-fecha" name="fecha_evento" value="{{ hoy_iso }}" required
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-medium bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+            </div>
+            <div class="space-y-1">
+              <label for="fr-origen" class="block font-bold text-slate-700">Origen</label>
+              <select id="fr-origen" name="origen"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+                <option value="EXT">Externo (EXT)</option>
+                <option value="INT">Interno (INT)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-1 sm:col-span-2 lg:col-span-3">
+            <label for="fr-lugar" class="block font-bold text-slate-700">Lugar o sector donde ocurrió</label>
+            <input type="text" id="fr-lugar" name="lugar_incidencia" list="fr-sectores-list" maxlength="200"
+                   placeholder="Sector territorial, calle o recinto donde ocurrieron los hechos"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <label for="fr-descripcion" class="block font-bold text-slate-700">Descripción clara de los hechos y la petición concreta <span class="text-[#C41230]">*</span></label>
+          <textarea id="fr-descripcion" name="descripcion" required rows="3" maxlength="1000"
+                    placeholder="Relate detalladamente los hechos ocurridos y la petición o reconocimiento concreto (máximo 1000 caracteres)..."
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
+        </div>
+
+        <div class="space-y-1">
+          <label for="fr-observaciones" class="block font-bold text-slate-700">Observaciones o seguimiento</label>
+          <textarea id="fr-observaciones" name="observaciones" rows="2" maxlength="1000"
+                    placeholder="Comentarios adicionales o seguimiento..."
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
+        </div>
+      </div>
+
+      <!-- 3. SECCIÓN ADJUNTOS -->
+      <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-2.5">
+        <div class="flex items-center gap-2 pb-2 border-b border-slate-200/70">
+          <span class="w-6 h-6 rounded-lg bg-[#C41230] text-white font-black text-[11px] flex items-center justify-center">3</span>
+          <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">Adjuntos</h4>
+        </div>
+        <div class="space-y-1">
+          <label for="fr-adjuntos" class="block font-bold text-slate-700">
+            Documentos, fotos u otros antecedentes que respalden lo expuesto
+            <span id="fr-adj-req-create" class="text-[#C41230] hidden">*</span>
+          </label>
+          <input type="file" id="fr-adjuntos" name="adjuntos" multiple
+                 accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white file:mr-3 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-red-50 file:text-[#C41230] hover:file:bg-red-100 cursor-pointer" />
+          <p id="fr-adj-help-create" class="text-[10px] text-slate-400">Puedes seleccionar uno o varios archivos (PDF, imágenes o Office, máx. 10 MB c/u).</p>
+        </div>
+      </div>
+
+      <!-- 4. SECCIÓN CIERRE -->
+      <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3">
+        <div class="flex items-center gap-2 pb-2 border-b border-slate-200/70">
+          <span class="w-6 h-6 rounded-lg bg-[#C41230] text-white font-black text-[11px] flex items-center justify-center">4</span>
+          <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">Cierre</h4>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="space-y-1">
+            <label for="fr-medio-respuesta" class="block font-bold text-slate-700">Medio preferente de respuesta</label>
+            <select id="fr-medio-respuesta" name="medio_respuesta"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="correo">Correo electrónico</option>
+              <option value="postal">Correo postal</option>
+              <option value="presencial">Presencial</option>
+            </select>
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-firma" class="block font-bold text-slate-700">Firma (o equivalente digital)</label>
+            <input type="text" id="fr-firma" name="firma" maxlength="150" placeholder="Nombre o firma digital"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs italic font-semibold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-lugar-pres" class="block font-bold text-slate-700">Lugar de presentación</label>
+            <input type="text" id="fr-lugar-pres" name="lugar_presentacion" maxlength="150" value="{{ lugar_presentacion_default }}"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+
+          <div class="space-y-1">
+            <label for="fr-fecha-pres" class="block font-bold text-slate-700">Fecha de presentación</label>
+            <input type="date" id="fr-fecha-pres" name="fecha_presentacion" value="{{ hoy_iso }}"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+        </div>
+
+        <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer">
+          <input type="checkbox" id="fr-veracidad" name="declaracion_veracidad" value="1" checked
+                 class="mt-0.5 rounded border-slate-300 text-[#C41230] focus:ring-[#C41230]" />
+          <span class="text-[11px] font-semibold text-slate-700">
+            <strong>Declaración de veracidad de la información:</strong> Declaro que los antecedentes entregados son verídicos y reflejan fielmente los hechos expuestos.
+          </span>
+        </label>
+      </div>
+
+      <!-- 5. SECCIÓN OPCIONAL -->
+      <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-amber-600 text-white font-black text-[11px] flex items-center justify-center">5</span>
+          <h4 class="font-extrabold text-amber-950 text-xs uppercase tracking-wider">Opcional</h4>
+        </div>
+        <label class="flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" id="fr-reserva" name="reserva_identidad" value="1"
+                 class="rounded border-amber-400 text-[#C41230] focus:ring-[#C41230]" />
+          <span class="text-xs font-bold text-amber-950">Solicitud de reserva de identidad del solicitante</span>
+        </label>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('modal-crear-fr').classList.add('hidden')"
+                class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">Cancelar</button>
+        <button type="submit"
+                class="px-5 py-2 bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold rounded-xl shadow-md">Guardar Registro</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Ver Detalle -->
+<div id="modal-ver-fr" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4 text-xs">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div>
+        <span id="ver-fr-codigo" class="font-mono font-extrabold text-[#C41230] text-xs block"></span>
+        <h3 class="text-base font-extrabold text-slate-900">Detalle de Solicitud</h3>
+      </div>
+      <button type="button" onclick="document.getElementById('modal-ver-fr').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-2xl leading-none">&times;</button>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
+      <div><span class="font-bold text-slate-500 block">Solicitante:</span> <span id="ver-fr-sol" class="font-extrabold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">RUT:</span> <span id="ver-fr-rut" class="font-mono font-bold text-slate-800"></span></div>
+      <div><span class="font-bold text-slate-500 block">Domicilio:</span> <span id="ver-fr-dom" class="font-semibold text-slate-800"></span></div>
+      <div><span class="font-bold text-slate-500 block">Teléfono / Correo:</span> <span id="ver-fr-contacto" class="font-mono text-slate-700"></span></div>
+      <div><span class="font-bold text-slate-500 block">Tipo / Ítem:</span> <span id="ver-fr-tipo" class="font-extrabold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Dirigido a:</span> <span id="ver-fr-dirigido" class="font-bold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Funcionario Asociado:</span> <span id="ver-fr-func" class="font-bold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Delegación / Lugar incidencia:</span> <span id="ver-fr-lugar" class="font-bold text-[#C41230]"></span></div>
+      <div><span class="font-bold text-slate-500 block">Fecha incidencia / Origen:</span> <span id="ver-fr-meta" class="font-mono text-slate-700"></span></div>
+    </div>
+
+    <div class="space-y-1">
+      <span class="font-bold text-slate-500 block">Descripción de los hechos y petición concreta:</span>
+      <p id="ver-fr-desc" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 whitespace-pre-line"></p>
+    </div>
+
+    <div class="space-y-1">
+      <span class="font-bold text-slate-500 block">Observaciones:</span>
+      <p id="ver-fr-obs" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 whitespace-pre-line"></p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
+      <div><span class="font-bold text-slate-500 block">Medio preferente:</span> <span id="ver-fr-medio" class="font-bold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Declaración veracidad:</span> <span id="ver-fr-veracidad" class="font-bold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Firma:</span> <span id="ver-fr-firma" class="italic font-bold text-slate-900"></span></div>
+      <div><span class="font-bold text-slate-500 block">Lugar y fecha presentación:</span> <span id="ver-fr-presentacion" class="font-mono text-slate-700"></span></div>
+    </div>
+
+    <div id="ver-fr-reserva-box" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold">
+      Solicitud con reserva de identidad activada.
+    </div>
+
+    <div class="space-y-1">
+      <span class="font-bold text-slate-500 block">Adjuntos:</span>
+      <div id="ver-fr-adjuntos" class="flex flex-wrap gap-2"></div>
+    </div>
+
+    <div class="flex justify-end pt-2 border-t border-slate-100">
+      <button type="button" onclick="document.getElementById('modal-ver-fr').classList.add('hidden')"
+              class="px-4 py-2 bg-slate-800 text-white text-xs font-bold rounded-xl">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Editar Felicitación, Reclamo o Sugerencia -->
+<div id="modal-editar-fr" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-4">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div>
+        <span id="edit-fr-codigo" class="font-mono font-extrabold text-[#C41230] text-xs block"></span>
+        <h3 class="text-base font-extrabold text-slate-900">Editar Registro</h3>
+      </div>
+      <button type="button" onclick="document.getElementById('modal-editar-fr').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 font-bold text-2xl leading-none">&times;</button>
+    </div>
+
+    <form id="form-editar-fr" method="POST" action="" enctype="multipart/form-data" onsubmit="return validarFormularioFR('edit')" class="space-y-4 text-xs">
+      {% csrf_token %}
+
+      <!-- 1. Solicitante -->
+      <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
+          <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">1. Solicitante</h4>
+          <div class="flex items-center gap-2">
+            <input type="hidden" id="edit-fr-es-externa" name="es_persona_externa" value="0" />
+            <button type="button" id="btn-persona-externa-edit" onclick="togglePersonaExternaFR('edit')"
+                    class="px-3.5 py-1.5 rounded-full text-[11px] font-extrabold border border-[#C41230]/40 bg-white text-[#C41230] hover:bg-red-50 transition-all cursor-pointer">
+              Persona externa
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div id="fr-vecino-selector-wrap-edit" class="space-y-1">
+            <label for="edit-fr-vecino" class="block font-bold text-slate-700">Vecino registrado</label>
+            <select id="edit-fr-vecino" name="vecino_id" data-search-select="true" onchange="autocompletarVecinoFR(this, 'edit')"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="">Seleccionar vecino...</option>
+              {% for v in vecinos_modal %}
+                <option value="{{ v.id }}"
+                        data-nombre="{{ v.nombre }}"
+                        data-rut="{{ v.rut }}"
+                        data-calle="{{ v.domicilio_calle|default:'' }}"
+                        data-numero="{{ v.domicilio_numero|default:'' }}"
+                        data-comuna="{{ v.domicilio_comuna|default:'' }}"
+                        data-tel="{{ v.telefono|default:'' }}"
+                        data-email="{{ v.correo_contacto|default:'' }}"
+                        data-meta="{{ v.rut }}"
+                        data-search="{{ v.get_codigo }} {{ v.nombre }} {{ v.rut }}">{{ v.nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-org" class="block font-bold text-slate-700">JJVV / Organización (Opcional)</label>
+            <select id="edit-fr-org" name="organizacion_id" data-search-select="true" onchange="autocompletarOrgFR(this, 'edit')"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="">Seleccionar organización (opcional)...</option>
+              {% for o in organizaciones_modal %}
+                <option value="{{ o.id }}"
+                        data-nombre="{{ o.nombre }}"
+                        data-rut="{{ o.rut|default:'' }}"
+                        data-pres-nom="{{ o.presidente_nombre|default:'' }}"
+                        data-pres-rut="{{ o.presidente_rut|default:'' }}"
+                        data-tes-nom="{{ o.tesorero_nombre|default:'' }}"
+                        data-tes-rut="{{ o.tesorero_rut|default:'' }}"
+                        data-sec-nom="{{ o.secretario_nombre|default:'' }}"
+                        data-sec-rut="{{ o.secretario_rut|default:'' }}"
+                        data-meta="{{ o.get_codigo }}"
+                        data-search="{{ o.get_codigo }} {{ o.nombre }} {{ o.rut }}">{{ o.nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div id="fr-directiva-feedback-edit" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold"></div>
+
+        <div id="fr-rut-otra-del-edit" class="hidden p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-900 flex flex-wrap items-center justify-between gap-2"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="space-y-1 sm:col-span-2">
+            <label for="edit-fr-solicitante" class="block font-bold text-slate-700">Nombres y apellidos <span class="text-[#C41230]">*</span></label>
+            <input type="text" id="edit-fr-solicitante" name="solicitante" required readonly maxlength="150"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-rut" class="block font-bold text-slate-700">RUT</label>
+            <div class="flex gap-1.5">
+              <input type="text" id="edit-fr-rut" name="solicitante_rut" data-rut="true" readonly maxlength="15"
+                     onblur="verificarRutOtraDelegacionFR('edit', true)"
+                     class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+              <button type="button" id="btn-buscar-rut-edit" onclick="verificarRutOtraDelegacionFR('edit')" title="Verificar en otra delegación"
+                      class="hidden px-2.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold shrink-0 cursor-pointer">
+                <i data-lucide="search" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="rut-feedback"></div>
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-calle" class="block font-bold text-slate-700">Domicilio — Calle</label>
+            <input type="text" id="edit-fr-calle" name="domicilio_calle" readonly maxlength="150"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-numero" class="block font-bold text-slate-700">Número</label>
+            <input type="text" id="edit-fr-numero" name="domicilio_numero" readonly maxlength="30"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-comuna" class="block font-bold text-slate-700">Comuna</label>
+            <input type="text" id="edit-fr-comuna" name="domicilio_comuna" readonly maxlength="100"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-telefono" class="block font-bold text-slate-700">Teléfono</label>
+            <input type="text" id="edit-fr-telefono" name="telefono_contacto" readonly maxlength="16" placeholder="+56 9 8765 4321"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+            <div class="tel-feedback"></div>
+          </div>
+          <div class="space-y-1 sm:col-span-2">
+            <label for="edit-fr-correo" class="block font-bold text-slate-700">Correo electrónico</label>
+            <input type="email" id="edit-fr-correo" name="correo_electronico" readonly maxlength="150"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-slate-100 text-slate-600 cursor-not-allowed focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Asunto -->
+      <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3">
+        <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider pb-2 border-b border-slate-200/70">2. Asunto</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div class="space-y-1">
+            <label for="edit-fr-tipo" class="block font-bold text-slate-700">Tipo <span class="text-[#C41230]">*</span></label>
+            <select id="edit-fr-tipo" name="tipo" required onchange="syncTipoItemFR('edit', 'tipo')"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              {% if permisos.es_delegado %}
+              <option value="felicitacion">Felicitación</option>
+              {% endif %}
+              <option value="reclamo">Reclamo</option>
+              <option value="sugerencia">Sugerencia</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-item" class="block font-bold text-slate-700">Ítem asociado</label>
+            <select id="edit-fr-item" name="item_id" onchange="syncTipoItemFR('edit', 'item')"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="">Sugerencia (sin ítem específico)</option>
+              {% for it in items_fr %}
+                {% if permisos.es_delegado or it.get_codigo != 'IT007' %}
+                <option value="{{ it.id }}" data-codigo="{{ it.get_codigo }}" data-meta="{{ it.get_codigo }}" data-search="{{ it.get_codigo }} {{ it.nombre_item }}">{{ it.nombre_item }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-dirigido" class="block font-bold text-slate-700">Dirigido a</label>
+            <input type="text" id="edit-fr-dirigido" name="dirigido_a" list="fr-dirigido-a-list" maxlength="150"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-func" class="block font-bold text-slate-700">Funcionario Asociado <span id="fr-func-req-edit" class="text-[#C41230]">*</span></label>
+            <select id="edit-fr-func" name="funcionario_id" required data-search-select="true"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="">Seleccione funcionario...</option>
+              {% for fn in funcionarios_modal %}
+                <option value="{{ fn.id }}" data-meta="{{ fn.get_codigo }}" data-search="{{ fn.get_codigo }} {{ fn.get_nombre_completo }}">{{ fn.get_nombre_completo }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-fecha" class="block font-bold text-slate-700">Fecha incidencia <span class="text-[#C41230]">*</span></label>
+            <input type="date" id="edit-fr-fecha" name="fecha_evento" required
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-origen" class="block font-bold text-slate-700">Origen</label>
+            <select id="edit-fr-origen" name="origen"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="EXT">Externo (EXT)</option>
+              <option value="INT">Interno (INT)</option>
+            </select>
+          </div>
+          <div class="space-y-1 sm:col-span-2 lg:col-span-3">
+            <label for="edit-fr-lugar" class="block font-bold text-slate-700">Lugar o sector donde ocurrió</label>
+            <input type="text" id="edit-fr-lugar" name="lugar_incidencia" list="fr-sectores-list" maxlength="200"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+        </div>
+        <div class="space-y-1">
+          <label for="edit-fr-desc" class="block font-bold text-slate-700">Descripción clara de los hechos y la petición concreta <span class="text-[#C41230]">*</span></label>
+          <textarea id="edit-fr-desc" name="descripcion" required rows="3" maxlength="1000"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
+        </div>
+        <div class="space-y-1">
+          <label for="edit-fr-obs" class="block font-bold text-slate-700">Observaciones</label>
+          <textarea id="edit-fr-obs" name="observaciones" rows="2" maxlength="1000"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none"></textarea>
+        </div>
+      </div>
+
+      <!-- 3. Adjuntos -->
+      <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-2">
+        <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">3. Adjuntos</h4>
+        <div class="space-y-1">
+          <label for="edit-fr-adjuntos" class="block font-bold text-slate-700">Agregar documentos, fotos u otros antecedentes (Opcional)</label>
+          <input type="file" id="edit-fr-adjuntos" name="adjuntos" multiple
+                 accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white file:mr-3 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-red-50 file:text-[#C41230] hover:file:bg-red-100 cursor-pointer" />
+        </div>
+      </div>
+
+      <!-- 4. Cierre y 5. Opcional -->
+      <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3">
+        <h4 class="font-extrabold text-slate-900 text-xs uppercase tracking-wider">4. Cierre y Opcional</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="space-y-1">
+            <label for="edit-fr-medio" class="block font-bold text-slate-700">Medio preferente</label>
+            <select id="edit-fr-medio" name="medio_respuesta"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none">
+              <option value="correo">Correo electrónico</option>
+              <option value="postal">Correo postal</option>
+              <option value="presencial">Presencial</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-firma" class="block font-bold text-slate-700">Firma (o equivalente digital)</label>
+            <input type="text" id="edit-fr-firma" name="firma" maxlength="150"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs italic font-semibold bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-lugar-pres" class="block font-bold text-slate-700">Lugar presentación</label>
+            <input type="text" id="edit-fr-lugar-pres" name="lugar_presentacion" maxlength="150"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label for="edit-fr-fecha-pres" class="block font-bold text-slate-700">Fecha presentación</label>
+            <input type="date" id="edit-fr-fecha-pres" name="fecha_presentacion"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white focus:ring-2 focus:ring-[#C41230] focus:outline-none" />
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-4 pt-1">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="edit-fr-veracidad" name="declaracion_veracidad" value="1"
+                   class="rounded border-slate-300 text-[#C41230] focus:ring-[#C41230]" />
+            <span class="text-xs font-semibold text-slate-700">Declaración de veracidad de la información</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="edit-fr-reserva" name="reserva_identidad" value="1"
+                   class="rounded border-amber-400 text-[#C41230] focus:ring-[#C41230]" />
+            <span class="text-xs font-bold text-amber-900">Solicitud de reserva de identidad (Opcional)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('modal-editar-fr').classList.add('hidden')"
+                class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">Cancelar</button>
+        <button type="submit"
+                class="px-5 py-2 bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold rounded-xl shadow-md">Guardar Cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const FR_MAP = {
+    create: {
+      extInput: 'fr-es-externa',
+      extBtn: 'btn-persona-externa-create',
+      vecWrap: 'fr-vecino-selector-wrap-create',
+      buscarRutBtn: 'btn-buscar-rut-create',
+      otraDelBox: 'fr-rut-otra-del-create',
+      vecSel: 'fr-vecino-id',
+      orgSel: 'fr-org-id',
+      sol: 'fr-solicitante',
+      rut: 'fr-rut',
+      calle: 'fr-calle',
+      numero: 'fr-numero',
+      comuna: 'fr-comuna',
+      tel: 'fr-telefono',
+      correo: 'fr-correo',
+      tipo: 'fr-tipo',
+      item: 'fr-item-id',
+      func: 'fr-funcionario-id',
+      funcReq: 'fr-func-req-create',
+      dirFeedback: 'fr-directiva-feedback-create',
+    },
+    edit: {
+      extInput: 'edit-fr-es-externa',
+      extBtn: 'btn-persona-externa-edit',
+      vecWrap: 'fr-vecino-selector-wrap-edit',
+      buscarRutBtn: 'btn-buscar-rut-edit',
+      otraDelBox: 'fr-rut-otra-del-edit',
+      vecSel: 'edit-fr-vecino',
+      orgSel: 'edit-fr-org',
+      sol: 'edit-fr-solicitante',
+      rut: 'edit-fr-rut',
+      calle: 'edit-fr-calle',
+      numero: 'edit-fr-numero',
+      comuna: 'edit-fr-comuna',
+      tel: 'edit-fr-telefono',
+      correo: 'edit-fr-correo',
+      tipo: 'edit-fr-tipo',
+      item: 'edit-fr-item',
+      func: 'edit-fr-func',
+      funcReq: 'fr-func-req-edit',
+      dirFeedback: 'fr-directiva-feedback-edit',
+    }
+  };
+
+  function setPersonaExternaFR(mode, isExt, clearFields) {
+    const ids = FR_MAP[mode];
+    const extInp = document.getElementById(ids.extInput);
+    const btn = document.getElementById(ids.extBtn);
+    const vecWrap = document.getElementById(ids.vecWrap);
+    const buscarRutBtn = document.getElementById(ids.buscarRutBtn);
+    const otraBox = document.getElementById(ids.otraDelBox);
+    if (!extInp) return;
+    extInp.value = isExt ? '1' : '0';
+
+    if (btn) {
+      if (isExt) {
+        btn.classList.add('bg-[#C41230]', 'text-white');
+        btn.classList.remove('bg-white', 'text-[#C41230]');
+        btn.innerHTML = '<i data-lucide="user-check" class="w-3.5 h-3.5"></i><span>Persona externa (activo · Volver a Vecino)</span>';
+      } else {
+        btn.classList.remove('bg-[#C41230]', 'text-white');
+        btn.classList.add('bg-white', 'text-[#C41230]');
+        btn.innerHTML = '<i data-lucide="user-plus" class="w-3.5 h-3.5"></i><span>Persona externa</span>';
+      }
+    }
+    if (vecWrap) vecWrap.classList.toggle('hidden', isExt);
+    if (buscarRutBtn) buscarRutBtn.classList.toggle('hidden', !isExt);
+    if (otraBox && !isExt) {
+      otraBox.classList.add('hidden');
+      otraBox.innerHTML = '';
+    }
+
+    ['sol', 'rut', 'calle', 'numero', 'comuna', 'tel', 'correo'].forEach((k) => {
+      const el = document.getElementById(ids[k]);
+      if (!el) return;
+      el.readOnly = !isExt;
+      if (isExt) {
+        el.classList.remove('bg-slate-100', 'text-slate-600', 'cursor-not-allowed');
+        el.classList.add('bg-white', 'text-slate-900');
+      } else {
+        el.classList.remove('bg-white', 'text-slate-900');
+        el.classList.add('bg-slate-100', 'text-slate-600', 'cursor-not-allowed');
+      }
+    });
+
+    if (clearFields) {
+      const vecSel = document.getElementById(ids.vecSel);
+      if (vecSel) {
+        vecSel.value = '';
+        vecSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      ['sol', 'rut', 'calle', 'numero', 'tel', 'correo'].forEach((k) => {
+        const el = document.getElementById(ids[k]);
+        if (el) el.value = '';
+      });
+    }
+    validarDirectivaFR(mode);
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function _normRutFR(val) {
+    return (val || '').replace(/[^0-9kK]/g, '').toLowerCase();
+  }
+
+  function _normTxtFR(val) {
+    return (val || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().trim().replace(/\s+/g, ' ');
+  }
+
+  function validarDirectivaFR(mode) {
+    const ids = FR_MAP[mode];
+    const orgSel = document.getElementById(ids.orgSel);
+    const box = document.getElementById(ids.dirFeedback);
+    if (!orgSel || !box) return true;
+
+    if (!orgSel.value) {
+      box.classList.add('hidden');
+      box.textContent = '';
+      return true;
+    }
+
+    const opt = orgSel.options[orgSel.selectedIndex];
+    if (!opt) return true;
+
+    const solNom = _normTxtFR(document.getElementById(ids.sol)?.value || '');
+    const solRut = _normRutFR(document.getElementById(ids.rut)?.value || '');
+
+    if (!solNom && !solRut) {
+      box.className = 'rounded-xl px-3 py-2 text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200';
+      box.textContent = 'Solo se permite crear la solicitud si el vecino pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario.';
+      box.classList.remove('hidden');
+      return false;
+    }
+
+    const cargos = [
+      { cargo: 'Presidente', nombre: opt.dataset.presNom || '', rut: opt.dataset.presRut || '' },
+      { cargo: 'Tesorero', nombre: opt.dataset.tesNom || '', rut: opt.dataset.tesRut || '' },
+      { cargo: 'Secretario', nombre: opt.dataset.secNom || '', rut: opt.dataset.secRut || '' },
+    ];
+
+    let match = null;
+    for (const c of cargos) {
+      const cNom = _normTxtFR(c.nombre);
+      const cRut = _normRutFR(c.rut);
+      if (!cNom && !cRut) continue;
+      if (solRut && cRut) {
+        if (solRut === cRut) { match = c; break; }
+        continue;
+      }
+      if (solNom && cNom && solNom.length >= 4 && (solNom === cNom || cNom.includes(solNom) || solNom.includes(cNom))) {
+        match = c;
+        break;
+      }
+    }
+
+    box.classList.remove('hidden');
+    if (match) {
+      box.className = 'rounded-xl px-3 py-2 text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200';
+      box.textContent = `Directiva verificada: ${match.nombre || document.getElementById(ids.sol)?.value} (${match.cargo})`;
+      return true;
+    }
+    box.className = 'rounded-xl px-3 py-2 text-[11px] font-bold bg-red-50 text-[#C41230] border border-red-200';
+    box.textContent = 'Solo se permite crear la solicitud si el vecino pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario.';
+    return false;
+  }
+
+  function validarFormularioFR(mode) {
+    if (!validarDirectivaFR(mode)) {
+      if (window.Swal) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Directiva no verificada',
+          text: 'Solo se permite crear la solicitud si el vecino pertenece a la junta de vecinos u organización como Presidente, Tesorero o Secretario.',
+          confirmButtonColor: '#C41230',
+          customClass: { popup: 'rounded-3xl font-sans' }
+        });
+      }
+      return false;
+    }
+    return true;
+  }
+
+  function togglePersonaExternaFR(mode) {
+    const ids = FR_MAP[mode];
+    const extInp = document.getElementById(ids.extInput);
+    const nextState = !(extInp && extInp.value === '1');
+    setPersonaExternaFR(mode, nextState, true);
+  }
+
+  function _llenarSolicitanteDesdeDatos(mode, datos) {
+    const ids = FR_MAP[mode];
+    const setVal = (key, val) => {
+      const el = document.getElementById(ids[key]);
+      if (el && val !== undefined && val !== null) el.value = val;
+    };
+    setVal('sol', datos.nombre || '');
+    setVal('rut', datos.rut || '');
+    setVal('calle', datos.calle || '');
+    setVal('numero', datos.numero || '');
+    if (datos.comuna) setVal('comuna', datos.comuna);
+    setVal('tel', datos.telefono || '');
+    setVal('correo', datos.correo || '');
+  }
+
+  function autocompletarVecinoFR(sel, mode) {
+    if (!sel) return;
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.value) {
+      _llenarSolicitanteDesdeDatos(mode, {
+        nombre: opt.dataset.nombre || '',
+        rut: opt.dataset.rut || '',
+        calle: opt.dataset.calle || '',
+        numero: opt.dataset.numero || '',
+        comuna: opt.dataset.comuna || 'La Serena',
+        telefono: opt.dataset.tel || '',
+        correo: opt.dataset.email || '',
+      });
+    } else {
+      const ids = FR_MAP[mode];
+      ['sol', 'rut', 'calle', 'numero', 'tel', 'correo'].forEach((k) => {
+        const el = document.getElementById(ids[k]);
+        if (el) el.value = '';
+      });
+    }
+    validarDirectivaFR(mode);
+  }
+
+  function autocompletarOrgFR(sel, mode) {
+    validarDirectivaFR(mode);
+  }
+
+  async function verificarRutOtraDelegacionFR(mode, silencioso) {
+    const ids = FR_MAP[mode];
+    const extInp = document.getElementById(ids.extInput);
+    if (silencioso && (!extInp || extInp.value !== '1')) return;
+    const rutEl = document.getElementById(ids.rut);
+    const box = document.getElementById(ids.otraDelBox);
+    if (!rutEl || !box) return;
+    const rut = (rutEl.value || '').trim();
+    if (!rut) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    try {
+      const resp = await fetch(`/gestion/api/vecino-por-rut/?rut=${encodeURIComponent(rut)}`);
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        if (!silencioso && data.error) {
+          box.className = 'p-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] text-[#C41230] font-semibold';
+          box.textContent = data.error;
+          box.classList.remove('hidden');
+        }
+        return;
+      }
+      if (!data.found) {
+        if (!silencioso) {
+          box.className = 'p-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[11px] text-slate-700 font-semibold';
+          box.textContent = `RUT ${data.rut || rut} no figura registrado en otras delegaciones. Puedes ingresarlo manualmente como persona externa.`;
+          box.classList.remove('hidden');
+        } else {
+          box.classList.add('hidden');
+        }
+        return;
+      }
+      const v = data.vecino || {};
+      const origenTxt = data.en_otra_delegacion
+        ? `Vecino encontrado en otra delegación (${data.delegacion_nombre})`
+        : `Vecino encontrado en esta delegación (${data.delegacion_nombre})`;
+      box.className = 'p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-900 flex flex-wrap items-center justify-between gap-2';
+      box.innerHTML = '';
+      const span = document.createElement('span');
+      span.innerHTML = `<strong>${origenTxt}:</strong> ${v.nombre} (${v.rut})`;
+      const btnUse = document.createElement('button');
+      btnUse.type = 'button';
+      btnUse.className = 'px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] cursor-pointer';
+      btnUse.textContent = 'Usar sus datos';
+      btnUse.onclick = function() {
+        _llenarSolicitanteDesdeDatos(mode, {
+          nombre: v.nombre,
+          rut: v.rut,
+          calle: v.domicilio_calle,
+          numero: v.domicilio_numero,
+          comuna: v.domicilio_comuna || 'La Serena',
+          telefono: v.telefono,
+          correo: v.correo,
+        });
+      };
+      box.appendChild(span);
+      box.appendChild(btnUse);
+      box.classList.remove('hidden');
+    } catch (err) {
+      if (!silencioso) {
+        box.className = 'p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-semibold';
+        box.textContent = 'No se pudo consultar en este momento.';
+        box.classList.remove('hidden');
+      }
+    }
+  }
+
+  function syncTipoItemFR(mode, source) {
+    const ids = FR_MAP[mode];
+    const tipoSel = document.getElementById(ids.tipo);
+    const itemSel = document.getElementById(ids.item);
+    const funcSel = document.getElementById(ids.func);
+    const funcReq = document.getElementById(ids.funcReq);
+    if (!tipoSel || !itemSel) return;
+
+    if (source === 'tipo') {
+      const t = tipoSel.value;
+      if (t === 'sugerencia') {
+        itemSel.value = '';
+      } else {
+        const targetCod = t === 'reclamo' ? 'IT008' : 'IT007';
+        for (const opt of itemSel.options) {
+          if ((opt.dataset.codigo || '').toUpperCase() === targetCod) {
+            itemSel.value = opt.value;
+            break;
+          }
+        }
+      }
+    } else if (source === 'item') {
+      const opt = itemSel.options[itemSel.selectedIndex];
+      const cod = (opt && opt.dataset.codigo ? opt.dataset.codigo : '').toUpperCase();
+      if (cod === 'IT008') {
+        tipoSel.value = 'reclamo';
+      } else if (cod === 'IT007') {
+        tipoSel.value = 'felicitacion';
+      } else {
+        tipoSel.value = 'sugerencia';
+      }
+    }
+
+    const esSug = tipoSel.value === 'sugerencia';
+    const esFel = tipoSel.value === 'felicitacion';
+    if (funcSel) funcSel.required = !esSug;
+    if (funcReq) funcReq.classList.toggle('hidden', esSug);
+
+    if (mode === 'create') {
+      const adjInp = document.getElementById('fr-adjuntos');
+      const adjReq = document.getElementById('fr-adj-req-create');
+      const adjHelp = document.getElementById('fr-adj-help-create');
+      if (adjInp) adjInp.required = esFel;
+      if (adjReq) adjReq.classList.toggle('hidden', !esFel);
+      if (adjHelp) {
+        adjHelp.textContent = esFel
+          ? 'Obligatorio para Felicitaciones: adjunta el respaldo formal recibido de forma directa por la delegación.'
+          : 'Puedes seleccionar uno o varios archivos (PDF, imágenes o Office, máx. 10 MB c/u).';
+        adjHelp.classList.toggle('text-[#C41230]', esFel);
+        adjHelp.classList.toggle('font-semibold', esFel);
+        adjHelp.classList.toggle('text-slate-400', !esFel);
+      }
+    }
+  }
+
+  function abrirModalCrearFR() {
+    setPersonaExternaFR('create', false, false);
+    syncTipoItemFR('create', 'tipo');
+    document.getElementById('modal-crear-fr').classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function _getFRRowData(regId) {
+    const el = document.getElementById(`fr-data-${regId}`);
+    if (!el) return null;
+    try { return JSON.parse(el.textContent || '{}'); } catch (e) { return null; }
+  }
+
+  function verDetalleFRById(regId) {
+    const d = _getFRRowData(regId);
+    if (!d) return;
+    document.getElementById('ver-fr-codigo').textContent = d.codigo;
+    document.getElementById('ver-fr-sol').textContent = d.solicitante + (d.es_persona_externa ? ' (Persona externa)' : '');
+    document.getElementById('ver-fr-rut').textContent = d.solicitante_rut || '—';
+    document.getElementById('ver-fr-dom').textContent = d.domicilio_completo || '—';
+    document.getElementById('ver-fr-contacto').textContent = [d.telefono || 'Sin fono', d.correo || 'Sin correo'].join(' · ');
+    document.getElementById('ver-fr-tipo').textContent = `${d.tipo_display} (${d.item_nombre})`;
+    document.getElementById('ver-fr-dirigido').textContent = d.dirigido_a || 'No especificado';
+    document.getElementById('ver-fr-func').textContent = d.funcionario_nombre;
+    document.getElementById('ver-fr-lugar').textContent = [d.delegacion, d.lugar_incidencia].filter(Boolean).join(' · ');
+    document.getElementById('ver-fr-meta').textContent = `${d.fecha_evento_fmt} · ${d.origen}`;
+    document.getElementById('ver-fr-desc').textContent = d.descripcion || '—';
+    document.getElementById('ver-fr-obs').textContent = d.observaciones || 'Sin observaciones';
+    document.getElementById('ver-fr-medio').textContent = d.medio_respuesta_display;
+    document.getElementById('ver-fr-veracidad').textContent = d.declaracion_veracidad ? 'Confirmada' : 'No marcada';
+    document.getElementById('ver-fr-firma').textContent = d.firma || '—';
+    document.getElementById('ver-fr-presentacion').textContent = [d.lugar_presentacion, d.fecha_presentacion_fmt].filter(Boolean).join(' · ');
+
+    const resBox = document.getElementById('ver-fr-reserva-box');
+    if (resBox) resBox.classList.toggle('hidden', !d.reserva_identidad);
+
+    const adjWrap = document.getElementById('ver-fr-adjuntos');
+    if (adjWrap) {
+      adjWrap.innerHTML = '';
+      if (!d.adjuntos || !d.adjuntos.length) {
+        adjWrap.innerHTML = '<span class="text-slate-400">Sin adjuntos</span>';
+      } else {
+        d.adjuntos.forEach((a) => {
+          const link = document.createElement('a');
+          link.href = a.url;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-red-50 text-[#C41230] font-bold text-[11px] border border-slate-200';
+          link.textContent = (a.nombre || 'Archivo').split('/').pop();
+          adjWrap.appendChild(link);
+        });
+      }
+    }
+    document.getElementById('modal-ver-fr').classList.remove('hidden');
+  }
+
+  function abrirEditarFRById(regId) {
+    const d = _getFRRowData(regId);
+    if (!d) return;
+    const form = document.getElementById('form-editar-fr');
+    form.action = `/gestion/felicitaciones-reclamos/${d.id}/editar/`;
+    document.getElementById('edit-fr-codigo').textContent = d.codigo;
+
+    setPersonaExternaFR('edit', !!d.es_persona_externa, false);
+
+    const syncSel = (elId, val) => {
+      const s = document.getElementById(elId);
+      if (!s) return;
+      s.value = val || '';
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    syncSel('edit-fr-vecino', d.vecino_id);
+    syncSel('edit-fr-org', d.organizacion_id);
+    document.getElementById('edit-fr-solicitante').value = d.solicitante || '';
+    document.getElementById('edit-fr-rut').value = d.solicitante_rut || '';
+    document.getElementById('edit-fr-calle').value = d.domicilio_calle || '';
+    document.getElementById('edit-fr-numero').value = d.domicilio_numero || '';
+    document.getElementById('edit-fr-comuna').value = d.domicilio_comuna || '';
+    document.getElementById('edit-fr-telefono').value = d.telefono || '';
+    document.getElementById('edit-fr-correo').value = d.correo || '';
+    document.getElementById('edit-fr-dirigido').value = d.dirigido_a || '';
+    document.getElementById('edit-fr-lugar').value = d.lugar_incidencia || '';
+    document.getElementById('edit-fr-fecha').value = d.fecha_evento_iso || '';
+    document.getElementById('edit-fr-desc').value = d.descripcion || '';
+    document.getElementById('edit-fr-obs').value = d.observaciones || '';
+    document.getElementById('edit-fr-medio').value = d.medio_respuesta || 'correo';
+    document.getElementById('edit-fr-firma').value = d.firma || '';
+    document.getElementById('edit-fr-lugar-pres').value = d.lugar_presentacion || '';
+    document.getElementById('edit-fr-fecha-pres').value = d.fecha_presentacion_iso || '';
+    document.getElementById('edit-fr-veracidad').checked = !!d.declaracion_veracidad;
+    document.getElementById('edit-fr-reserva').checked = !!d.reserva_identidad;
+
+    syncSel('edit-fr-tipo', d.tipo || 'felicitacion');
+    syncSel('edit-fr-item', d.item_id || '');
+    syncSel('edit-fr-func', d.funcionario_id || '');
+    syncSel('edit-fr-origen', d.origen || 'EXT');
+    syncTipoItemFR('edit', 'tipo');
+
+    document.getElementById('modal-editar-fr').classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+  }
+</script>
+{% endblock %}

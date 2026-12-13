@@ -12,37 +12,79 @@
     background-image: radial-gradient(rgba(127, 95, 78, .08) .7px, transparent .7px);
     background-size: 15px 15px;
   }
-  .chat-message-own { border-radius: 18px 18px 18px 5px; }
-  .chat-message-other { border-radius: 18px 18px 5px 18px; }
+  .chat-message-own { border-radius: 18px 18px 5px 18px; }
+  .chat-message-other { border-radius: 18px 18px 18px 5px; }
   @media (max-width: 1023px) {
-    .chat-layout { height: auto !important; min-height: 0 !important; }
-    .chat-contacts { max-height: 300px; }
-    .chat-conversation { min-height: 620px; }
+    body:not(.chat-widget-mode) .chat-layout { height: auto !important; min-height: 0 !important; }
+    body:not(.chat-widget-mode) .chat-contacts { max-height: 300px; }
+    body:not(.chat-widget-mode) .chat-conversation { min-height: 620px; }
   }
   {% if chat_widget_mode %}
-  body.chat-widget-mode .chat-layout { grid-template-columns: minmax(0, 1fr); border-radius: 0; }
-  body.chat-widget-mode .chat-layout > aside { display: none; }
-  body.chat-widget-mode .chat-conversation { min-height: 0; }
+  body.chat-widget-mode .chat-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    height: 100vh !important;
+    min-height: 0 !important;
+  }
+  body.chat-widget-mode .chat-layout > aside {
+    height: 100vh !important;
+    min-height: 0 !important;
+    border-right: 0 !important;
+    border-bottom: 0 !important;
+  }
+  body.chat-widget-mode .chat-layout > aside > header {
+    padding: 0.75rem 1rem !important;
+  }
+  {% if conversation_id %}
+  body.chat-widget-mode .chat-layout > aside { display: none !important; }
+  {% else %}
+  body.chat-widget-mode .chat-layout > main { display: none !important; }
+  body.chat-widget-mode .chat-contacts { max-height: none !important; }
+  {% endif %}
+  body.chat-widget-mode .chat-conversation {
+    height: 100vh !important;
+    min-height: 0 !important;
+  }
+  body.chat-widget-mode #messages-container {
+    min-height: 0 !important;
+    padding: 0.875rem 1rem !important;
+  }
   {% endif %}
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="space-y-4">
-  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-1">
-    <div>
-      <p class="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#C41230]">{% if is_support_channel %}Canal compartido{% else %}Comunicación privada{% endif %}</p>
-      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">Mensajes</h1>
+<div class="{% if chat_widget_mode %}h-full{% else %}space-y-4{% endif %}">
+  {% if not chat_widget_mode %}
+  <div class="bg-white rounded-3xl p-5 sm:p-7 border border-[rgba(196,18,48,0.18)] shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 min-w-0">
+    <div class="space-y-1 min-w-0 flex-1">
+      <div class="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <span>Gestión Municipal</span>
+        <span class="text-slate-300">/</span>
+        <span class="text-[#C41230]">{% if is_support_channel %}Canal Compartido{% else %}Mensajería Interna{% endif %}</span>
+      </div>
+      <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Mensajes</h1>
+      <p class="text-xs text-slate-500 max-w-xl">
+        Comunicación directa entre funcionarios municipales y canal compartido de soporte técnico.
+      </p>
     </div>
-    <div class="inline-flex items-center gap-2 text-xs font-semibold text-slate-500">
-      <span id="chat-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-      <span id="chat-status" aria-live="polite">Conectando…</span>
+    <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-600 shrink-0">
+      <span id="chat-status-dot" class="w-2.5 h-2.5 rounded-full {% if conversation_id %}bg-amber-500{% else %}bg-emerald-500{% endif %}"></span>
+      <span id="chat-status" aria-live="polite">{% if conversation_id %}Conectando…{% else %}En línea{% endif %}</span>
     </div>
   </div>
+  {% else %}
+  <div class="hidden" aria-hidden="true">
+    <span id="chat-status-dot"></span>
+    <span id="chat-status"></span>
+  </div>
+  {% endif %}
 
   <section class="chat-layout h-[min(76vh,850px)] min-h-[620px] grid grid-cols-1 lg:grid-cols-[350px_minmax(0,1fr)] overflow-hidden rounded-[26px] border border-slate-200 bg-white shadow-[0_18px_55px_rgba(30,41,59,.12)]">
     <aside class="min-h-0 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200 bg-white">
-      <header class="px-5 pt-5 pb-4 border-b border-slate-100">
+      <header class="px-5 pt-5 pb-4 border-b border-slate-100 space-y-3">
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#C41230] to-[#8B1D19] text-white flex items-center justify-center shadow-md shadow-red-900/15">
@@ -60,50 +102,85 @@
           </a>
           {% endif %}
         </div>
+        <button type="button" id="btn-new-conversation" aria-pressed="false"
+                class="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold shadow-sm transition-all cursor-pointer">
+          <i data-lucide="message-square-plus" class="w-4 h-4"></i>
+          <span id="btn-new-conversation-label">Nueva conversación</span>
+        </button>
+        {% if can_audit_chat %}
+        <div id="audit-mode-panel" class="flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 transition-colors {% if audit_mode_enabled %}border-red-200 bg-red-50/70{% else %}border-slate-200 bg-slate-50/80{% endif %}">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="audit-mode-icon" class="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center {% if audit_mode_enabled %}bg-[#C41230] text-white{% else %}bg-white text-slate-500 border border-slate-200{% endif %}">
+              <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+            </span>
+            <div class="min-w-0">
+              <p class="text-[11px] font-extrabold text-slate-800 truncate">Supervisión / Auditoría</p>
+              <p id="audit-mode-subtitle" class="text-[10px] {% if audit_mode_enabled %}text-[#C41230] font-semibold{% else %}text-slate-500{% endif %} truncate">
+                {% if audit_mode_enabled %}Activo · Todos los chats (lectura){% else %}Desactivado · Solo tus chats{% endif %}
+              </p>
+            </div>
+          </div>
+          <button type="button" id="btn-audit-mode" role="switch"
+                  aria-checked="{{ audit_mode_enabled|yesno:'true,false' }}"
+                  aria-label="Activar o desactivar supervisión de chats"
+                  class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#C41230]/40 {% if audit_mode_enabled %}bg-[#C41230]{% else %}bg-slate-300{% endif %}">
+            <span id="audit-mode-thumb" class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform {% if audit_mode_enabled %}translate-x-4{% else %}translate-x-1{% endif %}"></span>
+          </button>
+        </div>
+        {% endif %}
       </header>
 
-      {% if is_chat_global %}
-      <section id="global-conversations-section" class="border-b border-slate-100">
-        <div class="px-5 py-3 flex items-center justify-between">
-          <h3 class="text-[10px] font-extrabold uppercase tracking-[.14em] text-slate-500">Conversaciones activas · Global</h3>
-          <span id="global-conversations-count" class="text-[10px] font-bold text-slate-400">—</span>
-        </div>
-        <div class="chat-scroll max-h-52 overflow-y-auto px-2 pb-2">
-          <ul id="global-conversations-list" class="space-y-1" aria-live="polite"></ul>
-          <p id="global-conversations-empty" class="hidden px-3 py-4 text-center text-[11px] text-slate-400">Aún no hay conversaciones activas.</p>
-        </div>
-      </section>
-      {% endif %}
-
-      <div class="px-4 py-3 border-b border-slate-100">
-        <form id="contact-filters" class="space-y-2.5">
+      <div class="px-4 py-3 border-b border-slate-100 relative">
+        <form id="contact-filters" class="relative space-y-2">
           <label class="relative block">
             <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"></i>
-            <input id="contact-search" name="q" placeholder="Buscar contacto, RUT, cargo…" autocomplete="off"
+            <input id="contact-search" name="q" placeholder="Buscar por nombre, apellido, RUT, cargo o sección…" autocomplete="off"
                    class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-100 border border-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-red-200 focus:outline-none focus:ring-2 focus:ring-red-50 transition-colors">
           </label>
-          <div class="flex items-center justify-between">
-            <button type="button" id="toggle-filters" aria-expanded="true" aria-controls="advanced-filters"
-                    class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 hover:text-[#C41230]">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" id="toggle-filters" aria-expanded="false" aria-controls="advanced-filters"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-200 text-[11px] font-bold text-slate-600 hover:text-[#C41230] transition-colors">
               <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-              Filtros avanzados
+              Filtros
               <span id="active-filter-count" class="hidden min-w-4 h-4 px-1 rounded-full bg-red-100 text-[#C41230] text-[9px] items-center justify-center">0</span>
             </button>
             <button type="button" id="clear-filters" class="text-[10px] font-semibold text-slate-400 hover:text-slate-700">Limpiar</button>
           </div>
-          <div id="advanced-filters" class="grid grid-cols-2 gap-2 pt-1">
-            <input name="rut" placeholder="RUT / ID" autocomplete="off" class="min-w-0 px-2.5 py-2 rounded-lg border border-slate-200 text-[11px] focus:outline-none focus:border-[#C41230]">
-            <input name="nombre" placeholder="Nombre" autocomplete="off" class="min-w-0 px-2.5 py-2 rounded-lg border border-slate-200 text-[11px] focus:outline-none focus:border-[#C41230]">
-            <input name="apellido" placeholder="Apellido" autocomplete="off" class="min-w-0 px-2.5 py-2 rounded-lg border border-slate-200 text-[11px] focus:outline-none focus:border-[#C41230]">
-            <input name="cargo" placeholder="Cargo" autocomplete="off" class="min-w-0 px-2.5 py-2 rounded-lg border border-slate-200 text-[11px] focus:outline-none focus:border-[#C41230]">
-            <input name="seccion" placeholder="Sección" autocomplete="off" class="min-w-0 px-2.5 py-2 rounded-lg border border-slate-200 text-[11px] focus:outline-none focus:border-[#C41230]">
-            <input name="delegacion" placeholder="Delegación" autocomplete="off" class="min-w-0 px-2.5 py-2 rounded-lg border border-slate-200 text-[11px] focus:outline-none focus:border-[#C41230]">
+          <div id="advanced-filters"
+               class="hidden absolute left-0 right-0 top-full mt-2 z-30 rounded-2xl bg-white p-3.5 shadow-2xl border border-slate-200 ring-1 ring-slate-900/5 space-y-2.5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Filtrar directorio</span>
+              <button type="button" id="close-filters-bubble" class="text-[11px] font-bold text-slate-500 hover:text-[#C41230]">Cerrar</button>
+            </div>
+            {% if can_filter_delegaciones %}
+            <select name="delegacion" data-search-placeholder="Filtrar Delegación: Todas"
+                    class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+              <option value="" {% if not delegacion_seleccionada_chat %}selected{% endif %}>Filtrar Delegación: Todas</option>
+              {% for d in delegaciones_filtro %}
+                <option value="{{ d.id }}" data-meta="{{ d.get_codigo }}" data-search="{{ d.get_codigo }} {{ d.nombre }}" {% if delegacion_seleccionada_chat and delegacion_seleccionada_chat.id == d.id %}selected{% endif %}>{{ d.nombre }}</option>
+              {% endfor %}
+            </select>
+            {% endif %}
+            <select name="cargo" data-search-placeholder="Filtrar Rol: Todos"
+                    class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+              <option value="">Filtrar Rol: Todos</option>
+              {% for c in cargos_filtro %}
+                <option value="{{ c.nombre_rol }}">{{ c.nombre_rol }}</option>
+              {% endfor %}
+            </select>
+            <select name="estado" data-search-placeholder="Filtrar Estado: Activos"
+                    class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+              <option value="">Filtrar Estado: Activos</option>
+              <option value="Activo">Activo</option>
+              <option value="Inactivo">Inactivo</option>
+              <option value="Todos">Todos</option>
+            </select>
           </div>
         </form>
       </div>
 
       <div class="px-5 py-3 flex items-center justify-between">
-        <h3 class="text-[10px] font-extrabold uppercase tracking-[.14em] text-slate-400">Chats y contactos</h3>
+        <h3 id="directory-section-title" class="text-[10px] font-extrabold uppercase tracking-[.14em] text-slate-400">Conversaciones activas</h3>
         <span id="contacts-count" class="text-[10px] font-bold text-slate-400">—</span>
       </div>
       <div id="contacts-container" class="chat-contacts chat-scroll flex-1 min-h-0 overflow-y-auto px-2 pb-3">
@@ -112,8 +189,8 @@
           <div class="mx-auto w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
             <i data-lucide="user-round-search" class="w-5 h-5"></i>
           </div>
-          <p class="mt-2 text-xs font-bold text-slate-600">No encontramos contactos</p>
-          <p class="mt-1 text-[10px] text-slate-400">Prueba con otros filtros.</p>
+          <p id="contacts-empty-title" class="mt-2 text-xs font-bold text-slate-600">No hay conversaciones activas</p>
+          <p id="contacts-empty-subtitle" class="mt-1 text-[10px] text-slate-400">Presiona Nueva conversación para elegir un contacto.</p>
         </div>
       </div>
       {% if can_manage_contacts %}
@@ -139,13 +216,16 @@
                  data-read-only="{{ conversation_read_only|yesno:'true,false' }}"
                  data-alignment-user="{{ alignment_user_id }}"
                  data-message-action-url="{{ message_action_url }}"
-                 data-contact-preference-url="{{ contact_preference_url }}"></div>
+                 data-contact-preference-url="{{ contact_preference_url }}"
+                 data-can-audit="{{ can_audit_chat|yesno:'true,false' }}"
+                 data-audit-enabled="{{ audit_mode_enabled|yesno:'true,false' }}"
+                 data-audit-url="{{ audit_mode_url }}"></div>
             <h2 id="conversation-title" class="truncate text-sm sm:text-base font-extrabold text-slate-900">{{ conversation_title }}</h2>
             <p class="truncate text-[10px] sm:text-[11px] text-slate-500">{{ conversation_subtitle }}</p>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          {% if conversation_id and direct_contact %}
+          {% if conversation_id %}
           <a href="{% url 'websocket:chat_index' %}{% if chat_widget_mode %}?widget=1{% endif %}" title="Volver a contactos"
              class="w-9 h-9 rounded-xl border border-slate-200 text-slate-500 hover:text-[#C41230] hover:bg-red-50 flex items-center justify-center transition-colors">
             <i data-lucide="arrow-left" class="w-4 h-4"></i>
@@ -153,7 +233,7 @@
           {% endif %}
           <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
             <i data-lucide="lock-keyhole" class="w-3 h-3"></i>
-            {% if is_support_channel %}Canal compartido{% elif conversation_read_only %}Vista Global{% else %}Privado 1 a 1{% endif %}
+            {% if is_support_channel %}Canal compartido{% elif conversation_read_only %}Auditoría · Solo lectura{% else %}Privado 1 a 1{% endif %}
           </span>
           <div class="relative">
             <button type="button" id="chat-actions-toggle" title="Más opciones" aria-label="Más opciones"
@@ -202,7 +282,15 @@
         </div>
         <ul id="messages" class="space-y-2.5" aria-live="polite" aria-relevant="additions">
           {% for m in initial_messages %}
-          <li data-msg-id="{{ m.id }}" class="flex {% if m.sender_id == alignment_user_id %}justify-start{% else %}justify-end{% endif %}">
+          {% if m.show_day_notice %}
+          <li class="day-supervision-notice flex flex-col items-center gap-1.5 my-2" data-notice-date="{{ m.date_iso }}">
+            <span class="px-3 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-bold text-slate-600 shadow-sm">{{ m.date }}</span>
+            <div class="max-w-lg rounded-xl bg-amber-50/95 border border-amber-200/90 px-3.5 py-2 text-center text-[10px] leading-snug text-amber-900 shadow-sm">
+              <span class="font-bold">Aviso institucional:</span> Recuerde que este chat es una herramienta de trabajo institucional y las conversaciones pueden estar sujetas a supervisión.
+            </div>
+          </li>
+          {% endif %}
+          <li data-msg-id="{{ m.id }}" class="flex {% if m.sender_id == alignment_user_id %}justify-end{% else %}justify-start{% endif %}">
             <div class="max-w-[88%] sm:max-w-[72%] px-3.5 py-2.5 shadow-sm {% if m.sender_id == alignment_user_id %}chat-message-own bg-[#C41230] text-white{% else %}chat-message-other bg-white text-slate-800 border border-slate-200/80{% endif %}">
               {% if conversation_read_only or is_support_channel %}<div class="mb-1 text-[10px] font-extrabold {% if m.sender_id == alignment_user_id %}text-white/80{% else %}text-[#C41230]{% endif %}">{{ m.username }}</div>{% endif %}
               <p class="message-body whitespace-pre-wrap break-words text-[12px] leading-relaxed">{{ m.message }}</p>
@@ -217,14 +305,22 @@
               </div>
               {% endif %}
               <div class="mt-1 flex items-center justify-end gap-1 text-[9px] {% if m.sender_id == alignment_user_id %}text-white/70{% else %}text-slate-400{% endif %}">
-                <time>{{ m.time }}</time>
+                <time>{% if m.date %}{{ m.date }} · {% endif %}{{ m.time }}</time>
                 {% if m.sender_id == alignment_user_id %}<i data-lucide="check-check" class="w-3 h-3"></i>{% endif %}
               </div>
             </div>
           </li>
           {% empty %}
           {% if conversation_id %}
-          <li id="empty-messages" class="py-16 text-center">
+          {% if not is_support_channel %}
+          <li class="day-supervision-notice flex flex-col items-center gap-1.5 my-2" data-notice-date="{{ hoy_iso }}">
+            <span class="px-3 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-bold text-slate-600 shadow-sm">{{ hoy_fecha_display }}</span>
+            <div class="max-w-lg rounded-xl bg-amber-50/95 border border-amber-200/90 px-3.5 py-2 text-center text-[10px] leading-snug text-amber-900 shadow-sm">
+              <span class="font-bold">Aviso institucional:</span> Recuerde que este chat es una herramienta de trabajo institucional y las conversaciones pueden estar sujetas a supervisión.
+            </div>
+          </li>
+          {% endif %}
+          <li id="empty-messages" class="py-12 text-center">
             <div class="mx-auto w-14 h-14 rounded-2xl bg-white/80 border border-white text-[#C41230] flex items-center justify-center shadow-sm">
               <i data-lucide="message-circle" class="w-6 h-6"></i>
             </div>
@@ -233,24 +329,39 @@
           </li>
           {% endif %}
           {% endfor %}
+          {% if show_today_notice_after %}
+          <li class="day-supervision-notice flex flex-col items-center gap-1.5 my-2" data-notice-date="{{ hoy_iso }}">
+            <span class="px-3 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-bold text-slate-600 shadow-sm">{{ hoy_fecha_display }}</span>
+            <div class="max-w-lg rounded-xl bg-amber-50/95 border border-amber-200/90 px-3.5 py-2 text-center text-[10px] leading-snug text-amber-900 shadow-sm">
+              <span class="font-bold">Aviso institucional:</span> Recuerde que este chat es una herramienta de trabajo institucional y las conversaciones pueden estar sujetas a supervisión.
+            </div>
+          </li>
+          {% endif %}
         </ul>
       </div>
 
       <div id="chat-error" class="hidden mx-4 mt-2 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800" role="alert"></div>
       <div id="chat-local-notice" class="hidden mx-4 mt-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" role="status" aria-live="polite"></div>
       <form id="chat-actions-csrf" class="hidden">{% csrf_token %}</form>
-      {% if can_send_message %}
+      {% if can_render_send_bar %}
       <footer class="px-3 sm:px-5 py-3 bg-white border-t border-slate-200">
+        <div id="audit-send-notice" class="{% if not audit_blocked_send %}hidden {% endif %}mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900 flex items-center gap-2">
+          <i data-lucide="eye" class="w-3.5 h-3.5 shrink-0 text-amber-700"></i>
+          <span>Modo Supervisión activo: la barra de envío está deshabilitada mientras supervisas. Desactívalo para volver a escribir.</span>
+        </div>
         <form id="chat-form" action="{% if is_support_channel %}{{ support_send_url }}{% else %}{% url 'websocket:send' %}{% endif %}" class="flex items-end gap-2.5">
           {% csrf_token %}
-          <div class="flex-1 flex items-end gap-2 px-4 py-2 rounded-[22px] bg-slate-100 border border-transparent focus-within:bg-white focus-within:border-red-200 focus-within:ring-2 focus-within:ring-red-50 transition-colors">
+          <div id="chat-input-wrapper" class="flex-1 flex items-end gap-2 px-4 py-2 rounded-[22px] bg-slate-100 border border-transparent focus-within:bg-white focus-within:border-red-200 focus-within:ring-2 focus-within:ring-red-50 transition-colors {% if audit_blocked_send %}opacity-60{% endif %}">
             <i data-lucide="smile" class="hidden sm:block w-5 h-5 mb-1 text-slate-400"></i>
             <textarea id="message" name="message" maxlength="300" required rows="1" autocomplete="off"
-                      placeholder="{% if is_support_channel %}Describe la falla o el archivo perdido…{% else %}Escribe un mensaje privado…{% endif %}"
-                      class="chat-scroll resize-none flex-1 max-h-28 py-1.5 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"></textarea>
+                      {% if audit_blocked_send %}disabled{% endif %}
+                      data-default-placeholder="{% if is_support_channel %}Describe la falla o el archivo perdido…{% else %}Escribe un mensaje privado…{% endif %}"
+                      placeholder="{% if audit_blocked_send %}Envío deshabilitado en Modo Supervisión{% elif is_support_channel %}Describe la falla o el archivo perdido…{% else %}Escribe un mensaje privado…{% endif %}"
+                      class="chat-scroll resize-none flex-1 max-h-28 py-1.5 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed">{{ prefill_message }}</textarea>
           </div>
           <button type="submit" id="send" title="Enviar mensaje" aria-label="Enviar mensaje"
-                  class="w-11 h-11 shrink-0 rounded-full bg-[#C41230] hover:bg-[#8B1D19] disabled:opacity-50 text-white flex items-center justify-center shadow-md shadow-red-900/15 transition-all hover:scale-105">
+                  {% if audit_blocked_send %}disabled{% endif %}
+                  class="w-11 h-11 shrink-0 rounded-full bg-[#C41230] hover:bg-[#8B1D19] disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center justify-center shadow-md shadow-red-900/15 transition-all hover:scale-105">
             <i data-lucide="send" class="w-[18px] h-[18px]"></i>
           </button>
         </form>
@@ -258,7 +369,7 @@
       </footer>
       {% elif conversation_read_only %}
       <footer class="px-4 py-4 bg-white border-t border-slate-200 text-center text-[11px] text-slate-500">
-        Vista Global de solo lectura. Para escribir, inicia un chat privado desde Contactos activos.
+        Modo Supervisión / Auditoría (solo lectura). Para escribir, inicia un chat privado desde Nueva conversación.
       </footer>
       {% endif %}
     </main>
@@ -272,11 +383,9 @@ document.addEventListener('DOMContentLoaded', function() {
   const contactsList = document.getElementById('contacts-list');
   const contactsEmpty = document.getElementById('contacts-empty');
   const contactsCount = document.getElementById('contacts-count');
-  const globalConversationsList = document.getElementById('global-conversations-list');
-  const globalConversationsEmpty = document.getElementById('global-conversations-empty');
-  const globalConversationsCount = document.getElementById('global-conversations-count');
   const filters = document.getElementById('contact-filters');
   const advancedFilters = document.getElementById('advanced-filters');
+  const toggleFiltersBtn = document.getElementById('toggle-filters');
   const filterBadge = document.getElementById('active-filter-count');
   const form = document.getElementById('chat-form');
   const input = document.getElementById('message');
@@ -285,6 +394,10 @@ document.addEventListener('DOMContentLoaded', function() {
   const statusLabel = document.getElementById('chat-status');
   const statusDot = document.getElementById('chat-status-dot');
   const renderedIds = new Set(Array.from(messagesList.querySelectorAll('[data-msg-id]')).map((item) => item.dataset.msgId));
+  const initialDayNotices = messagesList.querySelectorAll('.day-supervision-notice');
+  let lastRenderedDateIso = initialDayNotices.length
+    ? (initialDayNotices[initialDayNotices.length - 1].dataset.noticeDate || '')
+    : '';
   const conversation = document.getElementById('chat-conversation');
   const chatId = conversation.dataset.chatId;
   const activeContactId = conversation.dataset.contactId;
@@ -294,6 +407,8 @@ document.addEventListener('DOMContentLoaded', function() {
   const supportMessagesUrl = conversation.dataset.supportMessagesUrl;
   const messageActionUrl = conversation.dataset.messageActionUrl;
   const contactPreferenceUrl = conversation.dataset.contactPreferenceUrl;
+  const auditModeUrl = conversation.dataset.auditUrl;
+  let auditEnabled = conversation.dataset.auditEnabled === 'true';
   const widgetMode = new URLSearchParams(window.location.search).get('widget') === '1';
   const currentUserId = '{{ request.user.id }}';
   const localNotice = document.getElementById('chat-local-notice');
@@ -316,9 +431,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }, 2500);
   }
 
-  function setConnectionState(connected) {
-    statusLabel.textContent = connected ? 'En línea' : 'Reconectando…';
-    statusDot.className = 'w-2 h-2 rounded-full ' + (connected ? 'bg-emerald-500' : 'bg-amber-500');
+  function setConnectionState(connected, fallbackLabel) {
+    statusLabel.textContent = connected ? (fallbackLabel || 'En línea') : 'Reconectando…';
+    statusDot.className = 'w-2.5 h-2.5 rounded-full ' + (connected ? 'bg-emerald-500' : 'bg-amber-500');
   }
 
   async function markConversationRead() {
@@ -339,6 +454,29 @@ document.addEventListener('DOMContentLoaded', function() {
     if (window.parent !== window) {
       window.parent.postMessage({type: 'chat-read'}, window.location.origin);
     }
+  }
+
+  function createDayNoticeElement(dateLabel, dateIso) {
+    const li = document.createElement('li');
+    li.className = 'day-supervision-notice flex flex-col items-center gap-1.5 my-2';
+    li.dataset.noticeDate = dateIso || '';
+    if (dateLabel) {
+      const dateBadge = document.createElement('span');
+      dateBadge.className = 'px-3 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-bold text-slate-600 shadow-sm';
+      dateBadge.textContent = dateLabel;
+      li.appendChild(dateBadge);
+    }
+    const noticeBox = document.createElement('div');
+    noticeBox.className = 'max-w-lg rounded-xl bg-amber-50/95 border border-amber-200/90 px-3.5 py-2 text-center text-[10px] leading-snug text-amber-900 shadow-sm';
+    const strong = document.createElement('span');
+    strong.className = 'font-bold';
+    strong.textContent = 'Aviso institucional: ';
+    noticeBox.append(
+      strong,
+      document.createTextNode('Recuerde que este chat es una herramienta de trabajo institucional y las conversaciones pueden estar sujetas a supervisión.')
+    );
+    li.appendChild(noticeBox);
+    return li;
   }
 
   function renderMessage(data) {
@@ -365,10 +503,14 @@ document.addEventListener('DOMContentLoaded', function() {
     if (emptyMessage) emptyMessage.remove();
     const emptySelection = document.getElementById('empty-selection');
     if (emptySelection) emptySelection.classList.add('hidden');
+    if (!supportChannel && data.date_iso && data.date_iso !== lastRenderedDateIso) {
+      messagesList.appendChild(createDayNoticeElement(data.date || '', data.date_iso));
+      lastRenderedDateIso = data.date_iso;
+    }
     const ownMessage = String(data.sender_id) === alignmentUserId;
     const li = document.createElement('li');
     li.dataset.msgId = String(data.id);
-    li.className = 'flex ' + (ownMessage ? 'justify-start' : 'justify-end');
+    li.className = 'flex ' + (ownMessage ? 'justify-end' : 'justify-start');
     const bubble = document.createElement('div');
     bubble.className = 'max-w-[88%] sm:max-w-[72%] px-3.5 py-2.5 shadow-sm ' +
       (ownMessage ? 'chat-message-own bg-[#C41230] text-white' : 'chat-message-other bg-white text-slate-800 border border-slate-200/80');
@@ -404,7 +546,7 @@ document.addEventListener('DOMContentLoaded', function() {
     meta.className = 'mt-1 flex items-center justify-end gap-1 text-[9px] ' +
       (ownMessage ? 'text-white/70' : 'text-slate-400');
     const time = document.createElement('time');
-    time.textContent = data.time || '';
+    time.textContent = [data.date, data.time].filter(Boolean).join(' · ');
     meta.appendChild(time);
     if (String(data.sender_id) === currentUserId) {
       const checks = document.createElement('span');
@@ -489,10 +631,31 @@ document.addEventListener('DOMContentLoaded', function() {
     const avatar = document.createElement('span');
     avatar.className = 'relative w-11 h-11 shrink-0 rounded-full bg-gradient-to-br from-rose-100 to-red-200 text-[#9f1239] flex items-center justify-center text-xs font-extrabold';
     avatar.textContent = fullName.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join('').toUpperCase();
+    const infoWrap = document.createElement('span');
+    infoWrap.className = 'min-w-0 flex-1';
+    const topRow = document.createElement('span');
+    topRow.className = 'flex items-center justify-between gap-2';
     const name = document.createElement('span');
-    name.className = 'min-w-0 flex-1 truncate text-xs font-extrabold text-slate-800 group-hover:text-[#C41230]';
+    name.className = 'min-w-0 truncate text-xs font-extrabold text-slate-800 group-hover:text-[#C41230]';
     name.textContent = contact.display_name || fullName;
-    link.append(avatar, name);
+    topRow.appendChild(name);
+    if (contact.last_time || contact.last_date) {
+      const timeEl = document.createElement('span');
+      timeEl.className = 'text-[9px] font-semibold text-slate-400 shrink-0';
+      timeEl.textContent = [contact.last_date, contact.last_time].filter(Boolean).join(' · ');
+      topRow.appendChild(timeEl);
+    }
+    const sub = document.createElement('span');
+    sub.className = 'block truncate text-[10px] text-slate-500';
+    sub.textContent = contact.last_message || [contact.cargo, contact.delegacion].filter(Boolean).join(' · ') || 'Iniciar conversación';
+    infoWrap.append(topRow, sub);
+    link.append(avatar, infoWrap);
+    if (contact.activo && contact.activo.toLowerCase() !== 'activo') {
+      const inactiveBadge = document.createElement('span');
+      inactiveBadge.className = 'px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[9px] font-bold shrink-0';
+      inactiveBadge.textContent = 'Inactivo';
+      link.appendChild(inactiveBadge);
+    }
     if (contact.unread_count > 0) link.appendChild(unreadBadge(contact.unread_count));
     item.appendChild(link);
     const options = document.createElement('button');
@@ -519,16 +682,16 @@ document.addEventListener('DOMContentLoaded', function() {
     link.className = 'flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-slate-50 ' +
       (item.chat_id === chatId ? 'bg-red-50 ring-1 ring-red-100' : '');
     const avatar = document.createElement('span');
-    avatar.className = 'w-9 h-9 shrink-0 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center';
-    avatar.innerHTML = '<i data-lucide="messages-square" class="w-4 h-4"></i>';
+    avatar.className = 'w-10 h-10 shrink-0 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center';
+    avatar.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
     const detail = document.createElement('span');
     detail.className = 'min-w-0 flex-1';
     const label = document.createElement('span');
-    label.className = 'block truncate text-[10px] font-extrabold text-slate-800';
+    label.className = 'block truncate text-[11px] font-extrabold text-slate-800';
     label.textContent = item.label;
     const preview = document.createElement('span');
     preview.className = 'block truncate text-[10px] text-slate-500';
-    preview.textContent = (item.last_sender ? item.last_sender + ': ' : '') + (item.last_message || '');
+    preview.textContent = 'Solo lectura · ' + (item.last_sender ? item.last_sender + ': ' : '') + (item.last_message || '');
     detail.append(label, preview);
     link.append(avatar, detail);
     if (item.unread_count > 0) link.appendChild(unreadBadge(item.unread_count));
@@ -564,14 +727,131 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function updateFilterCount() {
-    const advancedCount = Array.from(advancedFilters.querySelectorAll('input')).filter((item) => item.value.trim()).length;
+    const advancedCount = Array.from(advancedFilters.querySelectorAll('[name]')).filter((item) => item.value.trim()).length;
     filterBadge.textContent = String(advancedCount);
     filterBadge.classList.toggle('hidden', advancedCount === 0);
     filterBadge.classList.toggle('inline-flex', advancedCount > 0);
   }
 
+  const btnNewConversation = document.getElementById('btn-new-conversation');
+  const btnNewConversationLabel = document.getElementById('btn-new-conversation-label');
+  const directorySectionTitle = document.getElementById('directory-section-title');
+  const contactsEmptyTitle = document.getElementById('contacts-empty-title');
+  const contactsEmptySubtitle = document.getElementById('contacts-empty-subtitle');
+  const auditModeBtn = document.getElementById('btn-audit-mode');
+  const auditModePanel = document.getElementById('audit-mode-panel');
+  const auditModeIcon = document.getElementById('audit-mode-icon');
+  const auditModeSubtitle = document.getElementById('audit-mode-subtitle');
+  const auditModeThumb = document.getElementById('audit-mode-thumb');
+  let directoryMode = 'active';
+
+  function syncAuditSendBar() {
+    const auditSendNotice = document.getElementById('audit-send-notice');
+    const inputWrapper = document.getElementById('chat-input-wrapper');
+    if (auditSendNotice) auditSendNotice.classList.toggle('hidden', !auditEnabled);
+    if (inputWrapper) inputWrapper.classList.toggle('opacity-60', auditEnabled);
+    if (input) {
+      input.disabled = auditEnabled;
+      const defaultPlaceholder = input.dataset.defaultPlaceholder || '';
+      input.placeholder = auditEnabled
+        ? 'Envío deshabilitado en Modo Supervisión'
+        : defaultPlaceholder;
+    }
+    if (sendButton) sendButton.disabled = auditEnabled;
+  }
+
+  function syncAuditModeUI() {
+    syncAuditSendBar();
+    if (!auditModeBtn) return;
+    auditModeBtn.setAttribute('aria-checked', auditEnabled ? 'true' : 'false');
+    auditModeBtn.className = 'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#C41230]/40 ' +
+      (auditEnabled ? 'bg-[#C41230]' : 'bg-slate-300');
+    if (auditModeThumb) {
+      auditModeThumb.className = 'inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ' +
+        (auditEnabled ? 'translate-x-4' : 'translate-x-1');
+    }
+    if (auditModePanel) {
+      auditModePanel.className = 'flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 transition-colors ' +
+        (auditEnabled ? 'border-red-200 bg-red-50/70' : 'border-slate-200 bg-slate-50/80');
+    }
+    if (auditModeIcon) {
+      auditModeIcon.className = 'w-7 h-7 shrink-0 rounded-lg flex items-center justify-center ' +
+        (auditEnabled ? 'bg-[#C41230] text-white' : 'bg-white text-slate-500 border border-slate-200');
+    }
+    if (auditModeSubtitle) {
+      auditModeSubtitle.textContent = auditEnabled
+        ? 'Activo · Todos los chats (lectura)'
+        : 'Desactivado · Solo tus chats';
+      auditModeSubtitle.className = 'text-[10px] truncate ' +
+        (auditEnabled ? 'text-[#C41230] font-semibold' : 'text-slate-500');
+    }
+  }
+
+  if (auditModeBtn && auditModeUrl) {
+    auditModeBtn.addEventListener('click', async function() {
+      auditModeBtn.disabled = true;
+      try {
+        const payload = await postChatAction(auditModeUrl, { enabled: String(!auditEnabled) });
+        auditEnabled = Boolean(payload.audit_enabled);
+        syncAuditModeUI();
+        if (!auditEnabled && readOnly) {
+          const resetUrl = new URL('{% url "websocket:chat_index" %}', window.location.origin);
+          if (widgetMode) resetUrl.searchParams.set('widget', '1');
+          window.location.href = resetUrl.toString();
+          return;
+        }
+        if (auditEnabled && directoryMode !== 'active') {
+          directoryMode = 'active';
+          syncDirectoryModeUI();
+        }
+        showLocalNotice(
+          auditEnabled
+            ? 'Supervisión / Auditoría activada (solo lectura).'
+            : 'Supervisión / Auditoría desactivada.'
+        );
+        loadContacts();
+      } catch (error) {
+        if (errorBox) {
+          errorBox.textContent = error.message;
+          errorBox.classList.remove('hidden');
+        }
+      } finally {
+        auditModeBtn.disabled = false;
+      }
+    });
+  }
+  syncAuditModeUI();
+
+  function syncDirectoryModeUI() {
+    const isContacts = directoryMode === 'contacts';
+    if (btnNewConversation) {
+      btnNewConversation.setAttribute('aria-pressed', isContacts ? 'true' : 'false');
+      btnNewConversation.className = isContacts
+        ? 'w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition-all cursor-pointer'
+        : 'w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold shadow-sm transition-all cursor-pointer';
+    }
+    if (btnNewConversationLabel) {
+      btnNewConversationLabel.textContent = isContacts ? '← Volver a conversaciones activas' : 'Nueva conversación';
+    }
+    if (directorySectionTitle) {
+      directorySectionTitle.textContent = isContacts ? 'Contactos disponibles' : 'Conversaciones activas';
+    }
+  }
+
+  if (btnNewConversation) {
+    btnNewConversation.addEventListener('click', function() {
+      directoryMode = directoryMode === 'active' ? 'contacts' : 'active';
+      syncDirectoryModeUI();
+      loadContacts();
+    });
+  }
+  syncDirectoryModeUI();
+
   async function loadContacts() {
     const params = new URLSearchParams(new FormData(filters));
+    if (directoryMode === 'active') {
+      params.set('scope', 'active');
+    }
     updateFilterCount();
     try {
       const response = await fetch('{{ chat_contacts_url }}?' + params.toString(), {
@@ -579,21 +859,50 @@ document.addEventListener('DOMContentLoaded', function() {
       });
       if (!response.ok) throw new Error('No fue posible cargar los contactos.');
       const payload = await response.json();
-      contactsList.replaceChildren(supportChannelCard(), ...payload.contacts.map(contactCard));
-      const visibleCount = payload.contacts.length + 1;
-      contactsCount.textContent = visibleCount + (visibleCount === 1 ? ' canal/contacto' : ' canales/contactos');
-      contactsEmpty.classList.add('hidden');
-      if (globalConversationsList) {
-        globalConversationsList.replaceChildren(...payload.conversations.map(globalConversationCard));
-        globalConversationsCount.textContent = payload.conversations.length + (payload.conversations.length === 1 ? ' chat' : ' chats');
-        globalConversationsEmpty.classList.toggle('hidden', payload.conversations.length > 0);
+      if (typeof payload.audit_enabled === 'boolean') {
+        auditEnabled = payload.audit_enabled;
+        syncAuditModeUI();
       }
+      const cards = payload.contacts.map(contactCard);
+      const thirdPartyGlobal = (directoryMode === 'active' && Array.isArray(payload.conversations))
+        ? payload.conversations.filter((item) => {
+            const parts = String(item.chat_id || '').split('_').slice(1);
+            return !parts.includes(String(currentUserId));
+          }).map(globalConversationCard)
+        : [];
+      const qVal = (params.get('q') || '').trim().toLowerCase();
+      const hasRoleOrStateFilter = Boolean((params.get('cargo') || '').trim() || (params.get('estado') || '').trim());
+      const includeSupport = directoryMode === 'active' && !hasRoleOrStateFilter && (!qVal || 'soporte técnico tecnico'.includes(qVal));
+      const allItems = includeSupport
+        ? [supportChannelCard(), ...cards, ...thirdPartyGlobal]
+        : [...cards, ...thirdPartyGlobal];
+      contactsList.replaceChildren(...allItems);
+      const visibleCount = allItems.length;
+      contactsCount.textContent = directoryMode === 'active'
+        ? visibleCount + (visibleCount === 1 ? ' conversación' : ' conversaciones')
+        : visibleCount + (visibleCount === 1 ? ' contacto' : ' contactos');
+      if (visibleCount === 0) {
+        contactsEmpty.classList.remove('hidden');
+        if (contactsEmptyTitle) {
+          contactsEmptyTitle.textContent = directoryMode === 'active'
+            ? 'No hay conversaciones activas'
+            : 'No encontramos contactos';
+        }
+        if (contactsEmptySubtitle) {
+          contactsEmptySubtitle.textContent = directoryMode === 'active'
+            ? 'Presiona Nueva conversación para iniciar un chat.'
+            : 'Prueba con otros filtros.';
+        }
+      } else {
+        contactsEmpty.classList.add('hidden');
+      }
+      if (!chatId) setConnectionState(true);
       if (window.lucide) lucide.createIcons();
     } catch (error) {
       contactsList.replaceChildren();
       contactsCount.textContent = '—';
       contactsEmpty.classList.remove('hidden');
-      contactsEmpty.querySelector('p:last-child').textContent = error.message;
+      if (contactsEmptySubtitle) contactsEmptySubtitle.textContent = error.message;
     }
   }
 
@@ -622,6 +931,9 @@ document.addEventListener('DOMContentLoaded', function() {
         messagesList.appendChild(empty);
       }
       payload.messages.forEach(renderMessage);
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        setConnectionState(true, 'En línea');
+      }
     } catch (error) {
       setConnectionState(false);
     }
@@ -661,16 +973,48 @@ document.addEventListener('DOMContentLoaded', function() {
     };
   }
 
-  document.getElementById('toggle-filters').addEventListener('click', function() {
-    const opening = advancedFilters.classList.contains('hidden');
-    advancedFilters.classList.toggle('hidden', !opening);
-    this.setAttribute('aria-expanded', String(opening));
+  function setFiltersBubbleOpen(open) {
+    advancedFilters.classList.toggle('hidden', !open);
+    if (toggleFiltersBtn) toggleFiltersBtn.setAttribute('aria-expanded', String(open));
+  }
+  if (toggleFiltersBtn) {
+    toggleFiltersBtn.addEventListener('click', function() {
+      setFiltersBubbleOpen(advancedFilters.classList.contains('hidden'));
+    });
+  }
+  const closeFiltersBubbleBtn = document.getElementById('close-filters-bubble');
+  if (closeFiltersBubbleBtn) {
+    closeFiltersBubbleBtn.addEventListener('click', function() {
+      setFiltersBubbleOpen(false);
+    });
+  }
+  document.addEventListener('click', function(event) {
+    if (!advancedFilters.classList.contains('hidden')
+        && !advancedFilters.contains(event.target)
+        && !(toggleFiltersBtn && toggleFiltersBtn.contains(event.target))) {
+      setFiltersBubbleOpen(false);
+    }
+  });
+  document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape' && !advancedFilters.classList.contains('hidden')) {
+      setFiltersBubbleOpen(false);
+    }
   });
   document.getElementById('clear-filters').addEventListener('click', function() {
-    filters.querySelectorAll('input').forEach((item) => { item.value = ''; });
+    filters.querySelectorAll('[name]').forEach((item) => {
+      item.value = '';
+      if (item.tagName === 'SELECT') item.dispatchEvent(new Event('change', { bubbles: false }));
+    });
     loadContacts();
   });
-  filters.addEventListener('input', function() {
+  filters.addEventListener('change', function(event) {
+    if (event.target && event.target.name) {
+      clearTimeout(contactTimer);
+      loadContacts();
+    }
+  });
+  filters.addEventListener('input', function(event) {
+    if (event.target && !event.target.name) return;
     clearTimeout(contactTimer);
     contactTimer = setTimeout(loadContacts, 250);
   });
@@ -789,6 +1133,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (form) {
     form.addEventListener('submit', async function(event) {
       event.preventDefault();
+      if (auditEnabled) return;
       const message = input.value.trim();
       if (!message) return;
       sendButton.disabled = true;
@@ -815,7 +1160,7 @@ document.addEventListener('DOMContentLoaded', function() {
         errorBox.textContent = error.message;
         errorBox.classList.remove('hidden');
       } finally {
-        sendButton.disabled = false;
+        sendButton.disabled = auditEnabled;
       }
     });
     input.addEventListener('input', function() {

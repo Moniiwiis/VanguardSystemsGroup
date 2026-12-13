@@ -1,0 +1,68 @@
+{% if can_import|default:True %}
+<div id="modal-importar-excel" class="fixed inset-0 !mt-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-xl space-y-4">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div>
+        <h3 class="text-base font-extrabold text-slate-900">Importar desde Excel (.xlsx)</h3>
+        <p class="text-[11px] text-slate-500">{{ import_module_label|default:"Carga masiva de registros municipales" }}</p>
+      </div>
+      <button type="button" onclick="cerrarModalImportarExcel()" class="text-slate-400 hover:text-slate-600 font-bold text-xl">&times;</button>
+    </div>
+
+    <form method="POST" action="{% url 'gestion_importar_excel' import_module %}" enctype="multipart/form-data" class="space-y-4">
+      {% csrf_token %}
+
+      <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-extrabold text-slate-700">Formato compatible (.xlsx)</span>
+          <a href="{% url 'gestion_importar_plantilla_excel' import_module %}"
+             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold shadow-xs transition-colors">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Descargar plantilla .xlsx</span>
+          </a>
+        </div>
+        {% if import_columns_hint %}
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          <strong class="text-slate-700">Columnas recomendadas:</strong> {{ import_columns_hint }}
+        </p>
+        {% endif %}
+        <p class="text-[11px] text-slate-500">
+          {% if delegacion_activa %}
+            Los registros se cargarán en <strong class="text-[#C41230]">{{ delegacion_activa.nombre }}</strong>{% if permisos.es_admin %} (salvo que indiques otra delegación en la columna <em>Delegación</em>){% endif %}.
+          {% else %}
+            En ámbito Global, incluye la columna <strong class="text-slate-700">Delegación</strong> en el archivo o selecciona una delegación activa arriba.
+          {% endif %}
+        </p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="archivo_excel_import" class="block text-xs font-bold text-slate-700">Seleccionar archivo Excel (.xlsx) *</label>
+        <input type="file" id="archivo_excel_import" name="archivo_excel" accept=".xlsx,.xlsm" required
+               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-700 bg-white file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-red-50 file:text-[#C41230] hover:file:bg-red-100 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#C41230]">
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button type="button" onclick="cerrarModalImportarExcel()"
+                class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50">
+          Cancelar
+        </button>
+        <button type="submit"
+                class="px-5 py-2 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-extrabold shadow-md flex items-center gap-2 cursor-pointer">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>Importar registros</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+  function abrirModalImportarExcel() {
+    var modal = document.getElementById('modal-importar-excel');
+    if (modal) modal.classList.remove('hidden');
+  }
+  function cerrarModalImportarExcel() {
+    var modal = document.getElementById('modal-importar-excel');
+    if (modal) modal.classList.add('hidden');
+  }
+</script>
+{% endif %}

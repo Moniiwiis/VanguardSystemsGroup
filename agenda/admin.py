@@ -35,7 +35,7 @@ class CompromisoAgendaAdmin(BaseScopedModelAdmin):
 
 @admin.register(AjusteDesempenio)
 class AjusteDesempenioAdmin(BaseScopedModelAdmin):
-    list_display = ('funcionario', 'periodo', 'concepto', 'valor_porcentaje', 'autorizador')
+    list_display = ('funcionario', 'periodo', 'concepto', 'dias', 'valor_porcentaje', 'autorizador')
     list_filter = ('periodo', 'concepto')
     list_select_related = ('funcionario__user', 'periodo', 'autorizador__user')
 

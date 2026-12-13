@@ -16,9 +16,9 @@
       </h1>
       <p class="text-xs sm:text-sm text-red-100 max-w-2xl leading-relaxed">
         {% if organizacion %}
-          Consulta los datos registrados de tu junta de vecinos u organización y el historial de sus solicitudes y compromisos vinculados en tiempo real.
+          Consulta exclusivamente el estado de las solicitudes y compromisos vinculados a tu organización en tiempo real.
         {% else %}
-          Consulta exclusivamente tu información personal y el historial de tus registros y solicitudes vinculadas a tu cuenta en tiempo real.
+          Consulta exclusivamente el estado de las solicitudes y registros vinculados a tu cuenta en tiempo real.
         {% endif %}
       </p>
     </div>
@@ -31,116 +31,162 @@
       <a href="{% url 'perfil_usuario' %}"
          class="px-5 py-3 bg-white hover:bg-red-50 text-[#C41230] text-xs font-black rounded-2xl shadow-md transition-all flex items-center justify-center gap-2">
         <i data-lucide="user-cog" class="w-4 h-4"></i>
-        <span>Editar Mi Perfil y Foto</span>
+        <span>Mis Datos y Foto</span>
       </a>
     </div>
   </div>
 
-  {% if not organizacion %}
-  <div data-realtime-card="portal-datos-personales" class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-    <div class="flex items-center gap-4 min-w-0">
-      {% if funcionario and funcionario.foto %}
-        <img src="{{ funcionario.foto.url }}" alt="{{ request.user.username }}" class="w-14 h-14 rounded-full object-cover ring-2 ring-[#C41230]/30 shadow-sm shrink-0" />
-      {% else %}
-        <div class="w-14 h-14 rounded-2xl bg-red-50 text-[#C41230] flex items-center justify-center shrink-0 border border-red-100 shadow-inner font-extrabold text-lg">
-          {{ request.user.first_name|default:request.user.username|make_list|first|upper }}
+  <!-- Tarjetas de Resumen de Registros Propios (Modelo Unificado) -->
+  <div data-realtime-card="portal-kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <a href="?{% if q %}q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}{% if q %}&{% endif %}tipo={{ filtro_tipo|urlencode }}{% endif %}"
+       class="bg-white rounded-2xl p-4 border {% if not filtro_estado %}border-[#C41230] ring-2 ring-red-100{% else %}border-slate-200/80 hover:border-red-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total</span>
+        <div class="w-8 h-8 rounded-xl bg-red-50 text-[#C41230] flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="layers" class="w-4 h-4"></i>
         </div>
-      {% endif %}
-      <div class="text-xs space-y-1 min-w-0">
-        <div class="flex flex-wrap items-center gap-2 min-w-0">
-          <h3 class="font-extrabold text-slate-900 text-sm break-words [overflow-wrap:anywhere]">
-            {% if vecino %}{{ vecino.nombre }}{% else %}{{ request.user.get_full_name|default:request.user.username }}{% endif %}
-          </h3>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-[#C41230] border border-red-200">
-            Mis Datos Personales
-          </span>
-        </div>
-        <p class="text-slate-600 font-mono break-words [overflow-wrap:anywhere]">
-          {% if vecino %}RUT: <strong class="text-slate-900">{{ vecino.rut }}</strong> · {% endif %}
-          Correo: <strong class="text-slate-900">{{ request.user.email|default:"No informado" }}</strong> ·
-          Tel: <strong class="text-slate-900">{{ funcionario.telefono|default:vecino.telefono|default:"No informado" }}</strong>
-        </p>
-        {% if vecino %}
-          <p class="text-slate-500">
-            Dirección: <strong class="text-slate-700">{{ vecino.direccion|default:"No informada" }}</strong>
-            {% if vecino.sector %} · Sector: <strong class="text-slate-700">{{ vecino.sector.nombre }}</strong>{% elif vecino.territorio %} · Sector: <strong class="text-slate-700">{{ vecino.territorio }}</strong>{% endif %}
-          </p>
-        {% endif %}
       </div>
-    </div>
-    <div class="flex items-center gap-2 text-xs font-bold text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-2xl border border-slate-200 shrink-0">
-      <i data-lucide="map-pin" class="w-4 h-4 text-[#C41230]"></i>
-      <span>Delegación: <strong>{% if vecino and vecino.delegacion %}{{ vecino.delegacion.nombre }}{% elif funcionario and funcionario.delegacion %}{{ funcionario.delegacion.nombre }}{% else %}Comuna de La Serena{% endif %}</strong></span>
-    </div>
-  </div>
-  {% endif %}
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_propias }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">solicitudes</span>
+      </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-[#C41230]">
+        <span class="w-2 h-2 rounded-full bg-[#C41230]"></span>
+        <span>Mis registros</span>
+      </div>
+    </a>
 
-  <!-- Tarjetas de Resumen de Registros Propios -->
-  <div data-realtime-card="portal-kpis" class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-    <a href="?{% if q %}q={{ q|urlencode }}{% endif %}"
-       class="bg-white rounded-2xl p-4 border {% if not filtro_estado %}border-[#C41230] ring-2 ring-red-100{% else %}border-slate-200 hover:border-red-300{% endif %} shadow-sm hover:shadow-md transition-all flex items-center justify-between group cursor-pointer">
-      <div>
-        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">Total Propios</span>
-        <span class="text-2xl font-black text-slate-900">{{ total_propias }}</span>
+    <a href="{% if filtro_estado == 'Registrada' %}?{% if q %}q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}{% if q %}&{% endif %}tipo={{ filtro_tipo|urlencode }}{% endif %}{% else %}?estado=Registrada{% if q %}&q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}&tipo={{ filtro_tipo|urlencode }}{% endif %}{% endif %}"
+       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Registrada' %}border-blue-500 ring-2 ring-blue-100{% else %}border-slate-200/80 hover:border-blue-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Registradas</span>
+        <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="inbox" class="w-4 h-4"></i>
+        </div>
       </div>
-      <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center group-hover:scale-110 transition-transform">
-        <i data-lucide="layers" class="w-5 h-5"></i>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ registradas }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">solicitudes</span>
       </div>
-    </a>
-    <a href="{% if filtro_estado == 'Registrada' %}?{% if q %}q={{ q|urlencode }}{% endif %}{% else %}?estado=Registrada{% if q %}&q={{ q|urlencode }}{% endif %}{% endif %}"
-       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Registrada' %}border-blue-500 ring-2 ring-blue-100{% else %}border-blue-200/80 hover:border-blue-400{% endif %} shadow-sm hover:shadow-md transition-all flex items-center justify-between group cursor-pointer">
-      <div>
-        <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-600 block">Registradas</span>
-        <span class="text-2xl font-black text-blue-700">{{ registradas }}</span>
-      </div>
-      <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-        <i data-lucide="clock" class="w-5 h-5"></i>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-blue-600">
+        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+        <span>Ingresadas</span>
       </div>
     </a>
-    <a href="{% if filtro_estado == 'En proceso' %}?{% if q %}q={{ q|urlencode }}{% endif %}{% else %}?estado=En+proceso{% if q %}&q={{ q|urlencode }}{% endif %}{% endif %}"
-       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'En proceso' %}border-amber-500 ring-2 ring-amber-100{% else %}border-amber-200/80 hover:border-amber-400{% endif %} shadow-sm hover:shadow-md transition-all flex items-center justify-between group cursor-pointer">
-      <div>
-        <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 block">En Proceso</span>
-        <span class="text-2xl font-black text-amber-700">{{ en_proceso }}</span>
+
+    <a href="{% if filtro_estado == 'Pendiente' %}?{% if q %}q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}{% if q %}&{% endif %}tipo={{ filtro_tipo|urlencode }}{% endif %}{% else %}?estado=Pendiente{% if q %}&q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}&tipo={{ filtro_tipo|urlencode }}{% endif %}{% endif %}"
+       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Pendiente' %}border-orange-500 ring-2 ring-orange-100{% else %}border-slate-200/80 hover:border-orange-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Pendientes</span>
+        <div class="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="hourglass" class="w-4 h-4"></i>
+        </div>
       </div>
-      <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-        <i data-lucide="loader" class="w-5 h-5"></i>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ pendientes }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">solicitudes</span>
+      </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-orange-600">
+        <span class="w-2 h-2 rounded-full bg-orange-500"></span>
+        <span>Por atender</span>
       </div>
     </a>
-    <a href="{% if filtro_estado == 'Resuelta' %}?{% if q %}q={{ q|urlencode }}{% endif %}{% else %}?estado=Resuelta{% if q %}&q={{ q|urlencode }}{% endif %}{% endif %}"
-       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Resuelta' %}border-emerald-500 ring-2 ring-emerald-100{% else %}border-emerald-200/80 hover:border-emerald-400{% endif %} shadow-sm hover:shadow-md transition-all flex items-center justify-between group cursor-pointer">
-      <div>
-        <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 block">Resueltas</span>
-        <span class="text-2xl font-black text-emerald-700">{{ resueltas }}</span>
+
+    <a href="{% if filtro_estado == 'En proceso' %}?{% if q %}q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}{% if q %}&{% endif %}tipo={{ filtro_tipo|urlencode }}{% endif %}{% else %}?estado=En+proceso{% if q %}&q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}&tipo={{ filtro_tipo|urlencode }}{% endif %}{% endif %}"
+       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'En proceso' %}border-amber-500 ring-2 ring-amber-100{% else %}border-slate-200/80 hover:border-amber-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">En Proceso</span>
+        <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="clock" class="w-4 h-4"></i>
+        </div>
       </div>
-      <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-        <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ en_proceso }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">solicitudes</span>
+      </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-amber-600">
+        <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+        <span>En gestión</span>
+      </div>
+    </a>
+
+    <a href="{% if filtro_estado == 'Vencida' %}?{% if q %}q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}{% if q %}&{% endif %}tipo={{ filtro_tipo|urlencode }}{% endif %}{% else %}?estado=Vencida{% if q %}&q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}&tipo={{ filtro_tipo|urlencode }}{% endif %}{% endif %}"
+       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Vencida' %}border-rose-600 ring-2 ring-rose-100{% else %}border-slate-200/80 hover:border-rose-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Vencidas</span>
+        <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="alert-octagon" class="w-4 h-4"></i>
+        </div>
+      </div>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-rose-700">{{ vencidas }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">solicitudes</span>
+      </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-rose-700">
+        <span class="w-2 h-2 rounded-full bg-rose-600"></span>
+        <span>Plazo superado</span>
+      </div>
+    </a>
+
+    <a href="{% if filtro_estado == 'Resuelta' %}?{% if q %}q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}{% if q %}&{% endif %}tipo={{ filtro_tipo|urlencode }}{% endif %}{% else %}?estado=Resuelta{% if q %}&q={{ q|urlencode }}{% endif %}{% if filtro_tipo %}&tipo={{ filtro_tipo|urlencode }}{% endif %}{% endif %}"
+       class="bg-white rounded-2xl p-4 border {% if filtro_estado == 'Resuelta' %}border-emerald-500 ring-2 ring-emerald-100{% else %}border-slate-200/80 hover:border-emerald-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Resueltas</span>
+        <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+        </div>
+      </div>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ resueltas }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">solicitudes</span>
+      </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span>Completadas</span>
       </div>
     </a>
   </div>
 
   <!-- Buscador y Filtro de Registros Propios -->
-  <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-    <form method="GET" action="{% url 'portal_cliente' %}" class="flex-1 flex flex-wrap items-center gap-3">
+  <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+    <form method="GET" action="{% url 'portal_cliente' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
       <div class="relative flex-1 min-w-[240px]">
         <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
           <i data-lucide="search" class="w-4 h-4"></i>
         </div>
         <input type="text" name="q" value="{{ q }}" placeholder="Buscar en mis registros por código, tipo o descripción..."
-               class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C41230] font-medium" />
+               class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C41230]" />
       </div>
 
+      <select name="tipo" onchange="this.form.submit()"
+              class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+        <option value="">Filtrar Tipo: Todos</option>
+        {% for t in tipos_disponibles %}
+          <option value="{{ t.id }}" {% if filtro_tipo == t.id|stringformat:"s" or filtro_tipo|lower == t.nombre|lower %}selected{% endif %}>
+            {{ t.nombre }}
+          </option>
+        {% endfor %}
+      </select>
+
       <select name="estado" onchange="this.form.submit()"
-              class="px-3 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">
+              class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
         <option value="">Estado: Todos mis registros</option>
         <option value="Registrada" {% if filtro_estado == 'Registrada' %}selected{% endif %}>Registrada</option>
+        <option value="Pendiente" {% if filtro_estado == 'Pendiente' %}selected{% endif %}>Pendiente</option>
         <option value="En proceso" {% if filtro_estado == 'En proceso' %}selected{% endif %}>En proceso</option>
+        <option value="Vencida" {% if filtro_estado == 'Vencida' %}selected{% endif %}>Vencida</option>
         <option value="Resuelta" {% if filtro_estado == 'Resuelta' %}selected{% endif %}>Resuelta</option>
         <option value="Cancelada" {% if filtro_estado == 'Cancelada' %}selected{% endif %}>Cancelada</option>
       </select>
 
-      {% if q or filtro_estado %}
-        <a href="{% url 'portal_cliente' %}" class="text-xs text-[#C41230] font-bold hover:underline py-2">Limpiar filtros</a>
+      <button type="submit"
+              class="px-4 py-2 rounded-xl bg-[#C41230] hover:bg-[#8B1D19] text-white text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
+        <i data-lucide="search" class="w-3.5 h-3.5"></i>
+        <span>Buscar</span>
+      </button>
+
+      {% if q or filtro_estado or filtro_tipo %}
+        <a href="{% url 'portal_cliente' %}" class="text-xs text-[#C41230] font-bold hover:underline py-2 px-1">Limpiar filtros</a>
       {% endif %}
     </form>
   </div>
@@ -158,7 +204,7 @@
     {% if atenciones %}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         {% for a in atenciones %}
-          <div class="rounded-2xl border border-slate-200 hover:border-red-300 p-4 transition-all hover:shadow-md bg-white flex flex-col justify-between space-y-3">
+          <div data-portal-card class="rounded-2xl border border-slate-200 hover:border-red-300 p-4 transition-all hover:shadow-md bg-white flex flex-col justify-between space-y-3">
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-mono text-xs font-black text-[#C41230] bg-red-50 px-2.5 py-1 rounded-lg">
@@ -168,13 +214,21 @@
                   <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Resuelta
                   </span>
+                {% elif a.estado == 'Pendiente' %}
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-orange-50 text-orange-700 border border-orange-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span> Pendiente
+                  </span>
                 {% elif a.estado == 'En proceso' %}
                   <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
                     <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> En proceso
                   </span>
+                {% elif a.estado == 'Vencida' %}
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
+                    <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span> Vencida
+                  </span>
                 {% elif a.estado == 'Cancelada' %}
-                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-red-700 border border-red-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> Cancelada
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span> Cancelada
                   </span>
                 {% else %}
                   <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
@@ -191,21 +245,23 @@
               <div class="desc-roll text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-xs">
                 {{ a.descripcion }}
               </div>
-
-              {% if a.avance_observaciones %}
-                <div class="text-[11px] text-slate-500 bg-emerald-50/50 p-2 rounded-xl border border-emerald-100">
-                  <strong class="text-emerald-700 font-bold">Respuesta municipal:</strong> {{ a.avance_observaciones }}
-                </div>
-              {% endif %}
             </div>
 
             <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
               <span class="font-mono">{{ a.created_at|date:"d/m/Y H:i" }}</span>
-              <a href="{% url 'portal_cliente_detalle' a.id %}" 
-                 class="font-bold text-[#C41230] hover:underline flex items-center gap-1">
-                <span>Ver detalle y evidencias</span>
+              <button type="button"
+                      onclick="abrirModalEstadoSolicitud(this)"
+                      data-codigo="{{ a.codigo_atencion }}"
+                      data-estado="{{ a.estado }}"
+                      data-tipo="{{ a.tipo_atencion.nombre }}"
+                      data-subtipo="{{ a.sub_atencion.nombre }}"
+                      data-delegacion="{{ a.delegacion.nombre }}"
+                      data-fecha="{{ a.created_at|date:'d/m/Y H:i' }}"
+                      data-descripcion="{{ a.descripcion }}"
+                      class="font-bold text-[#C41230] hover:underline flex items-center gap-1 cursor-pointer">
+                <span>Ver estado</span>
                 <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
-              </a>
+              </button>
             </div>
           </div>
         {% endfor %}
@@ -240,9 +296,6 @@
           {% if comp.observacion %}
             <p class="text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100">{{ comp.observacion }}</p>
           {% endif %}
-          {% if comp.avance_observaciones %}
-            <p class="text-emerald-900 bg-emerald-50/60 p-2 rounded-xl border border-emerald-100"><strong>Avance:</strong> {{ comp.avance_observaciones }}</p>
-          {% endif %}
           <p class="text-[11px] text-slate-400 font-mono">Fecha comprometida: {{ comp.fecha_comprometida|date:"d/m/Y" }}</p>
         </div>
       {% endfor %}
@@ -251,4 +304,121 @@
   {% endif %}
 
 </div>
+
+<!-- Modal Estado de Solicitud en la misma página (sin navegación ni información interna) -->
+<div id="modal-estado-solicitud"
+     onclick="if (event.target === this) cerrarModalEstadoSolicitud();"
+     class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+  <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-y-auto space-y-5">
+    <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+      <div class="space-y-1">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">Estado de Solicitud</span>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h3 id="modal-estado-codigo" class="text-lg font-extrabold text-slate-900 font-mono"></h3>
+          <span id="modal-estado-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold"></span>
+        </div>
+      </div>
+      <button type="button" onclick="cerrarModalEstadoSolicitud()" class="text-slate-400 hover:text-slate-600 font-bold text-2xl leading-none cursor-pointer">&times;</button>
+    </div>
+
+    <!-- Línea visual de progreso -->
+    <div id="modal-estado-pasos" class="grid grid-cols-3 gap-2 text-center text-[11px]"></div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 py-3 border-y border-slate-100 text-xs">
+      <div>
+        <span class="font-bold text-slate-400 block uppercase tracking-wider text-[10px]">Tipo de Atención</span>
+        <span id="modal-estado-tipo" class="font-extrabold text-slate-900 text-sm mt-0.5 block"></span>
+        <span id="modal-estado-subtipo" class="text-slate-500 font-medium"></span>
+      </div>
+      <div>
+        <span class="font-bold text-slate-400 block uppercase tracking-wider text-[10px]">Delegación / Fecha</span>
+        <span id="modal-estado-delegacion" class="font-bold text-[#C41230] text-sm mt-0.5 block"></span>
+        <span id="modal-estado-fecha" class="text-slate-500 font-mono"></span>
+      </div>
+    </div>
+
+    <div class="space-y-1.5">
+      <span class="font-bold text-slate-400 uppercase tracking-wider text-[10px] block">Descripción de la Solicitud</span>
+      <div id="modal-estado-descripcion" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-800 text-xs leading-relaxed desc-roll max-h-44"></div>
+    </div>
+
+    <div class="flex justify-end pt-1">
+      <button type="button" onclick="cerrarModalEstadoSolicitud()"
+              class="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-2xl transition-all cursor-pointer">
+        Cerrar
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  function abrirModalEstadoSolicitud(btn) {
+    const d = btn.dataset;
+    document.getElementById('modal-estado-codigo').textContent = 'Solicitud ' + (d.codigo || '');
+    document.getElementById('modal-estado-tipo').textContent = d.tipo || '';
+    document.getElementById('modal-estado-subtipo').textContent = d.subtipo || '';
+    document.getElementById('modal-estado-delegacion').textContent = d.delegacion || '';
+    document.getElementById('modal-estado-fecha').textContent = d.fecha || '';
+    document.getElementById('modal-estado-descripcion').textContent = d.descripcion || '';
+
+    const estado = (d.estado || 'Registrada').trim();
+    const estLower = estado.toLowerCase();
+    const badge = document.getElementById('modal-estado-badge');
+    const pasos = document.getElementById('modal-estado-pasos');
+
+    if (estLower === 'resuelta') {
+      badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200';
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>Resuelta</span>';
+    } else if (estLower === 'pendiente') {
+      badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-orange-50 text-orange-700 border border-orange-200';
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span><span>Pendiente</span>';
+    } else if (estLower === 'en proceso') {
+      badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200';
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span><span>En proceso</span>';
+    } else if (estLower === 'vencida') {
+      badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300';
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span><span>Vencida</span>';
+    } else if (estLower === 'cancelada') {
+      badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200';
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span><span>Cancelada</span>';
+    } else {
+      badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200';
+      badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span><span>Registrada</span>';
+    }
+
+    if (estLower === 'cancelada' || estLower === 'vencida') {
+      pasos.className = 'p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold text-center';
+      pasos.textContent = estLower === 'vencida'
+        ? 'Esta solicitud se encuentra Vencida (plazo o trimestre superado).'
+        : 'Esta solicitud se encuentra en estado Cancelada.';
+    } else {
+      pasos.className = 'grid grid-cols-3 gap-2 text-center text-[11px]';
+      const stepIdx = estLower === 'resuelta' ? 3 : (estLower === 'en proceso' ? 2 : 1);
+      const etapas = [
+        { num: 1, label: 'Registrada' },
+        { num: 2, label: 'En proceso' },
+        { num: 3, label: 'Resuelta' },
+      ];
+      pasos.innerHTML = etapas.map((et) => {
+        const activo = et.num <= stepIdx;
+        const cls = activo
+          ? (stepIdx === 3
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+              : 'bg-red-50 border-[#C41230]/40 text-[#C41230]')
+          : 'bg-slate-50 border-slate-200 text-slate-400';
+        return `<div class="p-2.5 rounded-2xl border ${cls} font-bold">${et.num}. ${et.label}</div>`;
+      }).join('');
+    }
+
+    document.getElementById('modal-estado-solicitud').classList.remove('hidden');
+  }
+
+  function cerrarModalEstadoSolicitud() {
+    document.getElementById('modal-estado-solicitud').classList.add('hidden');
+  }
+
+  document.addEventListener('keydown', function(ev) {
+    if (ev.key === 'Escape') cerrarModalEstadoSolicitud();
+  });
+</script>
 {% endblock %}
