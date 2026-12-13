@@ -601,7 +601,8 @@
       {% if aviso_por_vencer and aviso_por_vencer.hay_aviso and not permisos.es_cliente and request.resolver_match.url_name != 'chat_en_vivo' %}
       <section id="sgr-aviso-por-vencer-banner"
                data-dismiss-key="sgr_aviso_pv_{{ aviso_por_vencer.total_tubo }}_{{ aviso_por_vencer.total_atenciones }}_{{ aviso_por_vencer.total_equipo }}_{{ aviso_por_vencer.fecha_fin_trimestre|date:'Ymd' }}"
-               class="rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50/70 to-rose-50/60 p-4 shadow-sm">
+               style="display:none"
+               class="hidden rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50/70 to-rose-50/60 p-4 shadow-sm">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="space-y-2 min-w-0">
             <div class="flex flex-wrap items-center gap-2">
@@ -681,6 +682,21 @@
           </div>
         </div>
       </section>
+      <script>
+        (function() {
+          var b = document.getElementById('sgr-aviso-por-vencer-banner');
+          if (!b) return;
+          var dismissed = false;
+          try { dismissed = !!(b.dataset.dismissKey && sessionStorage.getItem(b.dataset.dismissKey) === '1'); } catch (e) {}
+          if (!dismissed) {
+            b.style.display = '';
+            b.classList.remove('hidden');
+          } else {
+            b.style.display = 'none';
+            b.classList.add('hidden');
+          }
+        })();
+      </script>
       {% endif %}
       {% block content %}{% endblock %}
     </main>
@@ -1458,19 +1474,9 @@
       if (key) {
         try { sessionStorage.setItem(key, '1'); } catch (e) {}
       }
+      banner.style.display = 'none';
       banner.classList.add('hidden');
     }
-
-    document.addEventListener('DOMContentLoaded', function() {
-      const banner = document.getElementById('sgr-aviso-por-vencer-banner');
-      if (banner && banner.dataset.dismissKey) {
-        try {
-          if (sessionStorage.getItem(banner.dataset.dismissKey) === '1') {
-            banner.classList.add('hidden');
-          }
-        } catch (e) {}
-      }
-    });
 
     // Límite global de 1000 caracteres para todos los campos de texto extenso / descripciones
     document.addEventListener('DOMContentLoaded', function() {

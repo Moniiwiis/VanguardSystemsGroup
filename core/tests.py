@@ -3644,7 +3644,7 @@ class TuboCompromisoYOrganizacionesTests(TestCase):
 
         r_rep = self.client.get(reverse('gestion_reportes') + f'?trimestre={obtener_trimestre(hoy)[0]}')
         self.assertEqual(r_rep.status_code, 200)
-        self.assertContains(r_rep, obtener_trimestre(hoy)[1])
+        self.assertContains(r_rep, periodo.get_trimestre_label())
 
         r_at_per = self.client.get(reverse('gestion_atenciones') + f'?delegacion={self.delegacion.id}&periodo={periodo.id}')
         self.assertEqual(r_at_per.status_code, 200)
@@ -4876,8 +4876,7 @@ class PlanillaReportesYPermisosTests(TestCase):
         motivos_rep = [a.motivo for a in resp_rep.context['ajustes_desempenio']]
         self.assertIn('Ajuste período actual', motivos_rep)
         self.assertNotIn('Ajuste período futuro', motivos_rep)
-        _, lbl_q = obtener_trimestre(hoy)
-        self.assertContains(resp_rep, lbl_q)
+        self.assertContains(resp_rep, per_actual.get_trimestre_label())
         self.assertContains(resp_rep, str(per_actual))
         self.assertNotIn('Período ', str(per_actual))
 
