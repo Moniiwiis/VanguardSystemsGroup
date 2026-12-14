@@ -3117,47 +3117,174 @@ def _crear_o_asegurar_vecino_representante(
     return nuevo_v
 
 
-def _sincronizar_directivas_desde_vecino(vecino, correo='', actualizar_correo=False, anterior_rut=''):
-    """Actualiza teléfono y correo en directivas de OrganizacionComunitaria vinculadas al RUT del vecino."""
-    ruts = {r for r in (vecino.rut, anterior_rut) if r}
-    if not ruts:
-        return
-    orgs_rel = OrganizacionComunitaria.objects.filter(
-        Q(presidente_rut__in=ruts) | Q(tesorero_rut__in=ruts) | Q(secretario_rut__in=ruts)
-    )
+def _variantes_rut(rut_val):
+    """Retorna variantes comunes (formateado y limpio) de un RUT para búsquedas seguras."""
+    raw = (rut_val or '').strip()
+    if not raw:
+        return set()
+    variantes = {raw, raw.upper()}
+    limpio = ''.join(ch for ch in raw.upper() if ch.isalnum())
+    if len(limpio) >= 2:
+        cuerpo, dv = limpio[:-1], limpio[-1]
+        variantes.add(limpio)
+        variantes.add(f"{cuerpo}-{dv}")
+        ok, fmt = validar_rut(raw)
+        if ok and fmt:
+            variantes.add(fmt)
+    return variantes
+
+
+def _sincronizar_directivas_desde_vecino(
+    vecino,
+    correo='',
+    actualizar_correo=False,
+    anterior_rut='',
+    anterior_nombre='',
+    anterior_telefono='',
+):
+    """
+    Sincroniza los datos actualizados de un Vecino hacia:
+    - Directivas de OrganizacionComunitaria (JJVV / Organizaciones): nombre, RUT, teléfono y correo.
+    - AtencionCiudadana (Atenciones y Tubo de Compromiso) y su Actividad asociada.
+    - FelicitacionReclamo vinculadas al vecino (no externas).
+    """
+    ruts = _variantes_rut(vecino.rut) | _variantes_rut(anterior_rut)
     tel_val = (vecino.telefono or '').strip()
     correo_val = (correo or '').strip()
-    for org in orgs_rel:
-        updated_fields = []
-        for cargo in ('presidente', 'tesorero', 'secretario'):
-            if (getattr(org, f'{cargo}_rut') or '').strip() not in ruts:
-                continue
-            if getattr(org, f'{cargo}_rut') != vecino.rut:
-                setattr(org, f'{cargo}_rut', vecino.rut)
-                updated_fields.append(f'{cargo}_rut')
-            if getattr(org, f'{cargo}_telefono') != (tel_val or None):
-                setattr(org, f'{cargo}_telefono', tel_val or None)
-                updated_fields.append(f'{cargo}_telefono')
-            if actualizar_correo and correo_val and getattr(org, f'{cargo}_correo') != correo_val:
-                setattr(org, f'{cargo}_correo', correo_val)
-                updated_fields.append(f'{cargo}_correo')
-        if updated_fields:
-            prio_cargo = (org.contacto_prioritario or 'presidente').strip().lower()
-            directiva_snapshot = {
-                f'{c}_{fld}': getattr(org, f'{c}_{fld}')
-                for c in ('presidente', 'tesorero', 'secretario')
-                for fld in ('nombre', 'telefono', 'correo')
-            }
-            _p, rep_val, tel_prio_val, _em = _resolver_contacto_prioritario_org(
-                directiva_snapshot,
-                prioridad=prio_cargo,
-                fallback_rep=org.representante_legal or '',
-                fallback_tel='',
-                fallback_email=org.email_contacto or '',
-            )
-            org.representante_legal = rep_val
-            org.telefono_contacto = tel_prio_val
-            org.save()
+    nombre_val = (vecino.nombre or '').strip()
+    anterior_nombre_val = (anterior_nombre or '').strip()
+    anterior_tel_val = (anterior_telefono or '').strip()
+
+    orgs_actualizadas_ids = []
+
+    # 1. Directivas de OrganizacionComunitaria (JJVV / Organizaciones)
+    if ruts:
+        orgs_rel = OrganizacionComunitaria.objects.filter(
+            Q(presidente_rut__in=ruts) | Q(tesorero_rut__in=ruts) | Q(secretario_rut__in=ruts)
+        )
+        for org in orgs_rel:
+            updated_fields = []
+            for cargo in ('presidente', 'tesorero', 'secretario'):
+                rut_cargo = (getattr(org, f'{cargo}_rut') or '').strip()
+                if not rut_cargo or not (_variantes_rut(rut_cargo) & ruts):
+                    continue
+                if nombre_val and getattr(org, f'{cargo}_nombre') != nombre_val:
+                    setattr(org, f'{cargo}_nombre', nombre_val)
+                    updated_fields.append(f'{cargo}_nombre')
+                if getattr(org, f'{cargo}_rut') != vecino.rut:
+                    setattr(org, f'{cargo}_rut', vecino.rut)
+                    updated_fields.append(f'{cargo}_rut')
+                if getattr(org, f'{cargo}_telefono') != (tel_val or None):
+                    setattr(org, f'{cargo}_telefono', tel_val or None)
+                    updated_fields.append(f'{cargo}_telefono')
+                if actualizar_correo and correo_val and getattr(org, f'{cargo}_correo') != correo_val:
+                    setattr(org, f'{cargo}_correo', correo_val)
+                    updated_fields.append(f'{cargo}_correo')
+            if updated_fields:
+                prio_cargo = (org.contacto_prioritario or 'presidente').strip().lower()
+                directiva_snapshot = {
+                    f'{c}_{fld}': getattr(org, f'{c}_{fld}')
+                    for c in ('presidente', 'tesorero', 'secretario')
+                    for fld in ('nombre', 'telefono', 'correo')
+                }
+                _p, rep_val, tel_prio_val, _em = _resolver_contacto_prioritario_org(
+                    directiva_snapshot,
+                    prioridad=prio_cargo,
+                    fallback_rep=org.representante_legal or '',
+                    fallback_tel='',
+                    fallback_email=org.email_contacto or '',
+                )
+                org.representante_legal = rep_val
+                org.telefono_contacto = tel_prio_val
+                org.save()
+                orgs_actualizadas_ids.append(org.id)
+
+    # 2. Atenciones Ciudadanas y Tubo de Compromiso (+ Actividad asociada)
+    atenciones_vec = AtencionCiudadana.objects.select_related('organizacion', 'actividad').filter(vecino=vecino)
+    for atn in atenciones_vec:
+        atn_dirty = []
+        if atn.organizacion_id and atn.organizacion:
+            nuevo_sol = f"{atn.organizacion.nombre} — Rep: {nombre_val}"[:150] if nombre_val else atn.solicitante
+            nuevo_tel_atn = tel_val or (atn.organizacion.telefono_contacto or '') or None
+        else:
+            nuevo_sol = nombre_val[:150] if nombre_val else atn.solicitante
+            nuevo_tel_atn = tel_val or None
+
+        if nuevo_sol and atn.solicitante != nuevo_sol:
+            atn.solicitante = nuevo_sol
+            atn_dirty.append('solicitante')
+        if atn.telefono_contacto != nuevo_tel_atn:
+            atn.telefono_contacto = nuevo_tel_atn
+            atn_dirty.append('telefono_contacto')
+        if atn_dirty:
+            atn_dirty.append('updated_at')
+            atn.save(update_fields=atn_dirty)
+
+        if atn.actividad_id and atn.actividad:
+            act = atn.actividad
+            act_changed = False
+            if nombre_val and act.contacto_nombre != nombre_val[:100]:
+                act.contacto_nombre = nombre_val[:100]
+                act_changed = True
+            nuevo_tel_act = tel_val[:20] if tel_val else None
+            if act.contacto_telefono != nuevo_tel_act:
+                act.contacto_telefono = nuevo_tel_act
+                act_changed = True
+            if act_changed:
+                act.save()
+
+    # También sincronizar atenciones vinculadas solo por organización donde el solicitante nombraba al vecino
+    if orgs_actualizadas_ids and (anterior_nombre_val or anterior_tel_val):
+        atenciones_org = AtencionCiudadana.objects.select_related('actividad').filter(
+            vecino__isnull=True,
+            organizacion_id__in=orgs_actualizadas_ids,
+        )
+        for atn in atenciones_org:
+            atn_dirty = []
+            if anterior_nombre_val and nombre_val and anterior_nombre_val != nombre_val and anterior_nombre_val in (atn.solicitante or ''):
+                atn.solicitante = atn.solicitante.replace(anterior_nombre_val, nombre_val)[:150]
+                atn_dirty.append('solicitante')
+            if anterior_tel_val and atn.telefono_contacto == anterior_tel_val and tel_val != anterior_tel_val:
+                atn.telefono_contacto = tel_val or None
+                atn_dirty.append('telefono_contacto')
+            if atn_dirty:
+                atn_dirty.append('updated_at')
+                atn.save(update_fields=atn_dirty)
+                if atn.actividad_id and atn.actividad:
+                    act = atn.actividad
+                    act_changed = False
+                    if anterior_nombre_val and nombre_val and act.contacto_nombre == anterior_nombre_val:
+                        act.contacto_nombre = nombre_val[:100]
+                        act_changed = True
+                    if anterior_tel_val and act.contacto_telefono == anterior_tel_val:
+                        act.contacto_telefono = tel_val[:20] if tel_val else None
+                        act_changed = True
+                    if act_changed:
+                        act.save()
+
+    # 3. Felicitaciones, Reclamos y Sugerencias vinculadas al vecino (no externas)
+    frs_vec = FelicitacionReclamo.objects.filter(vecino=vecino, es_persona_externa=False)
+    for fr in frs_vec:
+        fr_dirty = []
+        if nombre_val and fr.solicitante != nombre_val[:150]:
+            fr.solicitante = nombre_val[:150]
+            fr_dirty.append('solicitante')
+        if vecino.rut and fr.solicitante_rut != vecino.rut:
+            fr.solicitante_rut = vecino.rut
+            fr_dirty.append('solicitante_rut')
+        if fr.telefono_contacto != (tel_val or None):
+            fr.telefono_contacto = tel_val or None
+            fr_dirty.append('telefono_contacto')
+        nueva_dir_fr = (vecino.direccion or '')[:150]
+        if nueva_dir_fr and fr.domicilio_calle != nueva_dir_fr:
+            fr.domicilio_calle = nueva_dir_fr
+            fr_dirty.append('domicilio_calle')
+        if actualizar_correo and correo_val and fr.correo_electronico != correo_val:
+            fr.correo_electronico = correo_val
+            fr_dirty.append('correo_electronico')
+        if fr_dirty:
+            fr_dirty.append('updated_at')
+            fr.save(update_fields=fr_dirty)
 
 
 def _sincronizar_vecinos_directiva(request, org, del_activa, sector_obj=None, field_prefix=''):
@@ -4994,6 +5121,8 @@ def gestion_vecinos_editar(request, vecino_id):
                 return redirect('gestion_vecinos')
 
         anterior_rut = vecino.rut
+        anterior_nombre = vecino.nombre
+        anterior_telefono = vecino.telefono or ''
         nuevo_nombre, partes_vec_edit, err_vec_edit = extraer_partes_persona_desde_post(
             request.POST, prefix='', exigir_estructurado=False
         )
@@ -5077,11 +5206,16 @@ def gestion_vecinos_editar(request, vecino_id):
             correo=nuevo_correo,
             actualizar_correo=correo_presente,
             anterior_rut=anterior_rut,
+            anterior_nombre=anterior_nombre,
+            anterior_telefono=anterior_telefono,
         )
 
         del_id_ws = del_obj.id if del_obj else "global"
         def notificar_ws_edit():
             publish_module_changed("vecinos", del_id_ws, "update", vecino.id)
+            publish_module_changed("organizaciones", del_id_ws, "update", vecino.id)
+            publish_module_changed("atenciones", del_id_ws, "update", vecino.id)
+            publish_module_changed("tubo", del_id_ws, "update", vecino.id)
         transaction.on_commit(notificar_ws_edit)
 
         messages.success(request, f"Vecino/a '{vecino.nombre}' actualizado/a exitosamente.")
@@ -6933,6 +7067,7 @@ def perfil_usuario(request):
                     funcionario.save(update_fields=['telefono'])
                 vecino_cli = _obtener_vecino_de_cliente(user)
                 if vecino_cli:
+                    anterior_tel_cli = vecino_cli.telefono or ''
                     if vecino_cli.telefono != telefono:
                         vecino_cli.telefono = telefono
                         vecino_cli.save(update_fields=['telefono', 'updated_at'])
@@ -6940,6 +7075,8 @@ def perfil_usuario(request):
                         vecino_cli,
                         correo=email,
                         actualizar_correo=True,
+                        anterior_nombre=vecino_cli.nombre,
+                        anterior_telefono=anterior_tel_cli,
                     )
 
             messages.success(request, "Tus datos fueron actualizados correctamente.")

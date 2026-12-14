@@ -6583,6 +6583,157 @@ class AuditoriaRechazoPorVencerYFiltroEvidenciaTests(TestCase):
         self.assertIn('Por+favor+revisar+en+Tubo.', eq_rosa_tubo['chat_url'])
 
 
+class SincronizacionEdicionVecinoTests(TestCase):
+    def setUp(self):
+        from accounts.models import Delegacion, Funcionario, FuncionarioRol, Rol
+        from configuration.models import ItemMedicion, Periodo, SubAtencion, TipoAtencion
+
+        self.del1 = Delegacion.objects.create(nombre='Delegación Centro Sync', codigo='DEL810', estado='Activa')
+        self.rol_coord, _ = Rol.objects.get_or_create(nombre_rol='Coordinador', defaults={'estado': 'Activo'})
+        self.coord_user = User.objects.create_user(
+            username='coord_sync', first_name='Ana', last_name='Silva', password='Password123!'
+        )
+        self.f_coord = Funcionario.objects.create(
+            user=self.coord_user,
+            identificador_institucional='COO-SYNC-1',
+            delegacion=self.del1,
+            estado='Activo',
+        )
+        FuncionarioRol.objects.create(funcionario=self.f_coord, rol=self.rol_coord)
+        self.item, _ = ItemMedicion.objects.get_or_create(codigo='IT001', defaults={'nombre_item': 'Atención'})
+        self.tipo = TipoAtencion.objects.create(nombre='Tipo Sync')
+        self.sub = SubAtencion.objects.create(nombre='Sub Sync', tipo_atencion=self.tipo)
+        hoy = timezone.localdate()
+        self.periodo = Periodo.objects.create(
+            fecha_inicio=hoy - datetime.timedelta(days=5),
+            fecha_termino=hoy + datetime.timedelta(days=30),
+            dias_computables=36,
+            estado='Activo',
+        )
+
+    def test_editar_vecino_sincroniza_jjvv_atenciones_tubo_y_reclamos(self):
+        from activities.models import (
+            Actividad,
+            AtencionCiudadana,
+            FelicitacionReclamo,
+            OrganizacionComunitaria,
+            Vecino,
+        )
+
+        self.client.force_login(self.coord_user)
+        vecino = Vecino.objects.create(
+            nombre='Pedro Antigüo',
+            rut='12.345.678-5',
+            direccion='Calle Vieja 100',
+            telefono='+56 9 1111 2222',
+            delegacion=self.del1,
+            estado='Activo',
+        )
+        org = OrganizacionComunitaria.objects.create(
+            nombre='JJVV Los Aromos',
+            tipo_organizacion='Junta de Vecinos',
+            delegacion=self.del1,
+            contacto_prioritario='presidente',
+            presidente_nombre='Pedro Antigüo',
+            presidente_rut='12.345.678-5',
+            presidente_telefono='+56 9 1111 2222',
+            presidente_correo='pedro.viejo@vecino.cl',
+            representante_legal='Pedro Antigüo',
+            telefono_contacto='+56 9 1111 2222',
+            estado='Activa',
+        )
+        act_atn = Actividad.objects.create(
+            funcionario=self.f_coord,
+            item=self.item,
+            periodo=self.periodo,
+            fecha_actividad=timezone.localdate(),
+            contacto_nombre='Pedro Antigüo',
+            contacto_telefono='+56 9 1111 2222',
+        )
+        atn_directa = AtencionCiudadana.objects.create(
+            solicitante='Pedro Antigüo',
+            vecino=vecino,
+            telefono_contacto='+56 9 1111 2222',
+            delegacion=self.del1,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            item=self.item,
+            periodo=self.periodo,
+            actividad=act_atn,
+            usuario_responsable=self.coord_user,
+            descripcion='Solicitud directa del vecino',
+            va_a_tubo=False,
+        )
+        atn_tubo_org = AtencionCiudadana.objects.create(
+            solicitante='JJVV Los Aromos — Rep: Pedro Antigüo',
+            vecino=vecino,
+            organizacion=org,
+            telefono_contacto='+56 9 1111 2222',
+            delegacion=self.del1,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            item=self.item,
+            periodo=self.periodo,
+            usuario_responsable=self.coord_user,
+            descripcion='Compromiso al Tubo con JJVV',
+            va_a_tubo=True,
+            fecha_compromiso=timezone.localdate() + datetime.timedelta(days=15),
+        )
+        fr = FelicitacionReclamo.objects.create(
+            tipo='reclamo',
+            es_persona_externa=False,
+            vecino=vecino,
+            solicitante='Pedro Antigüo',
+            solicitante_rut='12.345.678-5',
+            domicilio_calle='Calle Vieja 100',
+            telefono_contacto='+56 9 1111 2222',
+            correo_electronico='pedro.viejo@vecino.cl',
+            delegacion=self.del1,
+            funcionario=self.f_coord,
+            fecha_evento=timezone.localdate(),
+            descripcion='Reclamo de prueba',
+        )
+
+        resp = self.client.post(
+            reverse('gestion_vecinos_editar', args=[vecino.id]),
+            {
+                'delegacion_id': str(self.del1.id),
+                'nombre': 'Pedro Renovado Tapia',
+                'rut': '12.345.678-5',
+                'correo': 'pedro.nuevo@vecino.cl',
+                'direccion': 'Av. Nueva 555',
+                'telefono': '+56 9 8888 9999',
+                'estado': 'Activo',
+            },
+        )
+        self.assertRedirects(resp, reverse('gestion_vecinos'))
+
+        org.refresh_from_db()
+        self.assertEqual(org.presidente_nombre, 'Pedro Renovado Tapia')
+        self.assertEqual(org.presidente_telefono, '+56 9 8888 9999')
+        self.assertEqual(org.presidente_correo, 'pedro.nuevo@vecino.cl')
+        self.assertEqual(org.representante_legal, 'Pedro Renovado Tapia')
+        self.assertEqual(org.telefono_contacto, '+56 9 8888 9999')
+
+        atn_directa.refresh_from_db()
+        self.assertEqual(atn_directa.solicitante, 'Pedro Renovado Tapia')
+        self.assertEqual(atn_directa.telefono_contacto, '+56 9 8888 9999')
+
+        act_atn.refresh_from_db()
+        self.assertEqual(act_atn.contacto_nombre, 'Pedro Renovado Tapia')
+        self.assertEqual(act_atn.contacto_telefono, '+56 9 8888 9999')
+
+        atn_tubo_org.refresh_from_db()
+        self.assertEqual(atn_tubo_org.solicitante, 'JJVV Los Aromos — Rep: Pedro Renovado Tapia')
+        self.assertEqual(atn_tubo_org.telefono_contacto, '+56 9 8888 9999')
+
+        fr.refresh_from_db()
+        self.assertEqual(fr.solicitante, 'Pedro Renovado Tapia')
+        self.assertEqual(fr.telefono_contacto, '+56 9 8888 9999')
+        self.assertEqual(fr.domicilio_calle, 'Av. Nueva 555')
+        self.assertEqual(fr.correo_electronico, 'pedro.nuevo@vecino.cl')
+
+
 
 
 
