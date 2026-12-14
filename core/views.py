@@ -4207,9 +4207,13 @@ def gestion_atenciones(request):
         elif filtro_evidencia == 'rechazado':
             qs = qs.filter(_val_res__iexact='Rechazado')
         elif filtro_evidencia == 'pendiente':
-            qs = qs.filter(_tiene_ev=True).exclude(_val_res__iexact='Aprobado').exclude(_val_res__iexact='Rechazado')
+            qs = qs.filter(_tiene_ev=True).filter(
+                Q(_val_res__isnull=True) | (~Q(_val_res__iexact='Aprobado') & ~Q(_val_res__iexact='Rechazado'))
+            )
         elif filtro_evidencia == 'sin_evidencia':
-            qs = qs.filter(_tiene_ev=False).exclude(_val_res__iexact='Aprobado').exclude(_val_res__iexact='Rechazado')
+            qs = qs.filter(_tiene_ev=False).filter(
+                Q(_val_res__isnull=True) | (~Q(_val_res__iexact='Aprobado') & ~Q(_val_res__iexact='Rechazado'))
+            )
     if filtro_responsable.isdigit():
         qs = qs.filter(usuario_responsable_id=int(filtro_responsable))
 

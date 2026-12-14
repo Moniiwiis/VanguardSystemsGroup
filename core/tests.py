@@ -6733,6 +6733,82 @@ class SincronizacionEdicionVecinoTests(TestCase):
         self.assertEqual(fr.domicilio_calle, 'Av. Nueva 555')
         self.assertEqual(fr.correo_electronico, 'pedro.nuevo@vecino.cl')
 
+    def test_operador_filtro_evidencia_sin_validacion_previa_en_atenciones(self):
+        from accounts.models import Funcionario, FuncionarioRol, Rol
+        from activities.models import Actividad, AtencionCiudadana, Evidencia
+
+        rol_op, _ = Rol.objects.get_or_create(nombre_rol='Operador', defaults={'estado': 'Activo'})
+        op_user = User.objects.create_user(username='op_evi_null', first_name='Luis', last_name='Vega', password='Password123!')
+        f_op = Funcionario.objects.create(
+            user=op_user,
+            identificador_institucional='OPE-EVI-NULL',
+            delegacion=self.del1,
+            estado='Activo',
+        )
+        FuncionarioRol.objects.create(funcionario=f_op, rol=rol_op)
+
+        # Atención sin evidencias y SIN ValidacionEvidencia (_val_res IS NULL)
+        atn_sin = AtencionCiudadana.objects.create(
+            solicitante='Vecino Sin Evidencia',
+            delegacion=self.del1,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            item=self.item,
+            periodo=self.periodo,
+            usuario_responsable=op_user,
+            descripcion='Sin archivos',
+        )
+        # Atención con evidencia cargada pero SIN ValidacionEvidencia (_val_res IS NULL)
+        act_pend = Actividad.objects.create(
+            funcionario=f_op,
+            item=self.item,
+            periodo=self.periodo,
+            fecha_actividad=timezone.localdate(),
+            contacto_nombre='Vecino Pendiente',
+            contacto_telefono='+56 9 7777 6666',
+        )
+        Evidencia.objects.create(actividad=act_pend, momento='antes', imagen='evidencias/antes_null_test.jpg')
+        atn_pend = AtencionCiudadana.objects.create(
+            solicitante='Vecino Pendiente Validar',
+            delegacion=self.del1,
+            tipo_atencion=self.tipo,
+            sub_atencion=self.sub,
+            item=self.item,
+            periodo=self.periodo,
+            actividad=act_pend,
+            usuario_responsable=op_user,
+            descripcion='Con archivo sin validar',
+        )
+
+        self.client.force_login(op_user)
+        r_sin = self.client.get(reverse('gestion_atenciones') + '?evidencia=sin_evidencia')
+        self.assertEqual(r_sin.status_code, 200)
+        ids_sin = [a.id for a in r_sin.context['atenciones']]
+        self.assertIn(atn_sin.id, ids_sin)
+        self.assertNotIn(atn_pend.id, ids_sin)
+
+        r_pend = self.client.get(reverse('gestion_atenciones') + '?evidencia=pendiente')
+        self.assertEqual(r_pend.status_code, 200)
+        ids_pend = [a.id for a in r_pend.context['atenciones']]
+        self.assertIn(atn_pend.id, ids_pend)
+        self.assertNotIn(atn_sin.id, ids_pend)
+
+        # Operador NO ve los botones de aprobar/rechazar evidencia en Atenciones ni en Tubo
+        self.assertNotContains(r_pend, 'id="form-aprobar-evidencia"')
+        self.assertNotContains(r_pend, 'id="form-rechazar-evidencia"')
+        r_tubo_op = self.client.get(reverse('gestion_tubo'))
+        self.assertEqual(r_tubo_op.status_code, 200)
+        self.assertNotContains(r_tubo_op, 'id="form-aprobar-evidencia"')
+        self.assertNotContains(r_tubo_op, 'id="form-sec-aprobar-evidencia"')
+
+        # Coordinador SÍ ve los botones de aprobar/rechazar evidencia
+        self.client.force_login(self.coord_user)
+        r_coord_at = self.client.get(reverse('gestion_atenciones'))
+        self.assertContains(r_coord_at, 'id="form-aprobar-evidencia"')
+        r_coord_tubo = self.client.get(reverse('gestion_tubo'))
+        self.assertContains(r_coord_tubo, 'id="form-aprobar-evidencia"')
+        self.assertContains(r_coord_tubo, 'id="form-sec-aprobar-evidencia"')
+
 
 
 

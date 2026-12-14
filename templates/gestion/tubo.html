@@ -192,45 +192,28 @@
     </div>
   </div>
 
-  <!-- Barra de Pestañas + Switcher Tabla / Canvas -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-0">
-    <div class="flex items-center gap-2">
-      <a href="?tab=requerimientos&vista={{ vista }}{% if q %}&q={{ q }}{% endif %}{% if filtro_estado %}&estado={{ filtro_estado }}{% endif %}{% if filtro_responsable %}&responsable={{ filtro_responsable }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
-         class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'requerimientos' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
-        <i data-lucide="clipboard-list" class="w-4 h-4"></i>
-        <span>Requerimientos en Tubo</span>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'requerimientos' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
-          {{ tubo_total_count }}
-        </span>
-      </a>
+  {% if puede_ver_colaboradores %}
+  <!-- Barra de Pestañas (solo visible para jefaturas con acceso a Resumen por Colaborador) -->
+  <div class="flex flex-wrap items-center gap-2 border-b border-slate-200">
+    <a href="?tab=requerimientos&vista={{ vista }}{% if q %}&q={{ q }}{% endif %}{% if filtro_estado %}&estado={{ filtro_estado }}{% endif %}{% if filtro_responsable %}&responsable={{ filtro_responsable }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+       class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'requerimientos' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+      <span>Requerimientos en Tubo</span>
+      <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'requerimientos' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
+        {{ tubo_total_count }}
+      </span>
+    </a>
 
-      {% if puede_ver_colaboradores %}
-      <a href="?tab=colaboradores&vista={{ vista }}{% if q_colab %}&q_colab={{ q_colab }}{% endif %}{% if filtro_cumplimiento %}&cumplimiento={{ filtro_cumplimiento }}{% endif %}{% if orden_colab %}&orden_colab={{ orden_colab }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
-         class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'colaboradores' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
-        <i data-lucide="users" class="w-4 h-4"></i>
-        <span>Resumen por Colaborador</span>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'colaboradores' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
-          {{ colaboradores_total_count }}
-        </span>
-      </a>
-      {% endif %}
-    </div>
-
-    {% if tab == 'requerimientos' %}
-    <div class="inline-flex items-center gap-1 p-1 mb-2 bg-slate-100 rounded-xl border border-slate-200 self-start sm:self-auto" role="group" aria-label="Cambiar vista del Tubo de Compromiso">
-      <a href="?tab=requerimientos&vista=tabla{% if q %}&q={{ q }}{% endif %}{% if filtro_estado %}&estado={{ filtro_estado }}{% endif %}{% if filtro_origen %}&origen={{ filtro_origen }}{% endif %}{% if filtro_evidencia %}&evidencia={{ filtro_evidencia }}{% endif %}{% if filtro_responsable %}&responsable={{ filtro_responsable }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if orden %}&orden={{ orden }}{% endif %}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
-         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all {% if vista == 'tabla' %}bg-white text-[#C41230] shadow-sm border border-slate-200/80{% else %}text-slate-600 hover:text-slate-900{% endif %}">
-        <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
-        <span>Tabla</span>
-      </a>
-      <a href="?tab=requerimientos&vista=canvas{% if q %}&q={{ q }}{% endif %}{% if filtro_estado %}&estado={{ filtro_estado }}{% endif %}{% if filtro_origen %}&origen={{ filtro_origen }}{% endif %}{% if filtro_evidencia %}&evidencia={{ filtro_evidencia }}{% endif %}{% if filtro_responsable %}&responsable={{ filtro_responsable }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if orden %}&orden={{ orden }}{% endif %}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
-         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all {% if vista == 'canvas' %}bg-white text-[#C41230] shadow-sm border border-slate-200/80{% else %}text-slate-600 hover:text-slate-900{% endif %}">
-        <i data-lucide="columns-4" class="w-3.5 h-3.5"></i>
-        <span>Canvas</span>
-      </a>
-    </div>
-    {% endif %}
+    <a href="?tab=colaboradores&vista={{ vista }}{% if q_colab %}&q_colab={{ q_colab }}{% endif %}{% if filtro_cumplimiento %}&cumplimiento={{ filtro_cumplimiento }}{% endif %}{% if orden_colab %}&orden_colab={{ orden_colab }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+       class="pb-3 px-4 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all {% if tab == 'colaboradores' %}border-[#C41230] text-[#C41230]{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      <i data-lucide="users" class="w-4 h-4"></i>
+      <span>Resumen por Colaborador</span>
+      <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold {% if tab == 'colaboradores' %}bg-red-50 text-[#C41230]{% else %}bg-slate-100 text-slate-600{% endif %}">
+        {{ colaboradores_total_count }}
+      </span>
+    </a>
   </div>
+  {% endif %}
 
   <!-- PESTAÑA 1: Requerimientos en Tubo (Tabla o Canvas) -->
   {% if tab == 'requerimientos' %}
@@ -246,6 +229,18 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div class="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200" role="group" aria-label="Cambiar vista del Tubo de Compromiso">
+          <a href="?tab=requerimientos&vista=tabla{% if q %}&q={{ q }}{% endif %}{% if filtro_estado %}&estado={{ filtro_estado }}{% endif %}{% if filtro_origen %}&origen={{ filtro_origen }}{% endif %}{% if filtro_evidencia %}&evidencia={{ filtro_evidencia }}{% endif %}{% if filtro_responsable %}&responsable={{ filtro_responsable }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if orden %}&orden={{ orden }}{% endif %}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all {% if vista == 'tabla' %}bg-white text-[#C41230] shadow-sm border border-slate-200/80{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+            <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
+            <span>Tabla</span>
+          </a>
+          <a href="?tab=requerimientos&vista=canvas{% if q %}&q={{ q }}{% endif %}{% if filtro_estado %}&estado={{ filtro_estado }}{% endif %}{% if filtro_origen %}&origen={{ filtro_origen }}{% endif %}{% if filtro_evidencia %}&evidencia={{ filtro_evidencia }}{% endif %}{% if filtro_responsable %}&responsable={{ filtro_responsable }}{% endif %}&periodo={{ filtro_periodo|urlencode }}{% if orden %}&orden={{ orden }}{% endif %}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
+             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all {% if vista == 'canvas' %}bg-white text-[#C41230] shadow-sm border border-slate-200/80{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+            <i data-lucide="columns-4" class="w-3.5 h-3.5"></i>
+            <span>Canvas</span>
+          </a>
+        </div>
         {% if filtro_estado or q or filtro_origen or filtro_evidencia or filtro_responsable or filtro_periodo != periodo_actual_id %}
           <a href="?tab=requerimientos&vista={{ vista }}{% if es_admin %}&delegacion={% if delegacion_seleccionada %}{{ delegacion_seleccionada.id }}{% else %}todas{% endif %}{% endif %}"
              class="text-xs font-bold text-red-600 hover:text-red-800 flex items-center gap-1">
@@ -1661,6 +1656,7 @@
         </div>
       </form>
 
+      {% if permisos.puede_validar_evidencia %}
       <div class="pt-2.5 border-t border-slate-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <span class="text-[11px] text-slate-600 font-bold">Validación Territorial:</span>
         <div class="flex items-center gap-2">
@@ -1686,6 +1682,7 @@
       <p id="at-evidencia-aprobacion-ayuda" class="hidden text-[11px] font-semibold text-amber-700">
         Para recién ser aprobada o rechazada, se debe contar con al menos una evidencia del antes y otra del después del trabajo.
       </p>
+      {% endif %}
       {% endif %}
     </div>
 
@@ -1976,6 +1973,7 @@
         </div>
       </form>
 
+      {% if permisos.puede_validar_evidencia %}
       <div class="pt-2.5 border-t border-slate-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <span class="text-[11px] text-slate-600 font-bold">Validación Territorial:</span>
         <div class="flex items-center gap-2">
@@ -1999,6 +1997,7 @@
         </div>
       </div>
       <p id="sec-evidencia-aprobacion-ayuda" class="hidden text-[11px] font-semibold text-amber-700"></p>
+      {% endif %}
       {% endif %}
     </div>
 

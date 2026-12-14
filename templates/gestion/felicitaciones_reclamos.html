@@ -42,51 +42,83 @@
     </div>
   </div>
 
-  <!-- Tarjetas Resumen -->
+  <!-- Tarjetas Resumen (modelo unificado del sistema) -->
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between gap-3">
-      <div>
-        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Registros</span>
-        <span class="text-2xl font-extrabold text-slate-900 mt-1 block font-mono">{{ total_registros }}</span>
-        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">En el período y alcance activo</span>
+    <!-- Total Registros -->
+    <a href="?q={{ q|urlencode }}&periodo={% if periodo_seleccionado %}{{ periodo_seleccionado.id }}{% else %}all{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&orden={{ orden|urlencode }}"
+       class="bg-white rounded-2xl p-4 border {% if not filtro_tipo %}border-[#C41230] ring-2 ring-red-100{% else %}border-slate-200/80 hover:border-slate-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Registros</span>
+        <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+        </div>
       </div>
-      <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-        <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_registros }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">registros</span>
       </div>
-    </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+        <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span>Período y alcance activo</span>
+      </div>
+    </a>
 
-    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 shadow-sm flex items-center justify-between gap-3">
-      <div>
-        <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Felicitaciones</span>
-        <span class="text-2xl font-extrabold text-emerald-700 mt-1 block font-mono">{{ total_felicitaciones }}</span>
-        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">Registradas en el período</span>
+    <!-- Felicitaciones -->
+    <a href="?q={{ q|urlencode }}{% if filtro_tipo != 'felicitacion' %}&tipo=felicitacion{% endif %}&periodo={% if periodo_seleccionado %}{{ periodo_seleccionado.id }}{% else %}all{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&orden={{ orden|urlencode }}"
+       class="bg-white rounded-2xl p-4 border {% if filtro_tipo == 'felicitacion' %}border-emerald-500 ring-2 ring-emerald-100{% else %}border-slate-200/80 hover:border-emerald-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Felicitaciones</span>
+        <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="award" class="w-4 h-4"></i>
+        </div>
       </div>
-      <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-        <i data-lucide="award" class="w-5 h-5"></i>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_felicitaciones }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">registros</span>
       </div>
-    </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span>Respaldo formal (IT007)</span>
+      </div>
+    </a>
 
-    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-red-200 shadow-sm flex items-center justify-between gap-3">
-      <div>
-        <span class="text-[11px] font-bold text-[#C41230] uppercase tracking-wider block">Reclamos</span>
-        <span class="text-2xl font-extrabold text-[#C41230] mt-1 block font-mono">{{ total_reclamos }}</span>
-        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">Registrados en el período</span>
+    <!-- Reclamos -->
+    <a href="?q={{ q|urlencode }}{% if filtro_tipo != 'reclamo' %}&tipo=reclamo{% endif %}&periodo={% if periodo_seleccionado %}{{ periodo_seleccionado.id }}{% else %}all{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&orden={{ orden|urlencode }}"
+       class="bg-white rounded-2xl p-4 border {% if filtro_tipo == 'reclamo' %}border-rose-600 ring-2 ring-rose-100{% else %}border-slate-200/80 hover:border-rose-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Reclamos</span>
+        <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+        </div>
       </div>
-      <div class="w-11 h-11 rounded-2xl bg-red-50 text-[#C41230] flex items-center justify-center shrink-0">
-        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-rose-700">{{ total_reclamos }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">registros</span>
       </div>
-    </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-rose-700">
+        <span class="w-2 h-2 rounded-full bg-rose-600"></span>
+        <span>Descuento -10% (IT008)</span>
+      </div>
+    </a>
 
-    <div class="bg-white rounded-2xl p-4 sm:p-5 border border-blue-200 shadow-sm flex items-center justify-between gap-3">
-      <div>
-        <span class="text-[11px] font-bold text-blue-700 uppercase tracking-wider block">Sugerencias</span>
-        <span class="text-2xl font-extrabold text-blue-700 mt-1 block font-mono">{{ total_sugerencias }}</span>
-        <span class="text-[11px] text-slate-500 font-medium block mt-0.5">Aportes y propuestas vecinales</span>
+    <!-- Sugerencias -->
+    <a href="?q={{ q|urlencode }}{% if filtro_tipo != 'sugerencia' %}&tipo=sugerencia{% endif %}&periodo={% if periodo_seleccionado %}{{ periodo_seleccionado.id }}{% else %}all{% endif %}{% if delegacion_seleccionada and permisos.es_admin %}&delegacion={{ delegacion_seleccionada.id }}{% endif %}&orden={{ orden|urlencode }}"
+       class="bg-white rounded-2xl p-4 border {% if filtro_tipo == 'sugerencia' %}border-blue-500 ring-2 ring-blue-100{% else %}border-slate-200/80 hover:border-blue-300{% endif %} shadow-sm transition-all hover:shadow group block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Sugerencias</span>
+        <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="message-square-plus" class="w-4 h-4"></i>
+        </div>
       </div>
-      <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-        <i data-lucide="message-square-plus" class="w-5 h-5"></i>
+      <div class="mt-2 flex items-baseline gap-2">
+        <span class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_sugerencias }}</span>
+        <span class="text-[10px] text-slate-400 font-semibold">registros</span>
       </div>
-    </div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-blue-600">
+        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+        <span>Aportes y propuestas vecinales</span>
+      </div>
+    </a>
   </div>
 
   <!-- Listado y Filtros -->

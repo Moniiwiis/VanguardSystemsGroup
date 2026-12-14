@@ -1346,6 +1346,7 @@
         </div>
       </form>
 
+      {% if permisos.puede_validar_evidencia %}
       <div class="pt-2.5 border-t border-slate-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <span class="text-[11px] text-slate-600 font-bold">Validación Territorial:</span>
         <div class="flex items-center gap-2">
@@ -1371,6 +1372,7 @@
       <p id="at-evidencia-aprobacion-ayuda" class="hidden text-[11px] font-semibold text-amber-700">
         Para recién ser aprobada o rechazada, se debe contar con al menos una evidencia del antes y otra del después del trabajo.
       </p>
+      {% endif %}
       {% endif %}
     </div>
 

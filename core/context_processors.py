@@ -92,6 +92,7 @@ def global_context(request):
         'puede_crear': not (es_consultor or es_cliente),
         'puede_editar': not (es_consultor or es_cliente),
         'puede_eliminar': es_admin or es_coordinador or es_delegado,
+        'puede_validar_evidencia': es_admin or es_coordinador or es_delegado,
         'puede_ingresar_atencion': not (es_consultor or es_cliente),
         'puede_cambiar_estado_atencion': not (es_consultor or es_cliente),
         'puede_importar_excel': es_admin or es_coordinador or es_delegado,
