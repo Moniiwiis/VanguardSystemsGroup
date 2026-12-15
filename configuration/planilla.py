@@ -71,11 +71,11 @@ PLANILLA_ITEMS_FIJOS = [
     {
         'codigo': 'IT006',
         'nombre': 'Soluciones al ingreso al tubo',
-        'descripcion': 'Porcentaje de requerimientos ingresados al Tubo que fueron solucionados.',
-        'unidad': 'Porcentaje (%)',
+        'descripcion': 'Cantidad de requerimientos ingresados al Tubo que fueron solucionados.',
+        'unidad': 'Cantidad',
         'ponderacion': 25.0,
         'meta_default': 80.0,
-        'es_porcentaje': True,
+        'es_porcentaje': False,
         'grupo': 'base',
         'subtitulo': '',
     },
@@ -472,9 +472,8 @@ def build_planilla_funcionario(funcionario, periodo=None, items_specs=None, batc
             avance_val = 0.0
         elif spec['codigo'] == 'IT006':
             uid = funcionario.user_id
-            tot = batch_cache['tubo_at_tot'].get(uid, 0) + batch_cache['tubo_co_tot'].get(funcionario.id, 0)
             res = batch_cache['tubo_at_res'].get(uid, 0) + batch_cache['tubo_co_res'].get(funcionario.id, 0)
-            avance_val = float(int(round((res / tot) * 100.0))) if tot > 0 else 0.0
+            avance_val = float(res)
         elif spec['grupo'] == 'bonus':
             uid = funcionario.user_id
             avance_val = float(min(
