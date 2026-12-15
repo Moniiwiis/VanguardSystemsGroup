@@ -568,7 +568,6 @@
       <form method="GET" action="{% url 'gestion_atenciones' %}" class="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
         <input type="hidden" name="tab" value="requerimientos" />
         <input type="hidden" name="vista" value="{{ vista }}" />
-        {% if filtro_responsable %}<input type="hidden" name="responsable" value="{{ filtro_responsable }}" />{% endif %}
         <div class="relative flex-1 min-w-[240px]">
           <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
             <i data-lucide="search" class="w-4 h-4"></i>
@@ -613,6 +612,15 @@
           <option value="pendiente" {% if filtro_evidencia == 'pendiente' %}selected{% endif %}>Pendiente por validar</option>
           <option value="aprobado" {% if filtro_evidencia == 'aprobado' %}selected{% endif %}>Aprobada</option>
           <option value="rechazado" {% if filtro_evidencia == 'rechazado' %}selected{% endif %}>Rechazada</option>
+        </select>
+        <select name="responsable" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230] bg-white">
+          <option value="">Responsable: Todos</option>
+          {% for resp in responsables_filtro %}
+            <option value="{{ resp.id }}" {% if filtro_responsable == resp.id|stringformat:"s" %}selected{% endif %}>
+              {{ resp|nombre_corto }}
+            </option>
+          {% endfor %}
         </select>
         <select name="periodo" onchange="this.form.submit()"
                 class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#C41230]">

@@ -4174,7 +4174,7 @@ def gestion_atenciones(request):
     if vista not in ('tabla', 'canvas'):
         vista = 'tabla'
 
-    filtro_responsable = request.GET.get('responsable', '').strip() if puede_ver_colaboradores else ''
+    filtro_responsable = request.GET.get('responsable', '').strip()
 
     qs = qs_base.order_by('-id')
 
@@ -4431,6 +4431,13 @@ def gestion_atenciones(request):
     params_pag['periodo'] = filtro_periodo
     query_params = params_pag.urlencode()
 
+    uids_resp_at = list(
+        qs_base.exclude(usuario_responsable_id__isnull=True)
+        .values_list('usuario_responsable_id', flat=True)
+        .distinct()
+    )
+    responsables_filtro = User.objects.filter(id__in=uids_resp_at).order_by('first_name', 'username')
+
     return render(request, 'gestion/atenciones.html', {
         'page_obj': page_obj,
         'atenciones': page_obj.object_list,
@@ -4458,6 +4465,7 @@ def gestion_atenciones(request):
         'filtro_estado': filtro_estado,
         'filtro_evidencia': filtro_evidencia,
         'filtro_responsable': filtro_responsable,
+        'responsables_filtro': responsables_filtro,
         'aviso_modulo_atenciones': aviso_tabla_at,
         'tab': tab,
         'vista': vista,
